@@ -158,6 +158,8 @@ svg { flex-shrink: 0; }
 }
 .hdr .wrap { display: flex; align-items: center; gap: 14px; height: 64px; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; text-decoration: none; }
+.brand > div { min-width: 0; }
+h1.brand-title { font: inherit; font-size: 15.5px; font-weight: 800; line-height: 1.3; }
 .brand img { width: 38px; height: 38px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line-2), 0 6px 18px rgba(41,194,238,.18); }
 .brand-title { font-size: 15.5px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-title b { color: var(--accent); font-weight: 800; }
@@ -283,6 +285,23 @@ body.is-admin col.admin-only { display: table-column !important; }
 .msel-opt.on { color: var(--text); }
 .msel-opt.on .box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .msel-opt .cnt { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* Size & views sliders */
+.range-panel { width: 320px; padding: 16px 18px 12px; }
+.rng + .rng { margin-top: 18px; }
+.rng-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.rng-head b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.rng-track { position: relative; height: 28px; }
+.rng-track::before { content: ''; position: absolute; left: 9px; right: 9px; top: 12px; height: 4px; border-radius: 99px; background: var(--surface-3); }
+.rng-fill { position: absolute; top: 12px; height: 4px; border-radius: 99px; background: var(--accent); margin: 0 9px; }
+.rng-track input { position: absolute; inset: 0; width: 100%; height: 28px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.rng-track input::-webkit-slider-runnable-track { background: none; border: 0; }
+.rng-track input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); cursor: grab; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.rng-track input::-moz-range-thumb { pointer-events: auto; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); cursor: grab; }
+.rng-track input::-moz-range-track { background: none; }
+.rng-track input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); }
+.rng-ticks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); padding: 0 2px; }
+.rng-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rng-count { font-size: 12px; color: var(--muted); }
 .tb-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .count { font-size: 12.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .count b { color: var(--text-2); }
@@ -525,6 +544,11 @@ dialog[open] { animation: pop .16s ease; }
   /* dropdown menus open as a sheet at the bottom so the scrolling row can't cut them off */
   .msel-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; min-width: 0; max-height: 60vh; padding: 8px; z-index: 80; }
   .msel-opt { padding: 12px; font-size: 14px; }
+  .range-panel { width: auto; padding: 18px 20px 14px; }
+  .rng-track { height: 36px; }
+  .rng-track::before, .rng-fill { top: 16px; }
+  .rng-track input { height: 36px; }
+  .rng-track input::-webkit-slider-thumb { width: 26px; height: 26px; }
   .tb-right:empty, .tb-right:not(:has(.show)) { display: none; }
   .table-card { margin-top: 12px; }
 }
@@ -573,10 +597,10 @@ dialog[open] { animation: pop .16s ease; }
   <div class="wrap">
     <a class="brand" href="./" aria-label="Geometry Dash YouTuber Tracker home">
       <img src="logo-96.png" width="38" height="38" alt="">
-      <span>
-        <span class="brand-title"><span class="long">Geometry Dash </span><b>YouTuber</b> Tracker</span>
-        <span class="brand-sub">Creator growth &amp; upload activity, updated daily</span>
-      </span>
+      <div>
+        <h1 class="brand-title"><span class="long">Geometry Dash </span><b>YouTuber</b> Tracker</h1>
+        <p class="brand-sub">Live subscriber counts, views and growth for 900+ Geometry Dash YouTubers, updated daily</p>
+      </div>
     </a>
     <div class="hdr-actions">
       <span class="chip" id="upd-chip" title="">
@@ -651,8 +675,8 @@ dialog[open] { animation: pop .16s ease; }
             <div class="movers-win" id="movers-win">since the last update</div>
           </div>
           <div class="seg" role="tablist" id="movers-seg">
-            <button class="on" data-kind="subs" role="tab" aria-selected="true">Subs</button>
-            <button data-kind="views" role="tab" aria-selected="false">Views</button>
+            <button class="on" data-kind="views" role="tab" aria-selected="true">Views</button>
+            <button data-kind="subs" role="tab" aria-selected="false">Subs</button>
           </div>
         </div>
         <div id="movers-list"><div class="mover-empty">Loading…</div></div>
@@ -682,16 +706,22 @@ dialog[open] { animation: pop .16s ease; }
         <button class="field-btn" type="button"><span class="lbl">Language</span><svg class="caret" width="10" height="6" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
         <div class="msel-panel"></div>
       </div>
-      <select class="select" id="f-growth" aria-label="Sub growth">
-        <option value="">Any growth</option>
-        <option value="250000">+250K subs</option>
-        <option value="100000">+100K subs</option>
-        <option value="50000">+50K subs</option>
-        <option value="25000">+25K subs</option>
-        <option value="10000">+10K subs</option>
-        <option value="1000">+1K subs</option>
-        <option value="neg">Losing subs</option>
-      </select>
+      <div class="msel range-drop" id="range-drop">
+        <button class="field-btn" type="button"><span class="lbl">Size &amp; growth</span><svg class="caret" width="10" height="6" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
+        <div class="msel-panel range-panel">
+          <div class="rng" data-key="subs">
+            <div class="rng-head"><span>Channel size</span><b class="rng-val">Any</b></div>
+            <div class="rng-track"><i class="rng-fill"></i><input type="range" class="lo" aria-label="Minimum subscribers"><input type="range" class="hi" aria-label="Maximum subscribers"></div>
+            <div class="rng-ticks"><span>0</span><span>10K</span><span>1M</span><span>10M+</span></div>
+          </div>
+          <div class="rng" data-key="views">
+            <div class="rng-head"><span>View growth</span><b class="rng-val">Any</b></div>
+            <div class="rng-track"><i class="rng-fill"></i><input type="range" class="lo" aria-label="Minimum view growth"><input type="range" class="hi" aria-label="Maximum view growth"></div>
+            <div class="rng-ticks"><span>Any</span><span>+100K</span><span>+5M</span><span>+100M+</span></div>
+          </div>
+          <div class="rng-foot"><span class="rng-count"></span><button class="btn sm ghost" type="button" id="rng-reset">Reset</button></div>
+        </div>
+      </div>
       <span class="sort-pick mobile-only">
         <select class="select" id="m-sort" aria-label="Sort by">
           <option value="subscribers">Sort: Subscribers</option>
@@ -737,9 +767,12 @@ dialog[open] { animation: pop .16s ease; }
           </tr>
         </thead>
         <tbody id="tbody">
+          <!-- TOP100:START  Rewritten every night by scripts/update-stats.mjs with the top 100 creators as plain HTML,
+               so search engines (and the first paint) see real data. Anything between these markers gets replaced. -->
           <tr class="skel"><td><span class="sk" style="width:22px;margin:auto"></span></td><td><span class="sk" style="width:55%"></span></td><td><span class="sk" style="width:60%;margin-left:auto"></span></td><td class="c-views"><span class="sk" style="width:60%;margin-left:auto"></span></td><td class="c-uploads"><span class="sk" style="width:50%;margin-left:auto"></span></td><td><span class="sk" style="width:40%;margin-left:auto"></span></td><td><span class="sk" style="width:55%;margin-left:auto"></span></td><td><span class="sk" style="width:55%;margin-left:auto"></span></td><td><span class="sk" style="width:60%"></span></td></tr>
           <tr class="skel"><td><span class="sk" style="width:22px;margin:auto"></span></td><td><span class="sk" style="width:45%"></span></td><td><span class="sk" style="width:55%;margin-left:auto"></span></td><td class="c-views"><span class="sk" style="width:55%;margin-left:auto"></span></td><td class="c-uploads"><span class="sk" style="width:50%;margin-left:auto"></span></td><td><span class="sk" style="width:40%;margin-left:auto"></span></td><td><span class="sk" style="width:50%;margin-left:auto"></span></td><td><span class="sk" style="width:50%;margin-left:auto"></span></td><td><span class="sk" style="width:55%"></span></td></tr>
           <tr class="skel"><td><span class="sk" style="width:22px;margin:auto"></span></td><td><span class="sk" style="width:62%"></span></td><td><span class="sk" style="width:58%;margin-left:auto"></span></td><td class="c-views"><span class="sk" style="width:58%;margin-left:auto"></span></td><td class="c-uploads"><span class="sk" style="width:50%;margin-left:auto"></span></td><td><span class="sk" style="width:40%;margin-left:auto"></span></td><td><span class="sk" style="width:45%;margin-left:auto"></span></td><td><span class="sk" style="width:45%;margin-left:auto"></span></td><td><span class="sk" style="width:50%"></span></td></tr>
+          <!-- TOP100:END -->
         </tbody>
       </table>
       <div id="more-rows" aria-hidden="true"></div>
@@ -860,9 +893,10 @@ const state = {
   docUpdateTime: null,   // Firestore version we loaded; writes are rejected if someone saved since
   source: null,          // 'live' | 'backup' | 'local'
   sortKey: 'subscribers', sortDir: -1,
-  q: '', type: '', growth: '',
+  q: '', type: '',
+  range: { subs: null, views: null },   // [loIndex, hiIndex] into RANGE_STOPS, or null = any
   filters: { upload: new Set(), lang: new Set() },
-  moversKind: 'subs',
+  moversKind: 'views',
   uploadWin: 1,          // 1, 7 or 28 days for the recent-uploads column
   token: null, isOwner: false,
   editId: null,
@@ -1013,20 +1047,22 @@ async function writeDoc(retry) {
     return;
   }
   setSync('syncing');
-  const updatedAt = new Date().toISOString();
+  // "Updated … ago" means "when the stats were last refreshed", so edits (adding, renaming,
+  // deleting creators) leave it alone. Only a full Fetch sets state.updatedAt to now.
   const qs = new URLSearchParams();
   qs.append('updateMask.fieldPaths', 'creators');
-  qs.append('updateMask.fieldPaths', 'updatedAt');
+  if (state.updatedAt) qs.append('updateMask.fieldPaths', 'updatedAt');
   qs.append('currentDocument.updateTime', state.docUpdateTime);
+  const fields = { creators: toFs(state.creators.map(clean)) };
+  if (state.updatedAt) fields.updatedAt = { timestampValue: state.updatedAt };
   const res = await fetch(`${FS_URL}?${qs}`, {
     method: 'PATCH',
     headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fields: { creators: toFs(state.creators.map(clean)), updatedAt: { timestampValue: updatedAt } } }),
+    body: JSON.stringify({ fields }),
   });
   if (res.ok) {
     const doc = await res.json();
     state.docUpdateTime = doc.updateTime;
-    state.updatedAt = updatedAt;
     setSync('synced');
     renderUpdated();
     cacheLocal();
@@ -1038,6 +1074,7 @@ async function writeDoc(retry) {
     const latest = await loadLive();
     mergeNewerStats(latest.creators);
     state.docUpdateTime = latest.updateTime;
+    if (latest.updatedAt && (!state.updatedAt || latest.updatedAt > state.updatedAt)) state.updatedAt = latest.updatedAt;
     afterDataChange();
     return writeDoc(false);
   }
@@ -1174,13 +1211,51 @@ function renderLangFilter() {
   buildMsel('msel-upload', Object.keys(UPLOAD).map((v) => ({ value: v, label: UPLOAD[v], count: up[v] || 0 })));
 }
 function filtersActive() {
-  return !!(state.q || state.type || state.growth || state.filters.upload.size || state.filters.lang.size);
+  return !!(state.q || state.type || state.range.subs || state.range.views || state.filters.upload.size || state.filters.lang.size);
 }
+
+// Size & views sliders. Stepped stops so small and huge channels both get room on the slider.
+const RANGE_STOPS = {
+  subs: [0, 1e3, 2.5e3, 5e3, 1e4, 2.5e4, 5e4, 1e5, 2.5e5, 5e5, 1e6, 2.5e6, 5e6, 1e7, Infinity],
+  // view growth since the last update; the bottom end also includes channels that lost views
+  views: [-Infinity, 0, 1e4, 5e4, 1e5, 2.5e5, 5e5, 1e6, 2.5e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, Infinity],
+};
+const RANGE_VALUE = { subs: (c) => c.subscribers, views: viewDelta };
+function rangeText(key) {
+  const r = state.range[key];
+  if (!r) return 'Any';
+  const s = RANGE_STOPS[key], lo = s[r[0]], hi = s[r[1]];
+  const f = (n) => (key === 'views' ? fmtG(n) : fmtN(n));
+  if (key === 'views' && r[0] === 0 && hi === 0) return 'losing / flat';
+  if (hi === Infinity) return `${f(lo)}+`;
+  if (r[0] === 0) return `up to ${f(hi)}`;
+  return `${f(lo)} – ${f(hi)}`;
+}
+function syncRangeUI() {
+  for (const el of $$('.rng')) {
+    const key = el.dataset.key, max = RANGE_STOPS[key].length - 1;
+    const [lo, hi] = state.range[key] || [0, max];
+    const loIn = $('.lo', el), hiIn = $('.hi', el);
+    loIn.max = hiIn.max = max;
+    loIn.value = lo; hiIn.value = hi;
+    $('.rng-fill', el).style.left = (lo / max) * 100 + '%';
+    $('.rng-fill', el).style.right = (100 - (hi / max) * 100) + '%';
+    $('.rng-val', el).textContent = rangeText(key);
+  }
+  const parts = [];
+  if (state.range.subs) parts.push(`${rangeText('subs')} subs`);
+  if (state.range.views) parts.push(`${rangeText('views')} view growth`);
+  const btn = $('#range-drop .field-btn');
+  $('.lbl', btn).textContent = parts.length ? parts.join(' · ') : 'Size & growth';
+  btn.classList.toggle('active', parts.length > 0);
+}
+
 function clearFilters() {
-  state.q = ''; state.type = ''; state.growth = '';
+  state.q = ''; state.type = '';
+  state.range.subs = null; state.range.views = null;
+  syncRangeUI();
   state.filters.upload.clear(); state.filters.lang.clear();
   $('#search').value = '';
-  $('#f-growth').value = '';
   $$('#type-seg button').forEach((b) => b.classList.toggle('on', b.dataset.type === ''));
   $$('.msel-opt').forEach((o) => o.classList.remove('on'));
   updateMselLabel('msel-upload'); updateMselLabel('msel-lang');
@@ -1197,16 +1272,16 @@ function syncUrl() {
 function filtered() {
   const q = state.q.toLowerCase();
   const { upload, lang } = state.filters;
-  const g = state.growth;
+  const ranges = Object.entries(state.range).filter(([, r]) => r)
+    .map(([key, r]) => [RANGE_VALUE[key], RANGE_STOPS[key][r[0]], RANGE_STOPS[key][r[1]]]);
   return state.creators.filter((c) => {
     if (q && !(c.name || '').toLowerCase().includes(q)) return false;
     if (state.type && c.type !== state.type) return false;
     if (upload.size && !upload.has(c.uploading)) return false;
     if (lang.size && !lang.has(langKey(c))) return false;
-    if (g) {
-      const d = subDelta(c);
-      if (d == null) return false;
-      if (g === 'neg' ? d >= 0 : d < Number(g)) return false;
+    for (const [valueOf, lo, hi] of ranges) {
+      const v = valueOf(c);
+      if (v == null || v < lo || v > hi) return false;
     }
     return true;
   });
@@ -1736,7 +1811,23 @@ function wire() {
     $$('#type-seg button').forEach((x) => x.classList.toggle('on', x === b));
     render();
   });
-  $('#f-growth').addEventListener('change', (e) => { state.growth = e.target.value; e.target.classList.toggle('active', !!state.growth); render(); });
+  // Size & views sliders
+  const onRange = debounce(() => { render(); $('.rng-count').textContent = `${currentRows.length} match`; }, 40);
+  for (const el of $$('.rng')) {
+    const key = el.dataset.key, max = RANGE_STOPS[key].length - 1;
+    const loIn = $('.lo', el), hiIn = $('.hi', el);
+    const update = (moved) => {
+      let lo = Number(loIn.value), hi = Number(hiIn.value);
+      if (lo > hi) { if (moved === loIn) lo = hi; else hi = lo; }   // handles can't cross
+      state.range[key] = lo === 0 && hi === max ? null : [lo, hi];
+      syncRangeUI();
+      onRange();
+    };
+    loIn.addEventListener('input', () => update(loIn));
+    hiIn.addEventListener('input', () => update(hiIn));
+  }
+  $('#rng-reset').addEventListener('click', () => { state.range.subs = null; state.range.views = null; syncRangeUI(); onRange(); });
+  syncRangeUI();
   $$('.msel').forEach((m) => {
     $('.field-btn', m).addEventListener('click', (e) => {
       e.stopPropagation();
