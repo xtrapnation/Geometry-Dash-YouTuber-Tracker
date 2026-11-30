@@ -175,8 +175,8 @@ function loadHistory(file, backupPath) {
   // First run: rebuild the past from earlier commits of the daily backup file
   const history = { days: {} };
   try {
-    const log = execSync(`git log --format=%H -- "${backupPath}"`, { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
-    for (const hash of log) {                                   // newest first → keep the latest snapshot of each day
+    const log = execSync(`git log --reverse --format=%H -- "${backupPath}"`, { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    for (const hash of log) {                                   // oldest first → keep the first snapshot of each day
       const snap = JSON.parse(execSync(`git show ${hash}:"${backupPath}"`, { encoding: 'utf8', maxBuffer: 64e6 }));
       const day = pacificDay(snap.updatedAt);
       if (history.days[day]) continue;
@@ -388,7 +388,12 @@ async function main() {
         f[`viewGrowth${n}d`] = intVal(cur && old && old[1] != null && cur[1] != null ? cur[1] - old[1] : null);
       }
     }
-    history.days[today] = snapToday;
+    // Keep each day's FIRST snapshot (the midnight one). A manual run later in the day only adds
+    // channels that weren't in it yet (e.g. creators added that afternoon), so it can't shorten
+    // tomorrow's 24h window or any later 7d/28d window.
+    const existing = history.days[today];
+    if (!existing) history.days[today] = snapToday;
+    else for (const [id, v] of Object.entries(snapToday)) if (!(id in existing)) existing[id] = v;
     for (const day of Object.keys(history.days)) if (day < shiftDay(today, HISTORY_DAYS)) delete history.days[day];
     fs.mkdirSync(path.dirname(process.env.HISTORY_PATH), { recursive: true });
     fs.writeFileSync(process.env.HISTORY_PATH, JSON.stringify(history));
