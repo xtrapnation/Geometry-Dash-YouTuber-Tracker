@@ -333,8 +333,6 @@ body.is-admin col.admin-only { display: table-column !important; }
 /* Channel gets a set share; the number columns without a width split the rest evenly */
 .col-name { width: 22%; }
 body.is-admin .col-g { width: 152px; }  /* room for the ↺ reset button */
-.col-recent { width: 172px; }
-.c-recent .win-pick { margin-left: 4px; }
 .win-pick { display: inline-flex; padding: 2px; gap: 1px; border-radius: 7px; background: var(--surface-3); vertical-align: middle; }
 .win-pick button { height: 22px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .02em; text-transform: none; }
 .win-pick button:hover { color: var(--text); }
@@ -345,7 +343,8 @@ body.is-admin .col-g { width: 152px; }  /* room for the ↺ reset button */
 .c-open a { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text-2); text-decoration: none; font-size: 12.5px; font-weight: 600; }
 .sort-pick { gap: 6px; align-items: center; }
 .sort-pick .select { height: 36px; }
-.toolbar .win-pick { padding: 3px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); }
+.toolbar .win-pick { padding: 3px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); align-items: center; }
+.period-lbl { padding: 0 8px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .toolbar .win-pick button { height: 28px; padding: 0 10px; font-size: 12.5px; font-weight: 600; border-radius: 7px; }
 @media (max-width: 860px) { .mobile-only { display: inline-flex !important; } }
 .recent-n { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -455,9 +454,6 @@ dialog[open] { animation: pop .16s ease; }
 }
 @media (max-width: 1180px) {
   .col-name { width: 20%; }
-  .col-recent { width: 136px; }
-  .recent-lbl { display: none; }
-  .c-recent .win-pick { margin-left: 0; }
   .mover { min-width: 140px; }
 }
 @media (max-width: 1000px) {
@@ -734,7 +730,7 @@ dialog[open] { animation: pop .16s ease; }
         </select>
         <button class="btn icon" id="m-dir" type="button" aria-label="Reverse sort order">↓</button>
       </span>
-      <span class="win-pick mobile-only" role="group" aria-label="Upload period"><button data-win="1" class="on">Uploads 24h</button><button data-win="7">7d</button><button data-win="28">28d</button></span>
+      <span class="win-pick period" role="group" aria-label="Period for growth and recent uploads" title="Period for growth, recent uploads and top movers"><span class="period-lbl">Period</span><button data-win="1" class="on">24h</button><button data-win="7">7d</button><button data-win="28">28d</button></span>
       </div>
       <div class="tb-right">
         <button class="btn ghost sm" id="clear-btn">Clear filters</button>
@@ -758,7 +754,7 @@ dialog[open] { animation: pop .16s ease; }
             <th class="c-views" data-sort="totalViews">Views<span class="arrow"></span></th>
             <th class="c-uploads" data-sort="videoCount" title="Total videos on the channel">Uploads<span class="arrow"></span></th>
             <th class="c-recent" data-sort="recent" title="Videos uploaded in the chosen period, as of the last update">
-              <span class="recent-lbl">Recent</span> <span class="win-pick" id="win-pick" role="group" aria-label="Upload period"><button data-win="1" class="on">24h</button><button data-win="7">7d</button><button data-win="28">28d</button></span><span class="arrow"></span>
+              Recent uploads<span class="arrow"></span>
             </th>
             <th data-sort="subGrowth">Sub growth<span class="arrow"></span><button class="col-reset admin-only" data-reset="subs" title="Reset sub growth for every creator" aria-label="Reset sub growth for every creator">↺</button></th>
             <th data-sort="viewGrowth">View growth<span class="arrow"></span><button class="col-reset admin-only" data-reset="views" title="Reset view growth for every creator" aria-label="Reset view growth for every creator">↺</button></th>
@@ -802,9 +798,9 @@ dialog[open] { animation: pop .16s ease; }
       <span class="pill t-neg">Losing</span>
     </div>
     <div class="legend-sec">Growth window</div>
-    <p class="hint" style="margin:-8px 0 20px">These are subscriber gains. View growth uses the same colors at 100× the numbers (pink = 20M+ views).</p>
+    <p class="hint" style="margin:-8px 0 20px">Subscriber gains <b>per day</b> of the selected period, so for 7d, pink means 1.4M+. View growth uses the same colors at 100× the numbers.</p>
     <div class="legend-sec">Growth window</div>
-    <p class="hint" style="margin:0 0 20px">Growth is the change since the previous stats update. The small number on each pill (for example <b>24h</b>) is how long that period was. YouTube rounds subscriber counts, so smaller channels can go a few days without a visible change.</p>
+    <p class="hint" style="margin:0 0 20px">Use the <b>Period</b> switch (24h / 7d / 28d) to choose how far back growth, recent uploads and top movers look. Stats are saved every night at midnight Pacific, so 7d and 28d fill in once a week / four weeks of history exist. YouTube rounds subscriber counts, so smaller channels can go a few days without a visible change.</p>
     <div class="legend-sec">Tags</div>
     <div class="legend-row"><span class="tag shorts">Shorts</span> Mainly uploads Shorts</div>
     <div class="legend-row"><span class="tag regular">Longform</span> Mainly uploads long-form videos</div>
@@ -880,7 +876,8 @@ const UPDATES = [
 const LANG_CODES = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI', italian: 'IT', turkish: 'TR', arabic: 'AR' };
 const UPLOAD = { yes: 'Active', rare: 'Rarely', no: 'Stopped' };
 const STAT_FIELDS = ['subscribers', 'totalViews', 'avatar', 'prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'fetchedAt',
-  'videoCount', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped'];
+  'videoCount', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped',
+  'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
 const RECENT_PAGES = 4; // up to 200 recent videos per channel when counting uploads in the last 28 days
 
 /* ═══════════════ STATE ═══════════════ */
@@ -933,9 +930,15 @@ function fmtSubs(n) {
   else s = a.toLocaleString();
   return (n < 0 ? '-' : '') + s;
 }
-const fmtG = (n) => (n == null ? '—' : (n >= 0 ? '+' : '-') + fmtN(Math.abs(n)));
-const subDelta = (c) => (c.prevSubscribers == null || c.subscribers == null ? null : c.subscribers - c.prevSubscribers);
-const viewDelta = (c) => (c.prevTotalViews == null || c.totalViews == null ? null : c.totalViews - c.prevTotalViews);
+const fmtG = (n) => (n == null ? '—' : n === 0 ? '0' : (n > 0 ? '+' : '-') + fmtN(Math.abs(n)));
+// Growth over the selected period (24h / 7d / 28d), computed nightly from daily history.
+// For 24h, fall back to "change since the previous update" until the history exists.
+const winKey = () => state.uploadWin;
+const winLabel = (w = winKey()) => (w === 1 ? '24h' : w + 'd');
+const subDelta = (c) => c[`subGrowth${winKey()}d`]
+  ?? (winKey() === 1 && c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null);
+const viewDelta = (c) => c[`viewGrowth${winKey()}d`]
+  ?? (winKey() === 1 && c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null);
 const windowHrs = (c) => (c.prevFetchedAt && c.fetchedAt ? Math.max(1, Math.round((c.fetchedAt - c.prevFetchedAt) / 3600000)) : null);
 const fmtWin = (h) => (h == null ? '' : h < 48 ? h + 'h' : Math.round(h / 24) + 'd');
 // Views grow ~100× faster than subs, so they get a 100× scale (otherwise every view pill is pink).
@@ -1096,22 +1099,18 @@ function mergeNewerStats(server) {
 }
 
 /* ═══════════════ DERIVED DATA ═══════════════ */
-let commonWindow = null; // most channels' growth period, shown in the column headers
 function afterDataChange() {
   dataVersion++;
   const ranked = state.creators.filter((c) => c.subscribers != null).sort((a, b) => b.subscribers - a.subscribers);
   state.creators.forEach((c) => (c._rank = null));
   ranked.forEach((c, i) => (c._rank = i + 1));
-  commonWindow = medianWindow();
   renderKpis();
   renderMovers();
   renderLangFilter();
   render();
 }
-function medianWindow() {
-  const hrs = state.creators.map(windowHrs).filter((h) => h != null).sort((a, b) => a - b);
-  return hrs.length ? hrs[Math.floor(hrs.length / 2)] : null;
-}
+// Growth colours are per day of the selected period, so a 7-day gain needs 7× the 24h gain for the same colour.
+const growthTier = (d, base) => tier(d, base * winKey());
 
 /* ═══════════════ RENDER: OVERVIEW ═══════════════ */
 function renderKpis() {
@@ -1127,11 +1126,11 @@ function renderKpis() {
   const viewsGained = cs.reduce((a, c) => a + Math.max(0, viewDelta(c) || 0), 0);
 
   $('#k-count').textContent = n.toLocaleString();
-  $('#k-count-sub').innerHTML = `<b>${n - shorts}</b> longform ·<b>${shorts}</b> shorts`;
+  $('#k-count-sub').innerHTML = `<b>${n - shorts}</b> longform · <b>${shorts}</b> shorts`;
   $('#k-subs').textContent = fmtN(subs);
-  $('#k-subs-sub').innerHTML = gained ? `<b>${fmtG(gained)}</b> since the last update` : 'across every channel';
+  $('#k-subs-sub').innerHTML = gained ? `<b>${fmtG(gained)}</b> in the last ${winLabel()}` : `no ${winLabel()} data yet`;
   $('#k-views').textContent = fmtN(views);
-  $('#k-views-sub').innerHTML = viewsGained ? `<b>${fmtG(viewsGained)}</b> since the last update` : 'all-time';
+  $('#k-views-sub').innerHTML = viewsGained ? `<b>${fmtG(viewsGained)}</b> in the last ${winLabel()}` : `no ${winLabel()} data yet`;
   $('#k-active').innerHTML = `${yes}<span class="dim" style="font-size:.55em;font-weight:700"> / ${n}</span>`;
   const pct = (x) => (n ? (x / n) * 100 : 0);
   $('#k-meter').innerHTML = `<i style="width:${pct(yes)}%;background:var(--green)" title="${yes} active"></i><i style="width:${pct(rare)}%;background:var(--amber)" title="${rare} rarely"></i><i style="width:${pct(no)}%;background:var(--muted);opacity:.5" title="${no} stopped"></i>`;
@@ -1151,13 +1150,12 @@ function renderMovers() {
     .filter((x) => x.d != null && x.d > 0)
     .sort((a, b) => b.d - a.d)
     .slice(0, 5);
-  const win = medianWindow();
-  $('#movers-win').textContent = win ? `Biggest gains, last ${fmtWin(win)}` : 'since the last update';
+  $('#movers-win').textContent = `Biggest gains, last ${winLabel()}`;
   $('#movers-list').innerHTML = top.length
     ? top.map(({ c, d }, i) => `<a class="mover" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">
         <span class="mover-rank">${i + 1}</span>${avatarHtml(c)}<span class="mover-name">${esc(c.name)}</span>
-        <span class="pill ${tier(d, kind === 'subs' ? 1 : 100)}">${fmtG(d)}</span></a>`).join('')
-    : '<div class="mover-empty">No growth data yet. Check back after the next update.</div>';
+        <span class="pill ${growthTier(d, kind === 'subs' ? 1 : 100)}">${fmtG(d)}</span></a>`).join('')
+    : `<div class="mover-empty">No ${winLabel()} growth data yet. It builds up from daily updates.</div>`;
 }
 
 
@@ -1323,8 +1321,8 @@ function keyHtml(c) {
       const n = c[`uploads${state.uploadWin}d`];
       return val(n == null ? '—' : n + (state.uploadWin === 28 && c.uploadsCapped ? '+' : ''), `uploads · ${win}`, !n);
     }
-    case 'subGrowth': { const d = subDelta(c); return `<span class="key-val"><span class="pill ${tier(d)}">${fmtG(d)}</span><span class="unit">subs</span></span>`; }
-    case 'viewGrowth': { const d = viewDelta(c); return `<span class="key-val"><span class="pill ${tier(d, 100)}">${fmtG(d)}</span><span class="unit">views</span></span>`; }
+    case 'subGrowth': { const d = subDelta(c); return `<span class="key-val"><span class="pill ${growthTier(d, 1)}">${fmtG(d)}</span><span class="unit">subs · ${win}</span></span>`; }
+    case 'viewGrowth': { const d = viewDelta(c); return `<span class="key-val"><span class="pill ${growthTier(d, 100)}">${fmtG(d)}</span><span class="unit">views · ${win}</span></span>`; }
     case 'uploading': return `<span class="status ${esc(c.uploading)}"><i></i>${UPLOAD[c.uploading] || '—'}</span>`;
     default: return val(fmtSubs(c.subscribers), '', c.subscribers == null);
   }
@@ -1342,11 +1340,9 @@ function updateKeyCells() {
 function rowHtml(c) {
   const sd = subDelta(c), vd = viewDelta(c);
   // Only label the period when it differs from the one in the column header
-  const h = windowHrs(c);
-  const w = h != null && commonWindow != null && fmtWin(h) !== fmtWin(commonWindow) ? fmtWin(h) : '';
   const pill = (d, kind, scale) => (d == null
-    ? `<span class="pill t-none">—</span>`
-    : `<span class="pill ${tier(d, scale)}"${h ? ` title="over ${fmtWin(h)}"` : ''}>${fmtG(d)}${w ? `<span class="age">${w}</span>` : ''}</span>`)
+    ? `<span class="pill t-none" title="Not enough history for ${winLabel()} yet">—</span>`
+    : `<span class="pill ${growthTier(d, scale)}" title="${kind === 'subs' ? 'Subscribers' : 'Views'} gained in the last ${winLabel()}">${fmtG(d)}</span>`)
     + `<button class="row-btn x g-null admin-only" data-act="null-${kind}" title="Clear this growth value">✕</button>`;
   const r = c._rank;
   const tags = [
@@ -1866,9 +1862,9 @@ function wire() {
     e.stopPropagation();
     state.uploadWin = Number(b.dataset.win);
     $$('.win-pick [data-win]').forEach((x) => x.classList.toggle('on', Number(x.dataset.win) === state.uploadWin));
-    updateRecentCells();
-    if (state.sortKey === 'recent') render();
-    else if (compact.matches) updateKeyCells();
+    // growth, recent uploads, top movers, tiles and the growth slider all follow the period
+    afterDataChange();
+    syncRangeUI();
   }));
   $('#tbl thead').addEventListener('click', (e) => {
     const reset = e.target.closest('[data-reset]');

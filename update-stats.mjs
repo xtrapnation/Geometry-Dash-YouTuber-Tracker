@@ -1,0 +1,439 @@
+// Automatic stats updater for the GD YouTuber Tracker.
+// Does the same thing as the site's "Fetch Stats" button, but headless, so it
+// can run on a schedule (GitHub Actions). Only touches the stats fields of
+// existing creators — never adds, removes or reorders creators, and leaves
+// every other field exactly as stored.
+//
+// Env vars:
+//   FIREBASE_SERVICE_ACCOUNT  service-account JSON (required unless DRY_RUN=1)
+//   YT_API_KEY                YouTube Data API key (falls back to the site's key)
+//   FS_PROJECT                Firestore project id   (default gd-yt-tracker)
+//   FS_DOC                    document path           (default tracker/data)
+//   BACKUP_PATH               where to write a JSON copy of the result (optional)
+//   DRY_RUN=1                 fetch + compute, but don't write to Firestore
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+
+const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
+const DOC = process.env.FS_DOC || 'tracker/data';
+const FS_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/${DOC}`;
+const YT_KEY = process.env.YT_API_KEY || 'AIzaSyA_Q9m0UHUYJCKD3oKA666CS3kvCfWWa0Q';
+const YT = 'https://www.googleapis.com/youtube/v3';
+const DRY_RUN = process.env.DRY_RUN === '1';
+const MIN_CREATORS = 50; // refuse to touch a doc that looks empty/corrupted
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── Firestore value helpers ───────────────────────────────
+function fromFs(v) {
+  if (!v || 'nullValue' in v) return null;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('stringValue' in v) return v.stringValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fromFs);
+  if ('mapValue' in v) {
+    const o = {};
+    for (const [k, x] of Object.entries(v.mapValue.fields || {})) o[k] = fromFs(x);
+    return o;
+  }
+  return null;
+}
+const intVal = (n) => (n == null ? { nullValue: null } : { integerValue: String(n) });
+const strVal = (s) => ({ stringValue: s ?? '' });
+
+// ── Service-account auth (no dependencies) ────────────────
+async function getAccessToken(sa) {
+  const now = Math.floor(Date.now() / 1000);
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
+    iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/datastore',
+    aud: sa.token_uri || 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600,
+  })}`;
+  const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.private_key, 'base64url');
+  const res = await fetch(sa.token_uri || 'https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: `${unsigned}.${sig}`,
+    }),
+  });
+  const j = await res.json();
+  if (!j.access_token) throw new Error('Could not get access token: ' + JSON.stringify(j));
+  return j.access_token;
+}
+
+// ── YouTube helpers ───────────────────────────────────────
+function parseUrl(url) {
+  if (!url) return null;
+  const u = url.replace(/\/+$/, '');
+  const mh = u.match(/youtube\.com\/@([^/?#]+)/);
+  if (mh) {
+    let h = mh[1];
+    try { h = decodeURIComponent(h); } catch {}
+    return { type: 'handle', raw: h };
+  }
+  const mc = u.match(/youtube\.com\/channel\/(UC[^/?#]+)/);
+  if (mc) return { type: 'channelId', raw: mc[1] };
+  return null;
+}
+
+async function ytGet(url) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      const j = await r.json();
+      if (j.error) {
+        const reason = j.error.errors?.[0]?.reason;
+        if (reason === 'quotaExceeded') throw Object.assign(new Error('YouTube quota exceeded'), { fatal: true });
+        throw new Error(j.error.message);
+      }
+      return j;
+    } catch (e) {
+      if (e.fatal || attempt === 3) throw e;
+      await sleep(1000 * attempt);
+    }
+  }
+}
+
+async function resolveHandle(handle) {
+  const j = await ytGet(`${YT}/channels?part=id&forHandle=${encodeURIComponent(handle)}&key=${YT_KEY}`);
+  return j.items?.[0]?.id || null;
+}
+
+async function fetchStats(ids) {
+  const map = {};
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const j = await ytGet(`${YT}/channels?part=statistics,snippet&id=${chunk.join(',')}&maxResults=50&key=${YT_KEY}`);
+    for (const item of j.items || []) {
+      const subs = parseInt(item.statistics?.subscriberCount);
+      const views = parseInt(item.statistics?.viewCount);
+      const vids = parseInt(item.statistics?.videoCount);
+      map[item.id] = {
+        subscribers: isNaN(subs) ? null : subs,
+        totalViews: isNaN(views) ? null : views,
+        videoCount: isNaN(vids) ? null : vids,
+        avatar: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || null,
+      };
+    }
+    await sleep(150);
+  }
+  return map;
+}
+
+// Count uploads in the last 1/7/28 days from the channel's "uploads" playlist.
+// 1 quota unit per page of 50 videos; stops as soon as it reaches videos older than 28 days.
+const RECENT_PAGES = 4;
+async function recentUploads(channelId, now) {
+  const cutoff = now - 28 * 86400000;
+  const times = [];
+  let pageToken = '', capped = false;
+  for (let page = 0; page < RECENT_PAGES; page++) {
+    let j;
+    try {
+      j = await ytGet(`${YT}/playlistItems?part=contentDetails&maxResults=50&playlistId=UU${channelId.slice(2)}${pageToken ? '&pageToken=' + pageToken : ''}&key=${YT_KEY}`);
+    } catch (e) {
+      if (e.fatal) throw e;
+      if (/cannot be found|not found/i.test(e.message)) break; // no uploads playlist = no videos
+      throw e;
+    }
+    const items = j.items || [];
+    for (const it of items) {
+      const t = Date.parse(it.contentDetails?.videoPublishedAt);
+      if (!isNaN(t) && t >= cutoff) times.push(t);
+    }
+    const oldest = Date.parse(items[items.length - 1]?.contentDetails?.videoPublishedAt);
+    if (!j.nextPageToken || isNaN(oldest) || oldest < cutoff) break;
+    pageToken = j.nextPageToken;
+    if (page === RECENT_PAGES - 1) capped = true;
+  }
+  const within = (days) => times.filter((t) => t >= now - days * 86400000).length;
+  return { uploads1d: within(1), uploads7d: within(7), uploads28d: within(28), uploadsCapped: capped };
+}
+
+// ── Daily history → 24h / 7d / 28d growth ─────────────────
+// history.json = { days: { "YYYY-MM-DD" (Pacific): { channelId: [subscribers, views] } } }
+// Kept in the repo (not Firestore: 35 days × 900 channels would blow Firestore's 1 MB doc limit).
+const HISTORY_DAYS = 35;
+const WINDOWS = [1, 7, 28];
+const pacificDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+const shiftDay = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+
+function loadHistory(file, backupPath) {
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  // First run: rebuild the past from earlier commits of the daily backup file
+  const history = { days: {} };
+  try {
+    const log = execSync(`git log --format=%H -- "${backupPath}"`, { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    for (const hash of log) {                                   // newest first → keep the latest snapshot of each day
+      const snap = JSON.parse(execSync(`git show ${hash}:"${backupPath}"`, { encoding: 'utf8', maxBuffer: 64e6 }));
+      const day = pacificDay(snap.updatedAt);
+      if (history.days[day]) continue;
+      history.days[day] = {};
+      for (const c of snap.creators || []) {
+        if (c.channelId && c.subscribers != null) history.days[day][c.channelId] = [c.subscribers, c.totalViews ?? null];
+      }
+    }
+    console.log(`Seeded history from ${Object.keys(history.days).length} day(s) of git backups`);
+  } catch (e) {
+    console.log('No git history to seed from:', e.message.split('\n')[0]);
+  }
+  return history;
+}
+
+// Snapshot from exactly N days ago, or the closest one up to 3 days older than that.
+function snapshotFor(history, today, n) {
+  for (let extra = 0; extra <= 3; extra++) {
+    const snap = history.days[shiftDay(today, n + extra)];
+    if (snap) return snap;
+  }
+  return null;
+}
+
+// ── Static top-100 table rows ─────────────────────────────
+// Same markup and number formatting as the live page, so the swap to the interactive
+// table is invisible. Written between <!-- TOP100:START --> and <!-- TOP100:END -->.
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+function fmtN(n) {
+  if (n == null) return '—';
+  const a = Math.abs(n); let s;
+  if (a >= 1e9) s = (a / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+  else if (a >= 1e6) s = (a / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
+  else if (a >= 1e3) s = Math.round(a / 1e3) + 'K';
+  else s = a.toLocaleString('en-US');
+  return (n < 0 ? '-' : '') + s;
+}
+function fmtSubs(n) {
+  if (n == null) return '—';
+  const a = Math.abs(n); let s;
+  if (a >= 10e6) s = (a / 1e6).toFixed(1) + 'M';
+  else if (a >= 1e6) s = (a / 1e6).toFixed(2) + 'M';
+  else if (a >= 1e5) s = Math.round(a / 1e3) + 'K';
+  else if (a >= 1e4) s = (a / 1e3).toFixed(1) + 'K';
+  else if (a >= 1e3) s = (a / 1e3).toFixed(2) + 'K';
+  else s = a.toLocaleString('en-US');
+  return (n < 0 ? '-' : '') + s;
+}
+const fmtG = (n) => (n == null ? '—' : n === 0 ? '0' : (n > 0 ? '+' : '-') + fmtN(Math.abs(n)));
+function tier(n, scale = 1) {
+  if (n == null) return 't-none';
+  if (n < 0) return 't-neg';
+  for (const [min, cls] of [[200000, 't-mega'], [100000, 't-100k'], [50000, 't-big'], [25000, 't-good'], [10000, 't-small']]) if (n >= min * scale) return cls;
+  return 't-none';
+}
+const LANG = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI' };
+const UPL = { yes: 'Active', rare: 'Rarely', no: 'Stopped' };
+function staticRow(c, rank) {
+  const lang = (c.language || 'English').trim().toLowerCase();
+  const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : '#';
+  const sd = c.subGrowth1d ?? (c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null);
+  const vd = c.viewGrowth1d ?? (c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null);
+  const pill = (d, scale) => (d == null ? '<span class="pill t-none">—</span>' : `<span class="pill ${tier(d, scale)}">${fmtG(d)}</span>`);
+  const initial = esc((c.name || '?')[0].toUpperCase());
+  const avatar = c.avatar
+    ? `<img class="av" src="${esc(c.avatar.replace(/=s\d+-/, '=s88-'))}" alt="${esc(c.name)}" loading="lazy" decoding="async" width="40" height="40" referrerpolicy="no-referrer" data-initial="${initial}">`
+    : `<span class="av-ph">${initial}</span>`;
+  const tags = `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>`
+    + (lang !== 'english' && lang !== 'curator' ? `<span class="tag lang" title="${esc(c.language)}">${esc(LANG[lang] || lang.slice(0, 2).toUpperCase())}</span>` : '');
+  return `<tr data-id="${c.id}">`
+    + `<td class="c-rank"><span class="rank${rank <= 3 ? ' r' + rank : ''}">${rank}</span></td>`
+    + `<td class="c-name"><a class="ch" href="${esc(safeUrl)}" target="_blank" rel="noopener">${avatar}<span class="ch-text"><span class="ch-name">${esc(c.name)}</span><span class="tags">${tags}</span></span></a></td>`
+    + `<td class="c-key"><span class="key-val"><span class="big">${fmtSubs(c.subscribers)}</span></span></td>`
+    + `<td class="c-sub" data-label="Subscribers"><span class="big">${fmtSubs(c.subscribers)}</span></td>`
+    + `<td class="c-views" data-label="Views"><span class="tnum">${fmtN(c.totalViews)}</span></td>`
+    + `<td class="c-uploads" data-label="Total uploads"><span class="tnum">${c.videoCount == null ? '—' : c.videoCount.toLocaleString('en-US')}</span></td>`
+    + `<td class="c-recent" data-label="Uploads 24h"><span class="recent-n${c.uploads1d ? '' : ' zero'}">${c.uploads1d ?? '—'}</span></td>`
+    + `<td class="c-g1" data-label="Sub growth">${pill(sd, 1)}</td>`
+    + `<td class="c-g2" data-label="View growth">${pill(vd, 100)}</td>`
+    + `<td class="c-upl" data-label="Uploading"><span class="status ${esc(c.uploading)}"><i></i>${UPL[c.uploading] || '—'}</span></td>`
+    + `</tr>`;
+}
+function writeStaticTop(file, creators) {
+  const html = fs.readFileSync(file, 'utf8');
+  const start = html.indexOf('<!-- TOP100:START'), end = html.indexOf('<!-- TOP100:END -->');
+  if (start < 0 || end < start) { console.log(`No TOP100 markers in ${file}, skipping static list`); return; }
+  const startEnd = html.indexOf('-->', start) + 3;
+  const top = creators.filter((c) => c.subscribers != null).sort((a, b) => b.subscribers - a.subscribers).slice(0, 100);
+  const rows = top.map((c, i) => '\n          ' + staticRow(c, i + 1)).join('');
+  let out = html.slice(0, startEnd) + rows + '\n          ' + html.slice(end);
+  // Headline numbers in the overview tiles (the live page overwrites these on load)
+  const sum = (k) => creators.reduce((a, c) => a + (c[k] || 0), 0);
+  const active = creators.filter((c) => c.uploading === 'yes').length;
+  const tiles = { 'k-count': creators.length.toLocaleString('en-US'), 'k-subs': fmtN(sum('subscribers')), 'k-views': fmtN(sum('totalViews')), 'k-active': `${active}` };
+  for (const [id, text] of Object.entries(tiles)) {
+    out = out.replace(new RegExp(`(<span class="kpi-val" id="${id}">)[^<]*(</span>)`), `$1${text}$2`);
+  }
+  fs.writeFileSync(file, out);
+  console.log(`Wrote ${top.length} static rows into ${file}`);
+}
+
+// ── Main ──────────────────────────────────────────────────
+async function main() {
+  const sa = process.env.FIREBASE_SERVICE_ACCOUNT ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT) : null;
+  if (!sa && !DRY_RUN) throw new Error('FIREBASE_SERVICE_ACCOUNT is not set');
+  const token = sa ? await getAccessToken(sa) : null;
+  const authHeader = token ? { Authorization: 'Bearer ' + token } : {};
+
+  // 1. Read the current document (raw Firestore format, so untouched fields round-trip exactly)
+  const res = await fetch(FS_URL, { headers: authHeader });
+  if (!res.ok) throw new Error(`Firestore read failed: HTTP ${res.status}`);
+  const doc = await res.json();
+  const rawCreators = doc.fields?.creators?.arrayValue?.values || [];
+  if (rawCreators.length < MIN_CREATORS) {
+    throw new Error(`Only ${rawCreators.length} creators in ${DOC} — refusing to write. Check the database.`);
+  }
+  console.log(`Read ${rawCreators.length} creators from ${DOC} (updateTime ${doc.updateTime})`);
+
+  // 2. Work out every creator's channel id
+  const entries = rawCreators.map((raw) => ({ raw, c: fromFs(raw) }));
+  const toResolve = [];
+  for (const e of entries) {
+    if (e.c.channelId) { e.id = e.c.channelId; continue; }
+    const p = parseUrl(e.c.url);
+    if (!p) continue;
+    if (p.type === 'channelId') e.id = p.raw;
+    else toResolve.push(e), (e.handle = p.raw);
+  }
+  console.log(`${entries.length - toResolve.length} have a cached channel id, resolving ${toResolve.length} @handles…`);
+  for (let i = 0; i < toResolve.length; i += 10) {
+    await Promise.all(toResolve.slice(i, i + 10).map(async (e) => {
+      try { e.id = await resolveHandle(e.handle); } catch (err) { if (err.fatal) throw err; }
+    }));
+    await sleep(150);
+  }
+
+  // 3. Fetch stats in batches of 50
+  const ids = [...new Set(entries.filter((e) => e.id).map((e) => e.id))];
+  const stats = await fetchStats(ids);
+
+  // 3b. Recent uploads per channel (failures leave the previous numbers in place)
+  const now = Date.now();
+  const statIds = Object.keys(stats);
+  let recentFailed = 0;
+  for (let i = 0; i < statIds.length; i += 10) {
+    await Promise.all(statIds.slice(i, i + 10).map(async (id) => {
+      try { stats[id].recent = await recentUploads(id, now); }
+      catch (err) { if (err.fatal) throw err; recentFailed++; }
+    }));
+    await sleep(100);
+  }
+  console.log(`Counted recent uploads for ${statIds.length - recentFailed} channels${recentFailed ? `, ${recentFailed} failed` : ''}`);
+
+  // 4. Apply — same growth logic as the site's Fetch Stats button
+  let updated = 0, unchanged = 0;
+  const failed = [];
+  for (const e of entries) {
+    const s = e.id && stats[e.id];
+    if (!s) { failed.push(e.c.name); continue; }
+    const c = e.c;
+    const f = e.raw.mapValue.fields;
+    const sChg = s.subscribers != null && c.subscribers != null && c.subscribers !== s.subscribers;
+    const vChg = s.totalViews != null && c.totalViews != null && c.totalViews !== s.totalViews;
+    if (sChg || vChg) {
+      if (sChg) f.prevSubscribers = intVal(c.subscribers);
+      if (vChg) f.prevTotalViews = intVal(c.totalViews);
+      f.prevFetchedAt = intVal(c.fetchedAt ?? null);
+      updated++;
+    } else unchanged++;
+    if (s.subscribers != null) f.subscribers = intVal(s.subscribers);
+    if (s.totalViews != null) f.totalViews = intVal(s.totalViews);
+    if (s.avatar) f.avatar = strVal(s.avatar);
+    if (s.videoCount != null) f.videoCount = intVal(s.videoCount);
+    if (s.recent) {
+      f.uploads1d = intVal(s.recent.uploads1d);
+      f.uploads7d = intVal(s.recent.uploads7d);
+      f.uploads28d = intVal(s.recent.uploads28d);
+      f.uploadsCapped = { booleanValue: s.recent.uploadsCapped };
+    }
+    f.channelId = strVal(e.id);
+    f.fetchedAt = intVal(now);
+  }
+  console.log(`Stats changed for ${updated}, unchanged ${unchanged}, not found ${failed.length}`);
+  if (failed.length) console.log('Not found:', failed.join(', '));
+  if (failed.length > entries.length / 2) {
+    throw new Error('More than half the channels failed — not writing, something is wrong (quota? API key?).');
+  }
+
+  // 4b. History + windowed growth (subGrowth1d/7d/28d, viewGrowth1d/7d/28d)
+  if (process.env.HISTORY_PATH) {
+    const history = loadHistory(process.env.HISTORY_PATH, process.env.BACKUP_PATH || 'backups/tracker-data.json');
+    const today = pacificDay(now);
+    const num = (v) => (v && 'integerValue' in v ? Number(v.integerValue) : null);
+    const snapToday = {};
+    for (const e of entries) {
+      const f = e.raw.mapValue.fields;
+      const subs = num(f.subscribers), views = num(f.totalViews);
+      if (e.id && subs != null) snapToday[e.id] = [subs, views];
+    }
+    // windows are measured against earlier days, so look them up before adding today's snapshot
+    const have = {};
+    for (const n of WINDOWS) {
+      const snap = snapshotFor(history, today, n);
+      have[n] = !!snap;
+      for (const e of entries) {
+        const f = e.raw.mapValue.fields;
+        const cur = snapToday[e.id], old = snap && e.id ? snap[e.id] : null;
+        f[`subGrowth${n}d`] = intVal(cur && old && old[0] != null ? cur[0] - old[0] : null);
+        f[`viewGrowth${n}d`] = intVal(cur && old && old[1] != null && cur[1] != null ? cur[1] - old[1] : null);
+      }
+    }
+    history.days[today] = snapToday;
+    for (const day of Object.keys(history.days)) if (day < shiftDay(today, HISTORY_DAYS)) delete history.days[day];
+    fs.mkdirSync(path.dirname(process.env.HISTORY_PATH), { recursive: true });
+    fs.writeFileSync(process.env.HISTORY_PATH, JSON.stringify(history));
+    console.log(`History: ${Object.keys(history.days).length} day(s). Growth available for: ${WINDOWS.filter((n) => have[n]).map((n) => n + 'd').join(', ') || 'none yet'}`);
+  }
+
+  const updatedAt = new Date().toISOString();
+
+  // 5. Backup copy (plain JSON) — committed to the repo by the workflow
+  if (process.env.BACKUP_PATH) {
+    fs.mkdirSync(path.dirname(process.env.BACKUP_PATH), { recursive: true });
+    fs.writeFileSync(process.env.BACKUP_PATH, JSON.stringify({
+      updatedAt,
+      creators: entries.map((e) => fromFs(e.raw)),
+    }, null, 2) + '\n');
+    console.log('Wrote backup to', process.env.BACKUP_PATH);
+  }
+
+  // 5b. Static top-100 rows inside index.html (for search engines and the first paint) + sitemap date
+  if (process.env.SITE_HTML) writeStaticTop(process.env.SITE_HTML, entries.map((e) => fromFs(e.raw)));
+  if (process.env.SITEMAP && fs.existsSync(process.env.SITEMAP)) {
+    const day = new Date().toISOString().slice(0, 10);
+    let xml = fs.readFileSync(process.env.SITEMAP, 'utf8');
+    xml = /<lastmod>/.test(xml) ? xml.replace(/<lastmod>[^<]*<\/lastmod>/, `<lastmod>${day}</lastmod>`) : xml.replace('</loc>', `</loc>\n    <lastmod>${day}</lastmod>`);
+    fs.writeFileSync(process.env.SITEMAP, xml);
+  }
+
+  if (DRY_RUN) { console.log('DRY_RUN=1 — not writing to Firestore.'); return; }
+
+  // 6. Write back. updateMask = only these two fields; the updateTime precondition
+  //    makes the write fail (instead of overwriting) if someone saved from the site mid-run.
+  const qs = new URLSearchParams();
+  qs.append('updateMask.fieldPaths', 'creators');
+  qs.append('updateMask.fieldPaths', 'updatedAt');
+  qs.append('currentDocument.updateTime', doc.updateTime);
+  const w = await fetch(`${FS_URL}?${qs}`, {
+    method: 'PATCH',
+    headers: { ...authHeader, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fields: {
+        creators: { arrayValue: { values: entries.map((e) => e.raw) } },
+        updatedAt: { timestampValue: updatedAt },
+      },
+    }),
+  });
+  if (!w.ok) throw new Error(`Firestore write failed: HTTP ${w.status} ${await w.text()}`);
+  console.log(`Saved ${entries.length} creators to ${DOC} at ${updatedAt}`);
+}
+
+main().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
