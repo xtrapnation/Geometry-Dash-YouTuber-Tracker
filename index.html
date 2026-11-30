@@ -206,6 +206,22 @@ body.is-admin col.admin-only { display: table-column !important; }
 .notice.show { display: block; }
 .notice.warn { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 35%, transparent); background: color-mix(in srgb, var(--amber) 8%, transparent); }
 .notice.error { color: var(--rose); border-color: color-mix(in srgb, var(--rose) 35%, transparent); background: color-mix(in srgb, var(--rose) 8%, transparent); }
+/* "this period fills in on <date>" banner above the table */
+.period-note {
+  display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 11px 14px; border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  font-size: 13px; color: var(--text-2); line-height: 1.45;
+}
+.period-note[hidden] { display: none; }
+.period-note .pn-ico { flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.period-note b { color: var(--text); }
+.period-note .pn-meter { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.period-note .pn-meter span { width: 90px; height: 5px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.period-note .pn-meter i { display: block; height: 100%; background: var(--accent); }
+.period-note button { flex-shrink: 0; }
+.win-pick button.soon { position: relative; }
+.win-pick button.soon::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--amber); }
+@media (max-width: 560px) { .period-note { flex-wrap: wrap; } .period-note .pn-meter { margin-left: 40px; } }
 
 /* ═══════════════ OVERVIEW ═══════════════ */
 .overview { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 14px; }
@@ -741,6 +757,7 @@ dialog[open] { animation: pop .16s ease; }
 
   <!-- ═══════════════ TABLE ═══════════════ -->
   <div class="wrap">
+    <div class="period-note" id="period-note" role="status" hidden></div>
     <div class="card table-card">
       <table class="tbl" id="tbl">
         <colgroup>
@@ -864,6 +881,7 @@ const CONFIG = {
   clientId: '435236222119-ngk4j1an812ell5cee5tcf1o7r97nf20.apps.googleusercontent.com',
   owners: ['101152331708242621748'],
   ytKey: 'AIzaSyA_Q9m0UHUYJCKD3oKA666CS3kvCfWWa0Q',
+  historyStart: '2026-11-26',                // first day of daily history (Pacific) → when 7d / 28d growth become available
 };
 const FS_URL = `https://firestore.googleapis.com/v1/projects/${CONFIG.project}/databases/(default)/documents/${CONFIG.doc}`;
 const YT = 'https://www.googleapis.com/youtube/v3';
@@ -1110,8 +1128,41 @@ function afterDataChange() {
   renderKpis();
   renderMovers();
   renderLangFilter();
+  renderPeriodNote();
   render();
 }
+// ── "This period fills in on …" banner ──
+const periodReady = (w) => state.creators.some((c) => c[`subGrowth${w}d`] != null || c[`viewGrowth${w}d`] != null)
+  || (w === 1 && state.creators.some((c) => c.prevSubscribers != null));
+function periodReadyDate(w) {
+  // the nightly update runs at midnight Pacific; it needs a snapshot from w days earlier
+  const t = Date.parse(CONFIG.historyStart + 'T12:00:00Z') + w * 864e5;
+  return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' });
+}
+function renderPeriodNote() {
+  $$('.win-pick [data-win]').forEach((b) => {
+    const w = Number(b.dataset.win);
+    const soon = !!state.source && !periodReady(w);
+    b.classList.toggle('soon', soon);
+    b.title = soon ? `${winLabel(w)} growth starts showing on ${periodReadyDate(w)}` : '';
+  });
+  const note = $('#period-note');
+  const w = winKey();
+  if (!state.source || periodReady(w)) { note.hidden = true; return; }
+  const daysHave = Math.max(0, Math.floor((Date.now() - Date.parse(CONFIG.historyStart + 'T08:00:00Z')) / 864e5));
+  const due = periodReadyDate(w);
+  const overdue = daysHave >= w;
+  const name = w === 7 ? '7-day' : w === 28 ? '28-day' : '24-hour';
+  note.innerHTML = `
+    <span class="pn-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+    <span>${overdue
+      ? `<b>${name} growth</b> should appear after the next nightly update (midnight Pacific).`
+      : `<b>${name} growth starts filling in on ${due}.</b> It needs ${w} days of daily snapshots, which are saved every night at midnight Pacific. Until then, growth shows "—" for this period.`}</span>
+    ${overdue ? '' : `<span class="pn-meter"><span><i style="width:${Math.min(100, (daysHave / w) * 100)}%"></i></span>${Math.min(daysHave, w)} of ${w} days</span>`}
+    <button class="btn sm" type="button" data-win-switch="1">Show 24h</button>`;
+  note.hidden = false;
+}
+
 // Growth colours are per day of the selected period, so a 7-day gain needs 7× the 24h gain for the same colour.
 const growthTier = (d, base) => tier(d, base * winKey());
 
@@ -1852,6 +1903,10 @@ function wire() {
   // load more rows as the end of the list comes into view
   new IntersectionObserver((entries) => { if (entries[0].isIntersecting) fillRows(); }, { rootMargin: '0px 0px 1500px 0px' }).observe($('#more-rows'));
   addEventListener('scroll', () => { if (shownCount < currentRows.length) fillRows(); }, { passive: true });
+  $('#period-note').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-win-switch]');
+    if (b) $(`.period [data-win="${b.dataset.winSwitch}"]`).click();
+  });
   $('#clear-btn').addEventListener('click', clearFilters);
   $('[data-clear]').addEventListener('click', clearFilters);
   document.addEventListener('click', () => {
