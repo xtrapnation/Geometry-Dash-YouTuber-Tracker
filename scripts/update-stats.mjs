@@ -116,15 +116,124 @@ async function fetchStats(ids) {
     for (const item of j.items || []) {
       const subs = parseInt(item.statistics?.subscriberCount);
       const views = parseInt(item.statistics?.viewCount);
+      const vids = parseInt(item.statistics?.videoCount);
       map[item.id] = {
         subscribers: isNaN(subs) ? null : subs,
         totalViews: isNaN(views) ? null : views,
+        videoCount: isNaN(vids) ? null : vids,
         avatar: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || null,
       };
     }
     await sleep(150);
   }
   return map;
+}
+
+// Count uploads in the last 1/7/28 days from the channel's "uploads" playlist.
+// 1 quota unit per page of 50 videos; stops as soon as it reaches videos older than 28 days.
+const RECENT_PAGES = 4;
+async function recentUploads(channelId, now) {
+  const cutoff = now - 28 * 86400000;
+  const times = [];
+  let pageToken = '', capped = false;
+  for (let page = 0; page < RECENT_PAGES; page++) {
+    let j;
+    try {
+      j = await ytGet(`${YT}/playlistItems?part=contentDetails&maxResults=50&playlistId=UU${channelId.slice(2)}${pageToken ? '&pageToken=' + pageToken : ''}&key=${YT_KEY}`);
+    } catch (e) {
+      if (e.fatal) throw e;
+      if (/cannot be found|not found/i.test(e.message)) break; // no uploads playlist = no videos
+      throw e;
+    }
+    const items = j.items || [];
+    for (const it of items) {
+      const t = Date.parse(it.contentDetails?.videoPublishedAt);
+      if (!isNaN(t) && t >= cutoff) times.push(t);
+    }
+    const oldest = Date.parse(items[items.length - 1]?.contentDetails?.videoPublishedAt);
+    if (!j.nextPageToken || isNaN(oldest) || oldest < cutoff) break;
+    pageToken = j.nextPageToken;
+    if (page === RECENT_PAGES - 1) capped = true;
+  }
+  const within = (days) => times.filter((t) => t >= now - days * 86400000).length;
+  return { uploads1d: within(1), uploads7d: within(7), uploads28d: within(28), uploadsCapped: capped };
+}
+
+// ── Static top-100 table rows ─────────────────────────────
+// Same markup and number formatting as the live page, so the swap to the interactive
+// table is invisible. Written between <!-- TOP100:START --> and <!-- TOP100:END -->.
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+function fmtN(n) {
+  if (n == null) return '—';
+  const a = Math.abs(n); let s;
+  if (a >= 1e9) s = (a / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+  else if (a >= 1e6) s = (a / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
+  else if (a >= 1e3) s = Math.round(a / 1e3) + 'K';
+  else s = a.toLocaleString('en-US');
+  return (n < 0 ? '-' : '') + s;
+}
+function fmtSubs(n) {
+  if (n == null) return '—';
+  const a = Math.abs(n); let s;
+  if (a >= 10e6) s = (a / 1e6).toFixed(1) + 'M';
+  else if (a >= 1e6) s = (a / 1e6).toFixed(2) + 'M';
+  else if (a >= 1e5) s = Math.round(a / 1e3) + 'K';
+  else if (a >= 1e4) s = (a / 1e3).toFixed(1) + 'K';
+  else if (a >= 1e3) s = (a / 1e3).toFixed(2) + 'K';
+  else s = a.toLocaleString('en-US');
+  return (n < 0 ? '-' : '') + s;
+}
+const fmtG = (n) => (n == null ? '—' : (n >= 0 ? '+' : '-') + fmtN(Math.abs(n)));
+function tier(n, scale = 1) {
+  if (n == null) return 't-none';
+  if (n < 0) return 't-neg';
+  for (const [min, cls] of [[200000, 't-mega'], [100000, 't-100k'], [50000, 't-big'], [25000, 't-good'], [10000, 't-small']]) if (n >= min * scale) return cls;
+  return 't-none';
+}
+const LANG = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI' };
+const UPL = { yes: 'Active', rare: 'Rarely', no: 'Stopped' };
+function staticRow(c, rank) {
+  const lang = (c.language || 'English').trim().toLowerCase();
+  const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : '#';
+  const sd = c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null;
+  const vd = c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null;
+  const pill = (d, scale) => (d == null ? '<span class="pill t-none">—</span>' : `<span class="pill ${tier(d, scale)}">${fmtG(d)}</span>`);
+  const initial = esc((c.name || '?')[0].toUpperCase());
+  const avatar = c.avatar
+    ? `<img class="av" src="${esc(c.avatar.replace(/=s\d+-/, '=s88-'))}" alt="${esc(c.name)}" loading="lazy" decoding="async" width="40" height="40" referrerpolicy="no-referrer" data-initial="${initial}">`
+    : `<span class="av-ph">${initial}</span>`;
+  const tags = `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>`
+    + (lang !== 'english' && lang !== 'curator' ? `<span class="tag lang" title="${esc(c.language)}">${esc(LANG[lang] || lang.slice(0, 2).toUpperCase())}</span>` : '');
+  return `<tr data-id="${c.id}">`
+    + `<td class="c-rank"><span class="rank${rank <= 3 ? ' r' + rank : ''}">${rank}</span></td>`
+    + `<td class="c-name"><a class="ch" href="${esc(safeUrl)}" target="_blank" rel="noopener">${avatar}<span class="ch-text"><span class="ch-name">${esc(c.name)}</span><span class="tags">${tags}</span></span></a></td>`
+    + `<td class="c-key"><span class="key-val"><span class="big">${fmtSubs(c.subscribers)}</span></span></td>`
+    + `<td class="c-sub" data-label="Subscribers"><span class="big">${fmtSubs(c.subscribers)}</span></td>`
+    + `<td class="c-views" data-label="Views"><span class="tnum">${fmtN(c.totalViews)}</span></td>`
+    + `<td class="c-uploads" data-label="Total uploads"><span class="tnum">${c.videoCount == null ? '—' : c.videoCount.toLocaleString('en-US')}</span></td>`
+    + `<td class="c-recent" data-label="Uploads 24h"><span class="recent-n${c.uploads1d ? '' : ' zero'}">${c.uploads1d ?? '—'}</span></td>`
+    + `<td class="c-g1" data-label="Sub growth">${pill(sd, 1)}</td>`
+    + `<td class="c-g2" data-label="View growth">${pill(vd, 100)}</td>`
+    + `<td class="c-upl" data-label="Uploading"><span class="status ${esc(c.uploading)}"><i></i>${UPL[c.uploading] || '—'}</span></td>`
+    + `</tr>`;
+}
+function writeStaticTop(file, creators) {
+  const html = fs.readFileSync(file, 'utf8');
+  const start = html.indexOf('<!-- TOP100:START'), end = html.indexOf('<!-- TOP100:END -->');
+  if (start < 0 || end < start) { console.log(`No TOP100 markers in ${file}, skipping static list`); return; }
+  const startEnd = html.indexOf('-->', start) + 3;
+  const top = creators.filter((c) => c.subscribers != null).sort((a, b) => b.subscribers - a.subscribers).slice(0, 100);
+  const rows = top.map((c, i) => '\n          ' + staticRow(c, i + 1)).join('');
+  let out = html.slice(0, startEnd) + rows + '\n          ' + html.slice(end);
+  // Headline numbers in the overview tiles (the live page overwrites these on load)
+  const sum = (k) => creators.reduce((a, c) => a + (c[k] || 0), 0);
+  const active = creators.filter((c) => c.uploading === 'yes').length;
+  const tiles = { 'k-count': creators.length.toLocaleString('en-US'), 'k-subs': fmtN(sum('subscribers')), 'k-views': fmtN(sum('totalViews')), 'k-active': `${active}` };
+  for (const [id, text] of Object.entries(tiles)) {
+    out = out.replace(new RegExp(`(<span class="kpi-val" id="${id}">)[^<]*(</span>)`), `$1${text}$2`);
+  }
+  fs.writeFileSync(file, out);
+  console.log(`Wrote ${top.length} static rows into ${file}`);
 }
 
 // ── Main ──────────────────────────────────────────────────
@@ -166,8 +275,20 @@ async function main() {
   const ids = [...new Set(entries.filter((e) => e.id).map((e) => e.id))];
   const stats = await fetchStats(ids);
 
-  // 4. Apply — same growth logic as the site's Fetch Stats button
+  // 3b. Recent uploads per channel (failures leave the previous numbers in place)
   const now = Date.now();
+  const statIds = Object.keys(stats);
+  let recentFailed = 0;
+  for (let i = 0; i < statIds.length; i += 10) {
+    await Promise.all(statIds.slice(i, i + 10).map(async (id) => {
+      try { stats[id].recent = await recentUploads(id, now); }
+      catch (err) { if (err.fatal) throw err; recentFailed++; }
+    }));
+    await sleep(100);
+  }
+  console.log(`Counted recent uploads for ${statIds.length - recentFailed} channels${recentFailed ? `, ${recentFailed} failed` : ''}`);
+
+  // 4. Apply — same growth logic as the site's Fetch Stats button
   let updated = 0, unchanged = 0;
   const failed = [];
   for (const e of entries) {
@@ -186,6 +307,13 @@ async function main() {
     if (s.subscribers != null) f.subscribers = intVal(s.subscribers);
     if (s.totalViews != null) f.totalViews = intVal(s.totalViews);
     if (s.avatar) f.avatar = strVal(s.avatar);
+    if (s.videoCount != null) f.videoCount = intVal(s.videoCount);
+    if (s.recent) {
+      f.uploads1d = intVal(s.recent.uploads1d);
+      f.uploads7d = intVal(s.recent.uploads7d);
+      f.uploads28d = intVal(s.recent.uploads28d);
+      f.uploadsCapped = { booleanValue: s.recent.uploadsCapped };
+    }
     f.channelId = strVal(e.id);
     f.fetchedAt = intVal(now);
   }
@@ -205,6 +333,15 @@ async function main() {
       creators: entries.map((e) => fromFs(e.raw)),
     }, null, 2) + '\n');
     console.log('Wrote backup to', process.env.BACKUP_PATH);
+  }
+
+  // 5b. Static top-100 rows inside index.html (for search engines and the first paint) + sitemap date
+  if (process.env.SITE_HTML) writeStaticTop(process.env.SITE_HTML, entries.map((e) => fromFs(e.raw)));
+  if (process.env.SITEMAP && fs.existsSync(process.env.SITEMAP)) {
+    const day = new Date().toISOString().slice(0, 10);
+    let xml = fs.readFileSync(process.env.SITEMAP, 'utf8');
+    xml = /<lastmod>/.test(xml) ? xml.replace(/<lastmod>[^<]*<\/lastmod>/, `<lastmod>${day}</lastmod>`) : xml.replace('</loc>', `</loc>\n    <lastmod>${day}</lastmod>`);
+    fs.writeFileSync(process.env.SITEMAP, xml);
   }
 
   if (DRY_RUN) { console.log('DRY_RUN=1 — not writing to Firestore.'); return; }
