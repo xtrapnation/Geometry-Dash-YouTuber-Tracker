@@ -132,7 +132,9 @@ async function fetchStats(ids) {
 
 // Count uploads in the last 1/7/28 days from the channel's "uploads" playlist.
 // 1 quota unit per page of 50 videos; stops as soon as it reaches videos older than 28 days.
-const RECENT_PAGES = 4;
+// Up to 1,000 recent videos. Pages are only read while the videos are still inside 28 days,
+// so this only costs extra for channels that really upload that much (e.g. ~300/month).
+const RECENT_PAGES = 20;
 async function recentUploads(channelId, now) {
   const cutoff = now - 28 * 86400000;
   const times = [];
