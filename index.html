@@ -1727,7 +1727,11 @@ async function nullify(kind, id) {
   if (!requireOwner()) return;
   const list = id == null ? state.creators : state.creators.filter((c) => c.id === id);
   if (id == null && !confirm(`Clear ${kind === 'subs' ? 'sub' : 'view'} growth for ALL creators? It shows "—" until the next update.`)) return;
+  // Growth comes from the per-period fields (24h/7d/28d), with prev* as the old 24h fallback;
+  // clear all of them so the value shows "—" whichever period is selected.
+  const field = kind === 'subs' ? 'subGrowth' : 'viewGrowth';
   for (const c of list) {
+    for (const w of [1, 7, 28]) c[`${field}${w}d`] = null;
     if (kind === 'subs') c.prevSubscribers = null; else c.prevTotalViews = null;
     if (c.prevSubscribers == null && c.prevTotalViews == null) c.prevFetchedAt = null;
   }
