@@ -953,10 +953,12 @@ const fmtG = (n) => (n == null ? '—' : n === 0 ? '0' : (n > 0 ? '+' : '-') + f
 // For 24h, fall back to "change since the previous update" until the history exists.
 const winKey = () => state.uploadWin;
 const winLabel = (w = winKey()) => (w === 1 ? '24h' : w + 'd');
-const subDelta = (c) => c[`subGrowth${winKey()}d`]
-  ?? (winKey() === 1 && c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null);
-const viewDelta = (c) => c[`viewGrowth${winKey()}d`]
-  ?? (winKey() === 1 && c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null);
+// The fallback only applies to creators the nightly job hasn't processed yet (field missing entirely);
+// null means "—" on purpose, e.g. after a growth reset.
+const subDelta = (c) => (c[`subGrowth${winKey()}d`] !== undefined ? c[`subGrowth${winKey()}d`]
+  : winKey() === 1 && c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null);
+const viewDelta = (c) => (c[`viewGrowth${winKey()}d`] !== undefined ? c[`viewGrowth${winKey()}d`]
+  : winKey() === 1 && c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null);
 const windowHrs = (c) => (c.prevFetchedAt && c.fetchedAt ? Math.max(1, Math.round((c.fetchedAt - c.prevFetchedAt) / 3600000)) : null);
 const fmtWin = (h) => (h == null ? '' : h < 48 ? h + 'h' : Math.round(h / 24) + 'd');
 // Views grow ~100× faster than subs, so they get a 100× scale (otherwise every view pill is pink).
@@ -1394,7 +1396,7 @@ function rowHtml(c) {
   const pill = (d, kind, scale) => (d == null
     ? `<span class="pill t-none" title="Not enough history for ${winLabel()} yet">—</span>`
     : `<span class="pill ${growthTier(d, scale)}" title="${kind === 'subs' ? 'Subscribers' : 'Views'} gained in the last ${winLabel()}">${fmtG(d)}</span>`)
-    + `<button class="row-btn x g-null admin-only" data-act="null-${kind}" title="Clear this growth value">✕</button>`;
+    + `<button class="row-btn x g-null admin-only" data-act="null-${kind}" title="Reset this growth: ignore everything before today (removes one-off jumps for good)">✕</button>`;
   const r = c._rank;
   const tags = [
     `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>`,
@@ -1726,12 +1728,14 @@ async function fetchOne(id) {
 async function nullify(kind, id) {
   if (!requireOwner()) return;
   const list = id == null ? state.creators : state.creators.filter((c) => c.id === id);
-  if (id == null && !confirm(`Clear ${kind === 'subs' ? 'sub' : 'view'} growth for ALL creators? It shows "—" until the next update.`)) return;
-  // Growth comes from the per-period fields (24h/7d/28d), with prev* as the old 24h fallback;
-  // clear all of them so the value shows "—" whichever period is selected.
+  if (id == null && !confirm(`Reset ${kind === 'subs' ? 'sub' : 'view'} growth for ALL creators? Growth starts counting again from today: 24h comes back tomorrow, 7d in a week, 28d in four weeks.`)) return;
+  // Clear what's shown now (all periods + the old fallback) AND save today as a reset point,
+  // so the nightly job ignores history before today for this channel and the value can't come back.
   const field = kind === 'subs' ? 'subGrowth' : 'viewGrowth';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
   for (const c of list) {
     for (const w of [1, 7, 28]) c[`${field}${w}d`] = null;
+    c[`${field}ResetDay`] = today;
     if (kind === 'subs') c.prevSubscribers = null; else c.prevTotalViews = null;
     if (c.prevSubscribers == null && c.prevTotalViews == null) c.prevFetchedAt = null;
   }
