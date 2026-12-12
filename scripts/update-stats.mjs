@@ -195,8 +195,8 @@ function loadHistory(file, backupPath) {
 // Snapshot from exactly N days ago, or the closest one up to 3 days older than that.
 function snapshotFor(history, today, n) {
   for (let extra = 0; extra <= 3; extra++) {
-    const snap = history.days[shiftDay(today, n + extra)];
-    if (snap) return snap;
+    const day = shiftDay(today, n + extra);
+    if (history.days[day]) return { day, snap: history.days[day] };
   }
   return null;
 }
@@ -237,8 +237,9 @@ const UPL = { yes: 'Active', rare: 'Rarely', no: 'Stopped' };
 function staticRow(c, rank) {
   const lang = (c.language || 'English').trim().toLowerCase();
   const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : '#';
-  const sd = c.subGrowth1d ?? (c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null);
-  const vd = c.viewGrowth1d ?? (c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null);
+  // the per-period value is always written now; null means "—" (e.g. after a growth reset), so no fallback
+  const sd = c.subGrowth1d !== undefined ? c.subGrowth1d : (c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null);
+  const vd = c.viewGrowth1d !== undefined ? c.viewGrowth1d : (c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null);
   const pill = (d, scale) => (d == null ? '<span class="pill t-none">—</span>' : `<span class="pill ${tier(d, scale)}">${fmtG(d)}</span>`);
   const initial = esc((c.name || '?')[0].toUpperCase());
   const avatar = c.avatar
@@ -378,14 +379,19 @@ async function main() {
     }
     // windows are measured against earlier days, so look them up before adding today's snapshot
     const have = {};
+    // A growth reset set from the site (✕ / ↺) is a day before which history is ignored for that
+    // channel, so a one-off jump can't come back. Windows that would reach past it show "—".
+    const resetDay = (f, key) => (f[key] && 'stringValue' in f[key] ? f[key].stringValue : '');
     for (const n of WINDOWS) {
-      const snap = snapshotFor(history, today, n);
-      have[n] = !!snap;
+      const base = snapshotFor(history, today, n);
+      have[n] = !!base;
       for (const e of entries) {
         const f = e.raw.mapValue.fields;
-        const cur = snapToday[e.id], old = snap && e.id ? snap[e.id] : null;
-        f[`subGrowth${n}d`] = intVal(cur && old && old[0] != null ? cur[0] - old[0] : null);
-        f[`viewGrowth${n}d`] = intVal(cur && old && old[1] != null && cur[1] != null ? cur[1] - old[1] : null);
+        const cur = snapToday[e.id], old = base && e.id ? base.snap[e.id] : null;
+        const subOk = !base || base.day >= resetDay(f, 'subGrowthResetDay');
+        const viewOk = !base || base.day >= resetDay(f, 'viewGrowthResetDay');
+        f[`subGrowth${n}d`] = intVal(subOk && cur && old && old[0] != null ? cur[0] - old[0] : null);
+        f[`viewGrowth${n}d`] = intVal(viewOk && cur && old && old[1] != null && cur[1] != null ? cur[1] - old[1] : null);
       }
     }
     // Keep each day's FIRST snapshot (the midnight one). A manual run later in the day only adds
