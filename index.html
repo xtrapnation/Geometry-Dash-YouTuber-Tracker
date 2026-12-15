@@ -1880,6 +1880,15 @@ async function init() {
   if (ver && local && local.docUpdateTime === ver.updateTime) {
     state.docUpdateTime = ver.updateTime; state.source = 'live';
     setSync('synced');
+    // the saved copy may predate some profile pictures: fill any gaps from backups/avatars.json
+    if (state.creators.some((c) => !c.avatar)) {
+      const av = await loadAvatars();
+      if (state.creators.some((c) => !c.avatar && av[c.channelId])) {
+        state.avatars = av;
+        setData({ creators: state.creators.map(clean), updatedAt: state.updatedAt, updateTime: ver.updateTime }, 'live');
+        cacheLocal();
+      }
+    }
     return;
   }
   if (ver) {
