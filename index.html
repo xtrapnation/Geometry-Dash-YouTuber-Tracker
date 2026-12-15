@@ -681,6 +681,21 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
   .filters { flex-wrap: wrap; overflow: visible; width: 100%; margin: 0; padding: 2px 0 4px; }
 }
 
+/* header on narrow windows with a mouse: keep it on one row (phones keep two) */
+@media (max-width: 700px) and (hover: hover) and (pointer: fine) {
+  .hdr .wrap { flex-wrap: nowrap !important; }
+  .hdr .brand { flex: 0 1 auto !important; min-width: 0; }
+  .hdr .hdr-actions { margin-left: auto !important; width: auto !important; flex-shrink: 0; gap: 6px !important; }
+  .hdr #auth-btn { margin-left: 0 !important; }
+  #suggest-btn .btn-txt, #changelog-btn .v-txt { display: none; }
+  #suggest-btn, #changelog-btn { width: 36px; padding: 0; }
+}
+@media (max-width: 600px) and (hover: hover) and (pointer: fine) {
+  #upd-chip > span:last-child { display: none; }      /* just the green dot; the time is in its tooltip */
+  #upd-chip { padding: 0 11px; }
+  .brand img { width: 32px; height: 32px; }
+}
+
 /* favourites */
 .c-name { position: relative; }
 .fav { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; opacity: 0; transition: opacity .12s; }
