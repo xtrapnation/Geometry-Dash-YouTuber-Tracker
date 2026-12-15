@@ -58,7 +58,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in backups/tracker-data.json backups/history.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
+          for f in backups/tracker-data.json backups/history.json backups/avatars.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
           git diff --cached --quiet && exit 0
           git commit -m "Stats update $(TZ=America/Los_Angeles date +%Y-%m-%d)"
           # if you pushed something while the job ran, put this commit on top of it instead of failing
