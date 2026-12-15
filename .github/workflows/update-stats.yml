@@ -16,7 +16,8 @@ on:
         default: false
 
 permissions:
-  contents: write            # lets the job commit the backup file
+  contents: write            # lets the job commit the backup file (and store milestone card images)
+  issues: write              # milestone notifications are opened as issues
 
 concurrency: update-stats    # never run two at once
 
@@ -53,10 +54,21 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          MILESTONE_OBSERVATIONS_PATH: ${{ runner.temp }}/milestone-observations.json
           BACKUP_PATH: backups/tracker-data.json
           HISTORY_PATH: backups/history.json   # daily subs/views per channel → 24h/7d/28d growth
           SITE_HTML: index.html          # top-100 list written into the page for Google
           SITEMAP: sitemap.xml           # "last changed" date for Google
+
+      - name: Queue subscriber milestones
+        id: milestones
+        if: steps.gate.outputs.skip != 'true' && github.ref_name == github.event.repository.default_branch
+        continue-on-error: true          # milestone errors must not block the tracker
+        env:
+          MILESTONE_OBSERVATIONS_PATH: ${{ runner.temp }}/milestone-observations.json
+        run: |
+          git show HEAD:backups/tracker-data.json > "$RUNNER_TEMP/previous-tracker.json"
+          node scripts/milestones/run.mjs detect backups/tracker-data.json bot/milestones-state.json "$RUNNER_TEMP/previous-tracker.json"
 
       - name: Look for new channels (visitor suggestions nightly, YouTube search weekly)
         if: steps.gate.outputs.skip != 'true'
@@ -80,7 +92,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in backups/tracker-data.json backups/history.json backups/history-weekly.json backups/avatars.json backups/highlights.json backups/view-fixes.json backups/auto-changes.json backups/candidates.json backups/drift.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
+          for f in backups/tracker-data.json backups/history.json backups/history-weekly.json backups/avatars.json backups/highlights.json backups/view-fixes.json backups/auto-changes.json backups/candidates.json backups/drift.json bot/milestones-state.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
           if [ -d c ]; then git add -A c; fi   # creator pages (new, changed and removed)
           if [ -d v ]; then git add -A v; fi   # creator profile extras: banner, recent videos
           git diff --cached --quiet && exit 0
@@ -88,3 +100,18 @@ jobs:
           # if you pushed something while the job ran, put this commit on top of it instead of failing
           git pull --rebase --autostash
           git push
+
+      - name: Install milestone card dependencies
+        if: steps.milestones.outcome == 'success'
+        continue-on-error: true
+        run: npm ci --no-audit --no-fund --prefix scripts/milestones
+
+      # One issue per new milestone (card image + caption), which notifies you by email / the GitHub app.
+      # Nothing is posted anywhere: you post it yourself, then close the issue.
+      - name: Notify about new milestones
+        if: steps.milestones.outcome == 'success'
+        continue-on-error: true          # never fails the stats update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MILESTONE_OBSERVATIONS_PATH: ${{ runner.temp }}/milestone-observations.json
+        run: node scripts/milestones/run.mjs notify

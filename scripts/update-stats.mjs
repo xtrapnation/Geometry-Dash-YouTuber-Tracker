@@ -603,6 +603,7 @@ async function main() {
 
   // 3b. Recent uploads per channel (failures leave the previous numbers in place)
   const now = Date.now();
+  const milestoneObservations = Object.create(null);
   const statIds = Object.keys(stats);
   let recentFailed = 0;
   for (let i = 0; i < statIds.length; i += 10) {
@@ -645,7 +646,12 @@ async function main() {
     const sChg = s.subscribers != null && st.subscribers != null && st.subscribers !== s.subscribers;
     const vChg = s.totalViews != null && st.totalViews != null && st.totalViews !== s.totalViews;
     if (sChg || vChg) updated++; else unchanged++;
-    if (s.subscribers != null) st.subscribers = s.subscribers;
+    if (s.subscribers != null) {
+      st.subscribers = s.subscribers;
+      if (e.id && Number.isSafeInteger(s.subscribers)) {
+        milestoneObservations[e.id] = { count: s.subscribers, at: now };
+      }
+    }
     if (s.totalViews != null) st.totalViews = s.totalViews;
     if (s.videoCount != null) st.videoCount = s.videoCount;
     const av = s.avatar || c.avatar || avatars[e.id] || '';
@@ -893,6 +899,11 @@ async function main() {
   const saved = await w.json().catch(() => ({}));
   console.log(`Saved ${entries.length} creators to ${DOC} at ${updatedAt}`);
   writeBackup(saved.updateTime);
+  // Workflow-only evidence of this run's actual subscriber readings. Never deploy this sidecar.
+  if (process.env.MILESTONE_OBSERVATIONS_PATH) {
+    try { writeJson(process.env.MILESTONE_OBSERVATIONS_PATH, { updatedAt, observations: milestoneObservations }); }
+    catch (err) { console.warn('Milestone observations skipped:', err.message); }
+  }
 }
 
 main().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
