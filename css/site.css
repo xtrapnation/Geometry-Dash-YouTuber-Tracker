@@ -161,6 +161,7 @@ body.is-admin col.admin-only { display: table-column !important; }
 .log-item { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
 .log-item:first-of-type { border-top: 0; padding-top: 0; }
 .log-item b { color: var(--accent); flex: 0 0 34px; }
+.log-item time { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
 
 /* fetch progress */
 .fetch-bar { display: none; border-top: 1px solid var(--line); }
