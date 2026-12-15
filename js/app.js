@@ -101,7 +101,8 @@ function wire() {
     try { localStorage.setItem(CONFIG.themeKey, light ? 'light' : 'dark'); } catch (e) {}
   });
   $('#version-txt').textContent = 'v' + UPDATES[0].version;
-  $('#changelog-list').innerHTML = UPDATES.map((u) => `<div class="log-item"><b>v${esc(u.version)}</b><span>${esc(u.text)}</span></div>`).join('');
+  const relDate = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  $('#changelog-list').innerHTML = UPDATES.map((u) => `<div class="log-item"><b>v${esc(u.version)}</b><span>${u.date ? `<time datetime="${esc(u.date)}">${relDate(u.date)}</time>` : ''}${esc(u.text)}</span></div>`).join('');
   $('#changelog-btn').addEventListener('click', (e) => { e.stopPropagation(); $('#changelog').classList.toggle('open'); });
 
   // movers tabs
@@ -330,7 +331,7 @@ function wire() {
     document.addEventListener('pointerdown', hide);
   }
 
-  // ── v1.6 ──
+  // ── v1.5 ──
   // creator links outside the table (top movers, highlights)
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-creator]');

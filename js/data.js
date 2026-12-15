@@ -41,7 +41,7 @@ async function loadBackup() {
   return { creators: j.creators, updatedAt: j.updatedAt || null, docUpdateTime: j.docUpdateTime || null };
 }
 const pacificDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
-// Since v1.6 Firestore holds the creator list + settings, and the nightly file holds the stats.
+// Since v1.5 Firestore holds the creator list + settings, and the nightly file holds the stats.
 // Join them: a creator's stats come from the nightly file unless Firestore has newer ones
 // (creators added or fetched by hand since the last nightly update).
 function mergeStats(list, backup) {

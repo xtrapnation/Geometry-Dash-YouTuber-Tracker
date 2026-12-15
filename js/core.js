@@ -27,13 +27,13 @@ const FS_URL = `${FS_ROOT}/${CONFIG.doc}`;
 const YT = 'https://www.googleapis.com/youtube/v3';
 
 // Newest first. The header button shows the first version.
+// Newest first. date = when it went live (YYYY-MM-DD), shown in the "What's new" list.
 const UPDATES = [
-  { version: '1.6', text: 'Creator pages with graphs, compare creators, favourites, views per new video, uploads per week, highlights (fastest growing, top uploads), rank changes, suggest a channel. Names and upload status now update automatically.' },
-  { version: '1.5', text: 'Added 1,000+ new creators — now tracking over 2,000 Geometry Dash YouTubers.' },
-  { version: '1.4', text: 'Full redesign, stats now update automatically every day, much faster loading.' },
-  { version: '1.3', text: 'Website redesign, added fastest growing channels, bug fixes.' },
-  { version: '1.2', text: 'Added view/subscriber growth tracking. Added white theme, fixed sorting bugs.' },
-  { version: '1.1', text: 'Added 150+ new creators and language tags for every channel.' },
+  { version: '1.5', date: '2026-12-15', text: 'Now tracking 2,000+ Geometry Dash YouTubers (1,000+ added). Creator pages with graphs, banners and recent videos, compare creators, favourites, stats & rankings, top uploads, shareable links and CSV export. Names and upload status now update automatically.' },
+  { version: '1.4', date: '2026-11-27', text: 'Full redesign, stats now update automatically every day, much faster loading.' },
+  { version: '1.3', date: '2026-05-01', text: 'Website redesign, added fastest growing channels, bug fixes.' },
+  { version: '1.2', date: '2026-04-30', text: 'Added view/subscriber growth tracking. Added white theme, fixed sorting bugs.' },
+  { version: '1.1', date: '2026-04-27', text: 'Added 150+ new creators and language tags for every channel.' },
 ];
 
 const LANG_CODES = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI', italian: 'IT', turkish: 'TR', arabic: 'AR' };
