@@ -1,8 +1,20 @@
 // Automatic stats updater for the GD YouTuber Tracker.
-// Does the same thing as the site's "Fetch Stats" button, but headless, so it
-// can run on a schedule (GitHub Actions). Only touches the stats fields of
-// existing creators — never adds, removes or reorders creators, and leaves
-// every other field exactly as stored.
+// Runs every night (GitHub Actions). Never adds, removes or reorders creators.
+//
+// Where things live (since v1.6):
+//   Firestore tracker/data      the creator LIST + settings (name, url, type, uploading, language, …)
+//                               — small, so there's room for thousands of creators
+//   backups/tracker-data.json   everything incl. stats (what the site shows), written here every night
+//   backups/history.json        daily subs/views for the last 35 days  → 24h/7d/28d growth + graphs
+//   backups/history-weekly.json one snapshot a week, kept forever      → long-range graphs
+//   backups/highlights.json     this week's top uploads + biggest single days
+//   backups/auto-changes.json   names / upload statuses this job changed (shown to the owner on the site)
+// Stats for a creator only stay in Firestore until the first nightly run after it was added.
+//
+// Automatic fields:
+//   name       follows the channel's YouTube name, unless nameLocked is true (set on the site)
+//   uploading  from real upload dates when uploadingMode is 'auto' (the default):
+//              no upload for a year → 'no', 3+ uploads in 120 days and one in the last 60 → 'yes', else 'rare'
 //
 // Env vars:
 //   FIREBASE_SERVICE_ACCOUNT  service-account JSON (required unless DRY_RUN=1)
@@ -53,6 +65,9 @@ const packAvatar = (u) => { const m = /^https:\/\/yt3\.(?:ggpht|googleuserconten
 const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s240' + AV_TAIL);
 // Fields no longer used (growth comes from the history file now).
 const DEAD_FIELDS = ['prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30'];
+// Stats: kept in the nightly backup file, not in Firestore (see the top of this file)
+const STAT_KEYS = ['subscribers', 'totalViews', 'videoCount', 'fetchedAt', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped',
+  'uploads120d', 'lastUploadAt', 'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
 
 // ── Service-account auth (no dependencies) ────────────────
 async function getAccessToken(sa) {
@@ -131,6 +146,7 @@ async function fetchStats(ids) {
         totalViews: isNaN(views) ? null : views,
         videoCount: isNaN(vids) ? null : vids,
         avatar: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || null,
+        title: item.snippet?.title || null,
       };
     }
     await sleep(150);
@@ -145,7 +161,7 @@ async function fetchStats(ids) {
 const RECENT_PAGES = 20;
 async function recentUploads(channelId, now) {
   const cutoff = now - 28 * 86400000;
-  const times = [];
+  const times = [], all = [], week = [];
   let pageToken = '', capped = false;
   for (let page = 0; page < RECENT_PAGES; page++) {
     let j;
@@ -159,7 +175,10 @@ async function recentUploads(channelId, now) {
     const items = j.items || [];
     for (const it of items) {
       const t = Date.parse(it.contentDetails?.videoPublishedAt);
-      if (!isNaN(t) && t >= cutoff) times.push(t);
+      if (isNaN(t)) continue;
+      all.push(t);
+      if (t >= cutoff) times.push(t);
+      if (t >= now - 7 * 864e5 && it.contentDetails?.videoId) week.push(it.contentDetails.videoId);
     }
     const oldest = Date.parse(items[items.length - 1]?.contentDetails?.videoPublishedAt);
     if (!j.nextPageToken || isNaN(oldest) || oldest < cutoff) break;
@@ -167,7 +186,37 @@ async function recentUploads(channelId, now) {
     if (page === RECENT_PAGES - 1) capped = true;
   }
   const within = (days) => times.filter((t) => t >= now - days * 86400000).length;
-  return { uploads1d: within(1), uploads7d: within(7), uploads28d: within(28), uploadsCapped: capped };
+  return {
+    uploads1d: within(1), uploads7d: within(7), uploads28d: within(28), uploadsCapped: capped,
+    // the first page alone (50 videos) is enough for these: 3+ in 120 days and the newest upload
+    uploads120d: all.filter((t) => t >= now - 120 * 864e5).length,
+    lastUploadAt: all.length ? Math.max(...all) : null,
+    weekIds: week,
+  };
+}
+
+// 'yes' / 'rare' / 'no' from upload dates (used when a creator's uploadingMode is 'auto')
+function autoUploading(r, now) {
+  if (!r || r.lastUploadAt == null) return 'no';
+  const age = (now - r.lastUploadAt) / 864e5;
+  if (age > 365) return 'no';
+  if (age <= 60 && r.uploads120d >= 3) return 'yes';
+  return 'rare';
+}
+
+// ISO 8601 duration → seconds (PT1M5S → 65)
+const durSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ''); return m ? ((+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0)) : null; };
+async function videoDetails(ids) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const j = await ytGet(`${YT}/videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}&maxResults=50&key=${YT_KEY}`);
+    for (const v of j.items || []) {
+      out.push({ v: v.id, c: v.snippet?.channelId, t: v.snippet?.title || '', at: Date.parse(v.snippet?.publishedAt) || null,
+        views: parseInt(v.statistics?.viewCount) || 0, dur: durSec(v.contentDetails?.duration) });
+    }
+    await sleep(80);
+  }
+  return out;
 }
 
 // ── Daily history → 24h / 7d / 28d growth ─────────────────
@@ -207,6 +256,32 @@ function snapshotFor(history, today, n) {
     if (history.days[day]) return { day, snap: history.days[day] };
   }
   return null;
+}
+
+// ── Weekly history (kept forever, for long-range graphs) ──
+// history-weekly.json = { days: { "YYYY-MM-DD": { channelId: [subscribers, views] } } }, one day per week
+function loadWeekly(file, backupPath) {
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  // First run: one snapshot per week from earlier commits of the daily backup file
+  const weekly = { days: {} };
+  try {
+    const log = execSync(`git log --reverse --format=%H -- "${backupPath}"`, { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    let last = '';
+    for (const hash of log) {
+      let snap;
+      try { snap = JSON.parse(execSync(`git show ${hash}:"${backupPath}"`, { encoding: 'utf8', maxBuffer: 64e6 })); } catch { continue; }
+      if (!snap.updatedAt) continue;
+      const day = pacificDay(snap.updatedAt);
+      if (last && day < shiftDay(last, -7)) continue;     // keep one per 7 days
+      const d = {};
+      for (const c of snap.creators || []) if (c.channelId && c.subscribers != null) d[c.channelId] = [c.subscribers, c.totalViews ?? null];
+      if (Object.keys(d).length) { weekly.days[day] = d; last = day; }
+    }
+    console.log(`Seeded weekly history with ${Object.keys(weekly.days).length} week(s) from git backups`);
+  } catch (e) {
+    console.log('No git history for weekly seed:', e.message.split('\n')[0]);
+  }
+  return weekly;
 }
 
 // ── Static top-100 table rows ─────────────────────────────
@@ -288,13 +363,18 @@ function writeStaticTop(file, creators) {
 }
 
 // ── Main ──────────────────────────────────────────────────
+const readJson = (file, fallback) => { try { return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback; } catch { return fallback; } };
+const writeJson = (file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(data) + '\n'); };
+
 async function main() {
   const sa = process.env.FIREBASE_SERVICE_ACCOUNT ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT) : null;
   if (!sa && !DRY_RUN) throw new Error('FIREBASE_SERVICE_ACCOUNT is not set');
   const token = sa ? await getAccessToken(sa) : null;
   const authHeader = token ? { Authorization: 'Bearer ' + token } : {};
+  const BACKUP_PATH = process.env.BACKUP_PATH || '';
+  const dir = BACKUP_PATH ? path.dirname(BACKUP_PATH) : 'backups';
 
-  // 1. Read the current document (raw Firestore format, so untouched fields round-trip exactly)
+  // 1. Read the current document (raw Firestore format, so untouched settings round-trip exactly)
   const res = await fetch(FS_URL, { headers: authHeader });
   if (!res.ok) throw new Error(`Firestore read failed: HTTP ${res.status}`);
   const doc = await res.json();
@@ -304,8 +384,25 @@ async function main() {
   }
   console.log(`Read ${rawCreators.length} creators from ${DOC} (updateTime ${doc.updateTime})`);
 
-  // 2. Work out every creator's channel id
-  const entries = rawCreators.map((raw) => ({ raw, c: fromFs(raw) }));
+  // 1b. Last night's stats (Firestore only holds settings, plus stats for creators added since then)
+  const prev = readJson(BACKUP_PATH, { creators: [] });
+  const prevByCh = new Map(), prevById = new Map();
+  for (const c of prev.creators || []) { if (c.channelId) prevByCh.set(c.channelId, c); if (Number.isInteger(c.id)) prevById.set(c.id, c); }
+
+  // 2. Every creator: settings (raw Firestore fields) + stats (newest of Firestore / last backup)
+  const entries = rawCreators.map((raw) => {
+    const c = fromFs(raw);
+    const f = raw.mapValue.fields;
+    const old = (c.channelId && prevByCh.get(c.channelId)) || ((p) => (p && p.url === c.url ? p : null))(prevById.get(c.id));
+    const src = old && (old.fetchedAt || 0) >= (c.fetchedAt || 0) ? old : c;
+    const st = {};
+    for (const k of STAT_KEYS) st[k] = src[k] ?? null;
+    if (st.uploadsCapped == null) st.uploadsCapped = false;
+    for (const k of [...STAT_KEYS, ...DEAD_FIELDS, 'avatar']) delete f[k];   // Firestore keeps settings only
+    if (f.sbUrl && !f.sbUrl.stringValue) delete f.sbUrl;
+    return { raw, f, c, st, old };
+  });
+
   const toResolve = [];
   for (const e of entries) {
     if (e.c.channelId) { e.id = e.c.channelId; continue; }
@@ -340,57 +437,69 @@ async function main() {
   console.log(`Counted recent uploads for ${statIds.length - recentFailed} channels${recentFailed ? `, ${recentFailed} failed` : ''}`);
 
   // avatars live in a repo file next to the backup (channelId → short avatar path)
-  const AVATARS_PATH = process.env.AVATARS_PATH || (process.env.BACKUP_PATH ? path.join(path.dirname(process.env.BACKUP_PATH), 'avatars.json') : '');
-  let avatars = {};
-  try { if (AVATARS_PATH && fs.existsSync(AVATARS_PATH)) avatars = JSON.parse(fs.readFileSync(AVATARS_PATH, 'utf8')); } catch (err) { avatars = {}; }
+  const AVATARS_PATH = process.env.AVATARS_PATH || (BACKUP_PATH ? path.join(dir, 'avatars.json') : '');
+  const avatars = readJson(AVATARS_PATH, {});
 
-  // 4. Apply — same growth logic as the site's Fetch Stats button
-  let updated = 0, unchanged = 0;
+  // 4. Apply stats + the automatic name / upload status
+  const today = pacificDay(now);
+  const changes = [];
+  let updated = 0, unchanged = 0, migrated = 0;
   const failed = [];
   for (const e of entries) {
     const s = e.id && stats[e.id];
-    if (!s) { failed.push(e.c.name); continue; }
-    const c = e.c;
-    const f = e.raw.mapValue.fields;
-    const sChg = s.subscribers != null && c.subscribers != null && c.subscribers !== s.subscribers;
-    const vChg = s.totalViews != null && c.totalViews != null && c.totalViews !== s.totalViews;
+    const { f, st, c } = e;
+    if (e.id) f.channelId = strVal(e.id);
+    if (!s) { failed.push(c.name); continue; }
+    const sChg = s.subscribers != null && st.subscribers != null && st.subscribers !== s.subscribers;
+    const vChg = s.totalViews != null && st.totalViews != null && st.totalViews !== s.totalViews;
     if (sChg || vChg) updated++; else unchanged++;
-    for (const k of DEAD_FIELDS) delete f[k];
-    if (f.sbUrl && !f.sbUrl.stringValue) delete f.sbUrl;
-    if (s.subscribers != null) f.subscribers = intVal(s.subscribers);
-    if (s.totalViews != null) f.totalViews = intVal(s.totalViews);
-    // avatars go to backups/avatars.json, not Firestore (1 MB document limit)
-    const av = s.avatar || f.avatar?.stringValue || avatars[e.id] || '';
+    if (s.subscribers != null) st.subscribers = s.subscribers;
+    if (s.totalViews != null) st.totalViews = s.totalViews;
+    if (s.videoCount != null) st.videoCount = s.videoCount;
+    const av = s.avatar || c.avatar || avatars[e.id] || '';
     if (av && e.id) avatars[e.id] = packAvatar(av);
-    delete f.avatar;
-    if (s.videoCount != null) f.videoCount = intVal(s.videoCount);
     if (s.recent) {
-      f.uploads1d = intVal(s.recent.uploads1d);
-      f.uploads7d = intVal(s.recent.uploads7d);
-      f.uploads28d = intVal(s.recent.uploads28d);
-      f.uploadsCapped = { booleanValue: s.recent.uploadsCapped };
+      const { weekIds, ...r } = s.recent;
+      Object.assign(st, r);
+      e.weekIds = weekIds;
     }
-    f.channelId = strVal(e.id);
-    f.fetchedAt = intVal(now);
+    st.fetchedAt = now;
+
+    // name follows YouTube unless the owner locked it
+    if (s.title && s.title.trim() && s.title !== c.name && !c.nameLocked) {
+      changes.push({ day: today, channelId: e.id, kind: 'name', from: c.name, to: s.title });
+      f.name = strVal(s.title);
+    }
+    // upload status from upload dates. First run: creators already marked "stopped" although they still
+    // upload were set by hand (e.g. no longer GD) → keep those manual; everything else becomes automatic.
+    if (s.recent) {
+      const auto = autoUploading(st, now);
+      let mode = c.uploadingMode;
+      if (mode !== 'auto' && mode !== 'manual') {
+        mode = c.uploading === 'no' && auto !== 'no' ? 'manual' : 'auto';
+        f.uploadingMode = strVal(mode);
+        migrated++;
+      }
+      if (mode === 'auto' && auto !== c.uploading) {
+        changes.push({ day: today, channelId: e.id, kind: 'uploading', from: c.uploading || null, to: auto, name: s.title || c.name });
+        f.uploading = strVal(auto);
+      }
+    }
   }
   console.log(`Stats changed for ${updated}, unchanged ${unchanged}, not found ${failed.length}`);
   if (failed.length) console.log('Not found:', failed.join(', '));
+  if (migrated) console.log(`Set the upload-status mode for ${migrated} creators (first run of automatic statuses)`);
+  console.log(`Automatic changes: ${changes.filter((x) => x.kind === 'name').length} names, ${changes.filter((x) => x.kind === 'uploading').length} upload statuses`);
   if (failed.length > entries.length / 2) {
     throw new Error('More than half the channels failed — not writing, something is wrong (quota? API key?).');
   }
 
   // 4b. History + windowed growth (subGrowth1d/7d/28d, viewGrowth1d/7d/28d)
+  let history = null;
   if (process.env.HISTORY_PATH) {
-    const history = loadHistory(process.env.HISTORY_PATH, process.env.BACKUP_PATH || 'backups/tracker-data.json');
-    const today = pacificDay(now);
-    const num = (v) => (v && 'integerValue' in v ? Number(v.integerValue) : null);
+    history = loadHistory(process.env.HISTORY_PATH, BACKUP_PATH || 'backups/tracker-data.json');
     const snapToday = {};
-    for (const e of entries) {
-      const f = e.raw.mapValue.fields;
-      const subs = num(f.subscribers), views = num(f.totalViews);
-      if (e.id && subs != null) snapToday[e.id] = [subs, views];
-    }
-    // windows are measured against earlier days, so look them up before adding today's snapshot
+    for (const e of entries) if (e.id && e.st.subscribers != null) snapToday[e.id] = [e.st.subscribers, e.st.totalViews];
     const have = {};
     // A growth reset set from the site (✕ / ↺) is a day before which history is ignored for that
     // channel, so a one-off jump can't come back. Windows that would reach past it show "—".
@@ -399,53 +508,87 @@ async function main() {
       const base = snapshotFor(history, today, n);
       have[n] = !!base;
       for (const e of entries) {
-        const f = e.raw.mapValue.fields;
         const cur = snapToday[e.id], old = base && e.id ? base.snap[e.id] : null;
-        const subOk = !base || base.day >= resetDay(f, 'subGrowthResetDay');
-        const viewOk = !base || base.day >= resetDay(f, 'viewGrowthResetDay');
-        f[`subGrowth${n}d`] = intVal(subOk && cur && old && old[0] != null ? cur[0] - old[0] : null);
-        f[`viewGrowth${n}d`] = intVal(viewOk && cur && old && old[1] != null && cur[1] != null ? cur[1] - old[1] : null);
+        const subOk = !base || base.day >= resetDay(e.f, 'subGrowthResetDay');
+        const viewOk = !base || base.day >= resetDay(e.f, 'viewGrowthResetDay');
+        e.st[`subGrowth${n}d`] = subOk && cur && old && old[0] != null ? cur[0] - old[0] : null;
+        e.st[`viewGrowth${n}d`] = viewOk && cur && old && old[1] != null && cur[1] != null ? cur[1] - old[1] : null;
       }
     }
     // Keep each day's FIRST snapshot (the midnight one). A manual run later in the day only adds
-    // channels that weren't in it yet (e.g. creators added that afternoon), so it can't shorten
-    // tomorrow's 24h window or any later 7d/28d window.
+    // channels that weren't in it yet, so it can't shorten tomorrow's 24h window.
     const existing = history.days[today];
     if (!existing) history.days[today] = snapToday;
     else for (const [id, v] of Object.entries(snapToday)) if (!(id in existing)) existing[id] = v;
     for (const day of Object.keys(history.days)) if (day < shiftDay(today, HISTORY_DAYS)) delete history.days[day];
-    fs.mkdirSync(path.dirname(process.env.HISTORY_PATH), { recursive: true });
-    fs.writeFileSync(process.env.HISTORY_PATH, JSON.stringify(history));
+    writeJson(process.env.HISTORY_PATH, history);
     console.log(`History: ${Object.keys(history.days).length} day(s). Growth available for: ${WINDOWS.filter((n) => have[n]).map((n) => n + 'd').join(', ') || 'none yet'}`);
+
+    // weekly snapshots, kept forever (graphs on the creator pages)
+    const WEEKLY_PATH = process.env.HISTORY_WEEKLY_PATH || path.join(path.dirname(process.env.HISTORY_PATH), 'history-weekly.json');
+    const weekly = loadWeekly(WEEKLY_PATH, BACKUP_PATH || 'backups/tracker-data.json');
+    const lastWeek = Object.keys(weekly.days).sort().pop();
+    if (!lastWeek || today >= shiftDay(lastWeek, -7)) weekly.days[today] = snapToday;
+    writeJson(WEEKLY_PATH, weekly);
+    console.log(`Weekly history: ${Object.keys(weekly.days).length} snapshot(s)`);
   }
 
-  const updatedAt = new Date().toISOString();
+  // 4c. Highlights: this week's biggest uploads + the biggest single days in the daily history
+  try {
+    const weekIds = entries.flatMap((e) => e.weekIds || []);
+    const vids = await videoDetails([...new Set(weekIds)]);
+    const topUploads = vids.filter((v) => v.at && v.at >= now - 7 * 864e5).sort((a, b) => b.views - a.views).slice(0, 40);
+    const records = { subs: [], views: [] };
+    if (history) {
+      const days = Object.keys(history.days).sort();
+      const best = { subs: new Map(), views: new Map() };
+      for (let i = 1; i < days.length; i++) {
+        if (days[i] !== shiftDay(days[i - 1], -1)) continue;       // consecutive days only
+        const a = history.days[days[i - 1]], b = history.days[days[i]];
+        for (const [id, v] of Object.entries(b)) {
+          const o = a[id]; if (!o) continue;
+          for (const [k, idx] of [['subs', 0], ['views', 1]]) {
+            if (v[idx] == null || o[idx] == null) continue;
+            const d = v[idx] - o[idx];
+            if (d > 0 && d > (best[k].get(id)?.gain || 0)) best[k].set(id, { c: id, day: days[i], gain: d });
+          }
+        }
+      }
+      for (const k of ['subs', 'views']) records[k] = [...best[k].values()].sort((x, y) => y.gain - x.gain).slice(0, 10);
+    }
+    writeJson(path.join(dir, 'highlights.json'), { updatedAt: new Date(now).toISOString(), topUploads, records });
+    console.log(`Highlights: ${vids.length} uploads this week checked, top ${topUploads.length} saved`);
+  } catch (err) {
+    if (err.fatal) throw err;
+    console.log('Highlights skipped:', err.message);
+  }
 
-  // full creator objects for the backup + static rows, with avatars put back as full URLs
-  const withAvatar = (e) => { const c = fromFs(e.raw); const a = avatars[e.id]; return a ? { ...c, avatar: avatarUrl(a) } : c; };
+  // automatic changes log (last 30 days) — the site shows it to the owner
+  const CHANGES_PATH = path.join(dir, 'auto-changes.json');
+  const log = readJson(CHANGES_PATH, { changes: [] });
+  log.changes = [...changes, ...(log.changes || []).filter((x) => x.day !== today)].filter((x) => x.day >= shiftDay(today, 30));
+  writeJson(CHANGES_PATH, log);
+
+  const updatedAt = new Date().toISOString();
   if (AVATARS_PATH) {
-    fs.mkdirSync(path.dirname(AVATARS_PATH), { recursive: true });
-    fs.writeFileSync(AVATARS_PATH, JSON.stringify(avatars));
+    writeJson(AVATARS_PATH, avatars);
     console.log(`Wrote ${Object.keys(avatars).length} avatars to ${AVATARS_PATH}`);
   }
 
-  // 5. Backup copy (plain JSON) — committed to the repo by the workflow
-  //    The site loads this file instead of the (much bulkier) Firestore document whenever its
-  //    docUpdateTime matches the live document's version — so it's rewritten after the save below.
+  // full creator objects (settings + stats + avatar) for the backup and the static rows
+  const full = (e) => { const c = { ...fromFs(e.raw), ...e.st }; const a = avatars[e.id]; if (a) c.avatar = avatarUrl(a); return c; };
+
+  // 5. The nightly file — what the site shows. Its docUpdateTime tells the site whether it is still
+  //    current (no edits since), so it's rewritten after the save below with the saved version.
   const writeBackup = (docUpdateTime) => {
-    if (!process.env.BACKUP_PATH) return;
-    fs.mkdirSync(path.dirname(process.env.BACKUP_PATH), { recursive: true });
-    fs.writeFileSync(process.env.BACKUP_PATH, JSON.stringify({
-      updatedAt,
-      docUpdateTime: docUpdateTime || null,
-      creators: entries.map(withAvatar),
-    }) + '\n');
-    console.log('Wrote backup to', process.env.BACKUP_PATH, docUpdateTime ? `(version ${docUpdateTime})` : '');
+    if (!BACKUP_PATH) return;
+    writeJson(BACKUP_PATH, { updatedAt, docUpdateTime: docUpdateTime || null, creators: entries.map(full) });
+    console.log('Wrote backup to', BACKUP_PATH, docUpdateTime ? `(version ${docUpdateTime})` : '');
   };
   writeBackup(null);
 
   // 5b. Static top-100 rows inside index.html (for search engines and the first paint) + sitemap date
-  if (process.env.SITE_HTML) writeStaticTop(process.env.SITE_HTML, entries.map(withAvatar));
+  if (process.env.SITE_HTML) writeStaticTop(process.env.SITE_HTML, entries.map(full));
   if (process.env.SITEMAP && fs.existsSync(process.env.SITEMAP)) {
     const day = new Date().toISOString().slice(0, 10);
     let xml = fs.readFileSync(process.env.SITEMAP, 'utf8');
@@ -453,6 +596,8 @@ async function main() {
     fs.writeFileSync(process.env.SITEMAP, xml);
   }
 
+  const bytes = Buffer.byteLength(JSON.stringify(entries.map((e) => e.raw)));
+  console.log(`Firestore creator list: ${entries.length} creators, ~${Math.round(bytes / 1024)} KB as JSON (settings only)`);
   if (DRY_RUN) { console.log('DRY_RUN=1 — not writing to Firestore.'); return; }
 
   // 6. Write back. updateMask = only these two fields; the updateTime precondition
