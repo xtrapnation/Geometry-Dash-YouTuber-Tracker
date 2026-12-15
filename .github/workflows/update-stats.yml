@@ -106,9 +106,10 @@ jobs:
         continue-on-error: true
         run: npm ci --no-audit --no-fund --prefix scripts/milestones
 
-      # One issue per new milestone (card image + caption), which notifies you by email / the GitHub app.
+      # One issue per new milestone (card image + caption), which notifies you by email / the GitHub app,
+      # plus a pinned "Upcoming milestones" issue rewritten every night (pings you when someone is within 3 days).
       # Nothing is posted anywhere: you post it yourself, then close the issue.
-      - name: Notify about new milestones
+      - name: Notify about milestones
         if: steps.milestones.outcome == 'success'
         continue-on-error: true          # never fails the stats update
         env:
