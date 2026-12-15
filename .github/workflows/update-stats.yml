@@ -9,6 +9,11 @@ on:
     - cron: '5 7 * * *'
     - cron: '5 8 * * *'
   workflow_dispatch:         # "Run workflow" button in the Actions tab (always runs)
+    inputs:
+      search:
+        description: 'Also run the weekly search for new channels now'
+        type: boolean
+        default: false
 
 permissions:
   contents: write            # lets the job commit the backup file
@@ -18,7 +23,7 @@ concurrency: update-stats    # never run two at once
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with:
@@ -53,12 +58,22 @@ jobs:
           SITE_HTML: index.html          # top-100 list written into the page for Google
           SITEMAP: sitemap.xml           # "last changed" date for Google
 
+      - name: Look for new channels (visitor suggestions nightly, YouTube search weekly)
+        if: steps.gate.outputs.skip != 'true'
+        continue-on-error: true          # never blocks the stats update
+        run: node scripts/discover.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          CANDIDATES_PATH: backups/candidates.json
+          SEARCH: ${{ github.event.inputs.search == 'true' && '1' || '' }}
+
       - name: Commit backup + page
         if: steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in backups/tracker-data.json backups/history.json backups/avatars.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
+          for f in backups/tracker-data.json backups/history.json backups/history-weekly.json backups/avatars.json backups/highlights.json backups/auto-changes.json backups/candidates.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
           git diff --cached --quiet && exit 0
           git commit -m "Stats update $(TZ=America/Los_Angeles date +%Y-%m-%d)"
           # if you pushed something while the job ran, put this commit on top of it instead of failing
