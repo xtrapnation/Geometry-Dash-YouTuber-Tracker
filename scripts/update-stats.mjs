@@ -46,6 +46,14 @@ function fromFs(v) {
 const intVal = (n) => (n == null ? { nullValue: null } : { integerValue: String(n) });
 const strVal = (s) => ({ stringValue: s ?? '' });
 
+// Space savers — the whole tracker lives in one Firestore document (1 MB limit).
+// Avatars are stored as just the image path; the site and the static rows expand them again.
+const AV_HOST = 'https://yt3.ggpht.com/', AV_TAIL = '-c-k-c0x00ffffff-no-rj';
+const packAvatar = (u) => { const m = /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\/([^=?#]+)=s\d+-c-k-c0x00ffffff-no-rj$/.exec(u || ''); return m ? m[1] : u; };
+const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s240' + AV_TAIL);
+// Fields no longer used (growth comes from the history file now).
+const DEAD_FIELDS = ['prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30'];
+
 // ── Service-account auth (no dependencies) ────────────────
 async function getAccessToken(sa) {
   const now = Math.floor(Date.now() / 1000);
@@ -238,12 +246,12 @@ function staticRow(c, rank) {
   const lang = (c.language || 'English').trim().toLowerCase();
   const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : '#';
   // the per-period value is always written now; null means "—" (e.g. after a growth reset), so no fallback
-  const sd = c.subGrowth1d !== undefined ? c.subGrowth1d : (c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null);
-  const vd = c.viewGrowth1d !== undefined ? c.viewGrowth1d : (c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null);
+  const sd = c.subGrowth1d ?? null;
+  const vd = c.viewGrowth1d ?? null;
   const pill = (d, scale) => (d == null ? '<span class="pill t-none">—</span>' : `<span class="pill ${tier(d, scale)}">${fmtG(d)}</span>`);
   const initial = esc((c.name || '?')[0].toUpperCase());
   const avatar = c.avatar
-    ? `<img class="av" src="${esc(c.avatar.replace(/=s\d+-/, '=s88-'))}" alt="${esc(c.name)}" loading="lazy" decoding="async" width="40" height="40" referrerpolicy="no-referrer" data-initial="${initial}">`
+    ? `<img class="av" src="${esc(avatarUrl(c.avatar).replace(/=s\d+-/, '=s88-'))}" alt="${esc(c.name)}" loading="lazy" decoding="async" width="40" height="40" referrerpolicy="no-referrer" data-initial="${initial}">`
     : `<span class="av-ph">${initial}</span>`;
   const tags = `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>`
     + (lang !== 'english' && lang !== 'curator' ? `<span class="tag lang" title="${esc(c.language)}">${esc(LANG[lang] || lang.slice(0, 2).toUpperCase())}</span>` : '');
@@ -331,6 +339,11 @@ async function main() {
   }
   console.log(`Counted recent uploads for ${statIds.length - recentFailed} channels${recentFailed ? `, ${recentFailed} failed` : ''}`);
 
+  // avatars live in a repo file next to the backup (channelId → short avatar path)
+  const AVATARS_PATH = process.env.AVATARS_PATH || (process.env.BACKUP_PATH ? path.join(path.dirname(process.env.BACKUP_PATH), 'avatars.json') : '');
+  let avatars = {};
+  try { if (AVATARS_PATH && fs.existsSync(AVATARS_PATH)) avatars = JSON.parse(fs.readFileSync(AVATARS_PATH, 'utf8')); } catch (err) { avatars = {}; }
+
   // 4. Apply — same growth logic as the site's Fetch Stats button
   let updated = 0, unchanged = 0;
   const failed = [];
@@ -341,15 +354,15 @@ async function main() {
     const f = e.raw.mapValue.fields;
     const sChg = s.subscribers != null && c.subscribers != null && c.subscribers !== s.subscribers;
     const vChg = s.totalViews != null && c.totalViews != null && c.totalViews !== s.totalViews;
-    if (sChg || vChg) {
-      if (sChg) f.prevSubscribers = intVal(c.subscribers);
-      if (vChg) f.prevTotalViews = intVal(c.totalViews);
-      f.prevFetchedAt = intVal(c.fetchedAt ?? null);
-      updated++;
-    } else unchanged++;
+    if (sChg || vChg) updated++; else unchanged++;
+    for (const k of DEAD_FIELDS) delete f[k];
+    if (f.sbUrl && !f.sbUrl.stringValue) delete f.sbUrl;
     if (s.subscribers != null) f.subscribers = intVal(s.subscribers);
     if (s.totalViews != null) f.totalViews = intVal(s.totalViews);
-    if (s.avatar) f.avatar = strVal(s.avatar);
+    // avatars go to backups/avatars.json, not Firestore (1 MB document limit)
+    const av = s.avatar || f.avatar?.stringValue || avatars[e.id] || '';
+    if (av && e.id) avatars[e.id] = packAvatar(av);
+    delete f.avatar;
     if (s.videoCount != null) f.videoCount = intVal(s.videoCount);
     if (s.recent) {
       f.uploads1d = intVal(s.recent.uploads1d);
@@ -408,18 +421,31 @@ async function main() {
 
   const updatedAt = new Date().toISOString();
 
+  // full creator objects for the backup + static rows, with avatars put back as full URLs
+  const withAvatar = (e) => { const c = fromFs(e.raw); const a = avatars[e.id]; return a ? { ...c, avatar: avatarUrl(a) } : c; };
+  if (AVATARS_PATH) {
+    fs.mkdirSync(path.dirname(AVATARS_PATH), { recursive: true });
+    fs.writeFileSync(AVATARS_PATH, JSON.stringify(avatars));
+    console.log(`Wrote ${Object.keys(avatars).length} avatars to ${AVATARS_PATH}`);
+  }
+
   // 5. Backup copy (plain JSON) — committed to the repo by the workflow
-  if (process.env.BACKUP_PATH) {
+  //    The site loads this file instead of the (much bulkier) Firestore document whenever its
+  //    docUpdateTime matches the live document's version — so it's rewritten after the save below.
+  const writeBackup = (docUpdateTime) => {
+    if (!process.env.BACKUP_PATH) return;
     fs.mkdirSync(path.dirname(process.env.BACKUP_PATH), { recursive: true });
     fs.writeFileSync(process.env.BACKUP_PATH, JSON.stringify({
       updatedAt,
-      creators: entries.map((e) => fromFs(e.raw)),
-    }, null, 2) + '\n');
-    console.log('Wrote backup to', process.env.BACKUP_PATH);
-  }
+      docUpdateTime: docUpdateTime || null,
+      creators: entries.map(withAvatar),
+    }) + '\n');
+    console.log('Wrote backup to', process.env.BACKUP_PATH, docUpdateTime ? `(version ${docUpdateTime})` : '');
+  };
+  writeBackup(null);
 
   // 5b. Static top-100 rows inside index.html (for search engines and the first paint) + sitemap date
-  if (process.env.SITE_HTML) writeStaticTop(process.env.SITE_HTML, entries.map((e) => fromFs(e.raw)));
+  if (process.env.SITE_HTML) writeStaticTop(process.env.SITE_HTML, entries.map(withAvatar));
   if (process.env.SITEMAP && fs.existsSync(process.env.SITEMAP)) {
     const day = new Date().toISOString().slice(0, 10);
     let xml = fs.readFileSync(process.env.SITEMAP, 'utf8');
@@ -446,7 +472,9 @@ async function main() {
     }),
   });
   if (!w.ok) throw new Error(`Firestore write failed: HTTP ${w.status} ${await w.text()}`);
+  const saved = await w.json().catch(() => ({}));
   console.log(`Saved ${entries.length} creators to ${DOC} at ${updatedAt}`);
+  writeBackup(saved.updateTime);
 }
 
 main().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
