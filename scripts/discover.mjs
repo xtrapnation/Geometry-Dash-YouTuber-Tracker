@@ -290,6 +290,32 @@ async function main() {
   fs.writeFileSync(OUT, JSON.stringify({ updatedAt: new Date(now).toISOString(), lastSearchAt: doSearch ? new Date(now).toISOString() : prev.lastSearchAt || null, candidates }) + '\n');
   console.log(`Wrote ${candidates.length} candidates to ${OUT}`);
 
+  // 3. Drift check: are tracked channels still mostly GD? A different 1/30 of them every night, so each
+  //    channel is looked at about once a month (~70 channels, ~140 quota units a night). Flagged ones show up
+  //    in the owner's Review panel; "Keep" there adds drift:<channelId> to reviewDismissed.
+  const DRIFT = path.join(path.dirname(OUT), 'drift.json');
+  const driftPrev = (() => { try { return JSON.parse(fs.readFileSync(DRIFT, 'utf8')); } catch { return { flagged: [] }; } })();
+  const bucket = (id) => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 7) % 30;
+  const todayBucket = Math.floor(now / DAY) % 30;
+  const todays = creators.filter((c) => c.channelId && bucket(c.channelId) === todayBucket);
+  const flagged = new Map((driftPrev.flagged || []).filter((x) => tracked.has(x.channelId) && !dismissed.has('drift:' + x.channelId)).map((x) => [x.channelId, x]));
+  let driftChecked = 0;
+  for (const c of todays) {
+    let r;
+    try { r = await checkChannel({ id: c.channelId, title: c.name || '', handle: (/@([^/?#]+)/.exec(c.url || '') || [])[1] || '', description: '' }, now); }
+    catch (e) { if (e.fatal) throw e; continue; }
+    driftChecked++;
+    flagged.delete(c.channelId);
+    if (dismissed.has('drift:' + c.channelId) || !r.videos || r.videos < 10) continue;
+    // only channels that are clearly not GD now: under 35% of recent uploads AND of where the views come from
+    if (!looksGD(r) && r.gdUploads < 0.35 && r.gdViews < 0.35) {
+      flagged.set(c.channelId, { channelId: c.channelId, name: c.name, url: c.url, gdViews: Math.round(r.gdViews * 100), gdUploads: Math.round(r.gdUploads * 100),
+        nonGd: r.nonGd || [], sample: r.sample || [], checkedAt: new Date(now).toISOString() });
+    }
+  }
+  fs.writeFileSync(DRIFT, JSON.stringify({ updatedAt: new Date(now).toISOString(), flagged: [...flagged.values()] }) + '\n');
+  console.log(`Drift check: ${driftChecked} tracked channels rechecked, ${flagged.size} flagged as maybe not GD any more`);
+
   // 4. processed suggestions are now in the candidates file → remove them from Firestore
   if (!DRY_RUN) for (const name of done) await fetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE', headers: auth }).catch(() => {});
 }
