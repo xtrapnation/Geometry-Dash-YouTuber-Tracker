@@ -67,7 +67,93 @@ const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s24
 const DEAD_FIELDS = ['prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30'];
 // Stats: kept in the nightly backup file, not in Firestore (see the top of this file)
 const STAT_KEYS = ['subscribers', 'totalViews', 'videoCount', 'fetchedAt', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped',
-  'uploads120d', 'lastUploadAt', 'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
+  'uploads120d', 'lastUploadAt', 'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
+
+// ── Creator pages (c/<handle>.html) ───────────────────────
+// One small static page per creator, so search engines can find "<name> subscribers" and links shared on
+// Discord / X get a preview card. The live graphs stay on the main page (#c=<channel id>).
+const SITE_URL = 'https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/';
+const pageSlug = (c) => {
+  const m = /youtube\.com\/@([^/?#\s]+)/i.exec(c.url || '');
+  let h = ''; try { h = m ? decodeURIComponent(m[1]).toLowerCase() : ''; } catch { h = ''; }
+  return /^[a-z0-9][a-z0-9._-]{0,59}$/.test(h) ? h : c.channelId || null;
+};
+const htmlEsc = (x) => String(x ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const short = (n) => { if (n == null) return '—'; const a = Math.abs(n), sg = n < 0 ? '-' : '';
+  return sg + (a >= 1e9 ? +(a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? +(a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? +(a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K' : String(a)); };
+const signed = (n) => (n == null ? '—' : (n > 0 ? '+' : '') + short(n));
+function creatorPage(c, rank, total, near) {
+  const t = c.type === 'shorts' ? 'Shorts' : 'Longform', lang = c.language || 'English';
+  const title = `${c.name} – YouTube subscribers, views & growth | GD YouTuber Tracker`;
+  const desc = `${c.name} has ${short(c.subscribers)} subscribers and ${short(c.totalViews)} views on YouTube${rank ? `, #${rank} of ${total.toLocaleString('en-US')} Geometry Dash YouTubers` : ''}. Daily subscriber and view growth, graphs and upload stats.`;
+  const url = `${SITE_URL}c/${pageSlug(c)}`;
+  const stat = (l, v, sub = '') => `<div class="s"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="u">${sub}</div>` : ''}</div>`;
+  const last = c.lastUploadAt ? new Date(c.lastUploadAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+  const ld = { '@context': 'https://schema.org', '@type': 'ProfilePage', name: title, url,
+    mainEntity: { '@type': 'Person', name: c.name, image: c.avatar || undefined, sameAs: [c.url],
+      interactionStatistic: [{ '@type': 'InteractionCounter', interactionType: 'https://schema.org/FollowAction', userInteractionCount: c.subscribers ?? 0 }] } };
+  return `<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${htmlEsc(title)}</title>
+<meta name="description" content="${htmlEsc(desc)}">
+<link rel="canonical" href="${url}">
+<meta property="og:type" content="profile"><meta property="og:title" content="${htmlEsc(c.name)} – GD YouTuber Tracker"><meta property="og:description" content="${htmlEsc(desc)}">
+<meta property="og:url" content="${url}">${c.avatar ? `<meta property="og:image" content="${htmlEsc(c.avatar)}">` : ''}<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0b1017"><link rel="icon" type="image/png" href="../logo-96.png">
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
+<style>
+:root{color-scheme:dark;--bg:#0b1017;--s:#121a24;--s2:#17212d;--line:#223041;--t:#e8eef5;--m:#8a9bb0;--a:#38bdf8;--g:#34d399}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 40px}a{color:inherit}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;font-size:14px}.top a{color:var(--a);text-decoration:none;font-weight:700}
+.id{display:flex;gap:16px;align-items:center}.id img{width:84px;height:84px;border-radius:50%;background:var(--s2)}
+h1{font-size:26px;margin:0 0 6px;line-height:1.2}.tags{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--m)}.tags span{border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:22px 0}
+.s{background:var(--s);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.l{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--m)}
+.v{font-size:22px;font-weight:800;margin-top:2px}.u{font-size:12.5px;color:var(--m)}.u b{color:var(--g)}
+.btns{display:flex;gap:10px;flex-wrap:wrap}.btn{display:inline-block;padding:10px 16px;border-radius:10px;background:var(--s2);border:1px solid var(--line);text-decoration:none;font-weight:700}.btn.p{background:var(--a);color:#06121c;border-color:var(--a)}
+h2{font-size:15px;margin:30px 0 8px;color:var(--m)}ul{list-style:none;padding:0;margin:0}li a{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);text-decoration:none}li a:hover{color:var(--a)}li span{color:var(--m)}
+footer{margin-top:30px;font-size:12.5px;color:var(--m)}
+</style></head><body><main>
+<div class="top"><a href="../">← Geometry Dash YouTuber Tracker</a><span>${rank ? `#${rank} of ${total.toLocaleString('en-US')}` : ''}</span></div>
+<div class="id">${c.avatar ? `<img src="${htmlEsc(c.avatar)}" alt="${htmlEsc(c.name)}" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${htmlEsc(c.name)}</h1>
+<div class="tags"><span>${t}</span><span>${htmlEsc(lang)}</span><span>${UPL[c.uploading] || ''}</span>${(c.goneChecks || 0) >= 2 ? '<span style="color:#fb7185">Unavailable on YouTube</span>' : ''}</div></div></div>
+<div class="grid">
+${stat('Subscribers', short(c.subscribers), `<b>${signed(c.subGrowth7d)}</b> in 7 days`)}
+${stat('Total views', short(c.totalViews), `<b>${signed(c.viewGrowth7d)}</b> in 7 days`)}
+${stat('Videos', c.videoCount == null ? '—' : c.videoCount.toLocaleString('en-US'), `${c.uploads28d ?? '—'} in the last 28 days`)}
+${stat('Views per new video', short(c.medianViews), 'typical views, last 10 uploads')}
+${stat('Last upload', last)}
+</div>
+<div class="btns"><a class="btn p" href="../#c=${htmlEsc(c.channelId || '')}">See graphs &amp; compare →</a><a class="btn" href="${htmlEsc(c.url)}" rel="noopener">Open on YouTube</a></div>
+${near.length ? `<h2>Similar-sized GD YouTubers</h2><ul>${near.map((n) => `<li><a href="${htmlEsc(pageSlug(n))}"><b>${htmlEsc(n.name)}</b><span>${short(n.subscribers)} subscribers</span></a></li>`).join('')}</ul>` : ''}
+<footer>Updated daily. Stats from the YouTube Data API.</footer>
+</main></body></html>
+`;
+}
+// Writes c/<slug>.html for every creator with stats, removes pages of creators no longer tracked.
+// Returns [{ slug, changed }] for the sitemap.
+function writeCreatorPages(dir, creators) {
+  fs.mkdirSync(dir, { recursive: true });
+  const ranked = creators.filter((c) => c.subscribers != null && c.channelId).sort((a, b) => b.subscribers - a.subscribers || (b.totalViews || 0) - (a.totalViews || 0));
+  const out = [], used = new Set();
+  ranked.forEach((c, i) => {
+    let slug = pageSlug(c);
+    if (!slug || used.has(slug)) slug = c.channelId;
+    used.add(slug);
+    const near = ranked.slice(Math.max(0, i - 3), i + 4).filter((n) => n !== c).slice(0, 6);
+    const html = creatorPage(c, i + 1, ranked.length, near);
+    const file = path.join(dir, slug + '.html');
+    const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+    if (old !== html) fs.writeFileSync(file, html);
+    out.push({ slug, changed: old !== html });
+  });
+  let removed = 0;
+  for (const f of fs.readdirSync(dir)) if (f.endsWith('.html') && !used.has(f.slice(0, -5))) { fs.unlinkSync(path.join(dir, f)); removed++; }
+  console.log(`Creator pages: ${out.length} (${out.filter((x) => x.changed).length} changed, ${removed} removed)`);
+  return out;
+}
 
 // ── Service-account auth (no dependencies) ────────────────
 async function getAccessToken(sa) {
@@ -161,15 +247,17 @@ async function fetchStats(ids) {
 const RECENT_PAGES = 20;
 async function recentUploads(channelId, now) {
   const cutoff = now - 28 * 86400000;
+  const weeksBack = now - 84 * 864e5;            // 12 weeks, for the uploads-per-week graph
+  const vids = [];                               // [videoId, time], newest first
   const times = [], all = [], week = [];
-  let pageToken = '', capped = false;
+  let pageToken = '', capped = false, complete = false;
   for (let page = 0; page < RECENT_PAGES; page++) {
     let j;
     try {
       j = await ytGet(`${YT}/playlistItems?part=contentDetails&maxResults=50&playlistId=UU${channelId.slice(2)}${pageToken ? '&pageToken=' + pageToken : ''}&key=${YT_KEY}`);
     } catch (e) {
       if (e.fatal) throw e;
-      if (/cannot be found|not found/i.test(e.message)) break; // no uploads playlist = no videos
+      if (/cannot be found|not found/i.test(e.message)) { complete = true; break; } // no uploads playlist = no videos
       throw e;
     }
     const items = j.items || [];
@@ -177,11 +265,13 @@ async function recentUploads(channelId, now) {
       const t = Date.parse(it.contentDetails?.videoPublishedAt);
       if (isNaN(t)) continue;
       all.push(t);
+      if (it.contentDetails?.videoId) vids.push([it.contentDetails.videoId, t]);
       if (t >= cutoff) times.push(t);
       if (t >= now - 7 * 864e5 && it.contentDetails?.videoId) week.push(it.contentDetails.videoId);
     }
     const oldest = Date.parse(items[items.length - 1]?.contentDetails?.videoPublishedAt);
-    if (!j.nextPageToken || isNaN(oldest) || oldest < cutoff) break;
+    if (!j.nextPageToken) complete = true;
+    if (!j.nextPageToken || isNaN(oldest) || oldest < weeksBack) break;
     pageToken = j.nextPageToken;
     if (page === RECENT_PAGES - 1) capped = true;
   }
@@ -192,6 +282,17 @@ async function recentUploads(channelId, now) {
     uploads120d: all.filter((t) => t >= now - 120 * 864e5).length,
     lastUploadAt: all.length ? Math.max(...all) : null,
     weekIds: week,
+    // upload days (Pacific), and how far back that list is complete, for the view-count clean-up
+    uploadDays: [...new Set(all.map(pacificDay))],
+    uploadsKnownSince: complete || !all.length ? '0000-00-00' : pacificDay(Math.min(...all)),
+    // uploads in each of the last 12 weeks (index 0 = this week); null where the list didn't reach back that far
+    uploadWeeks: Array.from({ length: 12 }, (_, k) => {
+      const end = now - k * 7 * 864e5, start = end - 7 * 864e5;
+      if (!complete && all.length && Math.min(...all) > start) return null;
+      return all.filter((t) => t > start && t <= end).length;
+    }),
+    // the 10 newest uploads that are 2+ days old (fresh videos haven't had time to get views), last 6 months
+    medianIds: vids.filter(([, t]) => t <= now - 2 * 864e5 && t >= now - 180 * 864e5).slice(0, 10).map(([id]) => id),
   };
 }
 
@@ -247,6 +348,41 @@ function loadHistory(file, backupPath) {
     console.log('No git history to seed from:', e.message.split('\n')[0]);
   }
   return history;
+}
+
+// ── Cleaning up view counts ──
+// A channel's total views drop when it unlists or deletes videos, and jump when it makes them public again.
+// Neither is real growth. Going through the daily history for one channel:
+//  • a drop day counts as a typical day for that channel (the median of its normal days), and the views
+//    taken away are remembered;
+//  • a big one-day jump (3× a typical day and 10K+) has the remembered views taken off it first;
+//  • a very big one-day jump (8× typical, 50K+) on a day with no upload in the 4 days before, that falls back
+//    the next day, is videos being made public again: only a typical day counts.
+// A video going viral ramps up over several days, so it isn't caught by the last rule.
+// Returns { day: [shownGain, rawGain, kind] } for the days that were changed.
+function viewFixes(days, vals, uploadDays, knownSince) {
+  const raw = [];
+  for (let k = 1; k < days.length; k++) {
+    const a = vals[k - 1], b = vals[k];
+    raw.push(a != null && b != null && days[k] === shiftDay(days[k - 1], -1) ? b - a : null);
+  }
+  const pos = raw.filter((g) => g != null && g >= 0).sort((x, y) => x - y);
+  if (!pos.length) return {};
+  const med = pos[Math.floor(pos.length / 2)];
+  const fixes = {};
+  let hidden = 0;
+  raw.forEach((g, k) => {
+    if (g == null) return;
+    const day = days[k + 1];
+    if (g < 0) { hidden += med - g; fixes[day] = [med, g, 'drop']; return; }
+    if (g <= Math.max(3 * med, 10000)) return;
+    let back = Math.min(g - med, hidden), kind = 'back';
+    const next = raw[k + 1];
+    const quiet = day > knownSince && ![0, 1, 2, 3, 4].some((n) => uploadDays.has(shiftDay(day, n)));
+    if (quiet && g > Math.max(8 * med, 50000) && next != null && next < 3 * med + 1000) { back = g - med; kind = 'relist'; }
+    if (back > 0) { hidden = Math.max(0, hidden - back); fixes[day] = [g - back, g, kind]; }
+  });
+  return fixes;
 }
 
 // Snapshot from exactly N days ago, or the closest one up to 3 days older than that.
@@ -332,10 +468,11 @@ function staticRow(c, rank) {
     + (lang !== 'english' && lang !== 'curator' ? `<span class="tag lang" title="${esc(c.language)}">${esc(LANG[lang] || lang.slice(0, 2).toUpperCase())}</span>` : '');
   return `<tr data-id="${c.id}">`
     + `<td class="c-rank"><span class="rank${rank <= 3 ? ' r' + rank : ''}">${rank}</span></td>`
-    + `<td class="c-name"><a class="ch" href="${esc(safeUrl)}" target="_blank" rel="noopener">${avatar}<span class="ch-text"><span class="ch-name">${esc(c.name)}</span><span class="tags">${tags}</span></span></a></td>`
+    + `<td class="c-name"><a class="ch" href="${c.channelId && pageSlug(c) ? 'c/' + esc(pageSlug(c)) : esc(safeUrl)}">${avatar}<span class="ch-text"><span class="ch-name">${esc(c.name)}</span><span class="tags">${tags}</span></span></a></td>`
     + `<td class="c-key"><span class="key-val"><span class="big">${fmtSubs(c.subscribers)}</span></span></td>`
     + `<td class="c-sub" data-label="Subscribers"><span class="big">${fmtSubs(c.subscribers)}</span></td>`
     + `<td class="c-views" data-label="Views"><span class="tnum">${fmtN(c.totalViews)}</span></td>`
+    + `<td class="c-vpv" data-label="Views per video"><span class="tnum">${fmtN(c.medianViews)}</span></td>`
     + `<td class="c-uploads" data-label="Total uploads"><span class="tnum">${c.videoCount == null ? '—' : c.videoCount.toLocaleString('en-US')}</span></td>`
     + `<td class="c-recent" data-label="Uploads 24h"><span class="recent-n${c.uploads1d ? '' : ' zero'}">${c.uploads1d ?? '—'}</span></td>`
     + `<td class="c-g1" data-label="Sub growth">${pill(sd, 1)}</td>`
@@ -449,7 +586,21 @@ async function main() {
     const s = e.id && stats[e.id];
     const { f, st, c } = e;
     if (e.id) f.channelId = strVal(e.id);
-    if (!s) { failed.push(c.name); continue; }
+    if (!s) {
+      failed.push(c.name);
+      // YouTube answered but doesn't know this channel (deleted, terminated or hidden), or its @handle no longer
+      // exists. Shown as unavailable on the site after 2 nights in a row, so a one-off hiccup doesn't count.
+      if (e.id || e.handle) {
+        st.goneSince = st.goneSince || today;
+        st.goneChecks = (st.goneChecks || 0) + 1;
+        if (st.goneChecks === 2) changes.push({ day: today, channelId: e.id || '', kind: 'gone', from: '', to: '', name: c.name, url: c.url });
+      }
+      continue;
+    }
+    if (st.goneSince) {
+      if ((st.goneChecks || 0) >= 2) changes.push({ day: today, channelId: e.id, kind: 'back', from: '', to: '', name: c.name });
+      delete st.goneSince; delete st.goneChecks;
+    }
     const sChg = s.subscribers != null && st.subscribers != null && st.subscribers !== s.subscribers;
     const vChg = s.totalViews != null && st.totalViews != null && st.totalViews !== s.totalViews;
     if (sChg || vChg) updated++; else unchanged++;
@@ -459,7 +610,8 @@ async function main() {
     const av = s.avatar || c.avatar || avatars[e.id] || '';
     if (av && e.id) avatars[e.id] = packAvatar(av);
     if (s.recent) {
-      const { weekIds, ...r } = s.recent;
+      const { weekIds, uploadDays, uploadsKnownSince, medianIds, ...r } = s.recent;
+      e.uploadDays = new Set(uploadDays); e.uploadsKnownSince = uploadsKnownSince; e.medianIds = medianIds;
       Object.assign(st, r);
       e.weekIds = weekIds;
     }
@@ -490,6 +642,8 @@ async function main() {
   if (failed.length) console.log('Not found:', failed.join(', '));
   if (migrated) console.log(`Set the upload-status mode for ${migrated} creators (first run of automatic statuses)`);
   console.log(`Automatic changes: ${changes.filter((x) => x.kind === 'name').length} names, ${changes.filter((x) => x.kind === 'uploading').length} upload statuses`);
+  const goneNow = entries.filter((e) => (e.st.goneChecks || 0) >= 2).length;
+  if (goneNow) console.log(`${goneNow} channel(s) YouTube hasn't found for 2+ nights (shown as unavailable)`);
   if (failed.length > entries.length / 2) {
     throw new Error('More than half the channels failed — not writing, something is wrong (quota? API key?).');
   }
@@ -522,6 +676,27 @@ async function main() {
     else for (const [id, v] of Object.entries(snapToday)) if (!(id in existing)) existing[id] = v;
     for (const day of Object.keys(history.days)) if (day < shiftDay(today, HISTORY_DAYS)) delete history.days[day];
     writeJson(process.env.HISTORY_PATH, history);
+
+    // view growth without unlisted / re-listed videos (see viewFixes)
+    const hDays = Object.keys(history.days).sort();
+    const allFixes = {};
+    let fixedChannels = 0;
+    for (const e of entries) {
+      if (!e.id) continue;
+      const vals = hDays.map((d) => history.days[d][e.id]?.[1] ?? null);
+      const fx = viewFixes(hDays, vals, e.uploadDays || new Set(), e.uploadDays ? e.uploadsKnownSince : '9999');
+      if (!Object.keys(fx).length) continue;
+      allFixes[e.id] = fx; fixedChannels++;
+      for (const n of WINDOWS) {
+        const base = snapshotFor(history, today, n);
+        if (!base || e.st[`viewGrowth${n}d`] == null) continue;
+        let corr = 0;
+        for (const [d, [shown, rawG]] of Object.entries(fx)) if (d > base.day && d <= today) corr += shown - rawG;
+        e.st[`viewGrowth${n}d`] += corr;
+      }
+    }
+    writeJson(path.join(path.dirname(process.env.HISTORY_PATH), 'view-fixes.json'), { updatedAt: new Date(now).toISOString(), fixes: allFixes });
+    console.log(`View clean-up: ${fixedChannels} channel(s) had unlisted / re-listed videos taken out`);
     console.log(`History: ${Object.keys(history.days).length} day(s). Growth available for: ${WINDOWS.filter((n) => have[n]).map((n) => n + 'd').join(', ') || 'none yet'}`);
 
     // weekly snapshots, kept forever (graphs on the creator pages)
@@ -536,27 +711,28 @@ async function main() {
   // 4c. Highlights: this week's biggest uploads + the biggest single days in the daily history
   try {
     const weekIds = entries.flatMap((e) => e.weekIds || []);
-    const vids = await videoDetails([...new Set(weekIds)]);
-    const topUploads = vids.filter((v) => v.at && v.at >= now - 7 * 864e5).sort((a, b) => b.views - a.views).slice(0, 40);
-    const records = { subs: [], views: [] };
-    if (history) {
-      const days = Object.keys(history.days).sort();
-      const best = { subs: new Map(), views: new Map() };
-      for (let i = 1; i < days.length; i++) {
-        if (days[i] !== shiftDay(days[i - 1], -1)) continue;       // consecutive days only
-        const a = history.days[days[i - 1]], b = history.days[days[i]];
-        for (const [id, v] of Object.entries(b)) {
-          const o = a[id]; if (!o) continue;
-          for (const [k, idx] of [['subs', 0], ['views', 1]]) {
-            if (v[idx] == null || o[idx] == null) continue;
-            const d = v[idx] - o[idx];
-            if (d > 0 && d > (best[k].get(id)?.gain || 0)) best[k].set(id, { c: id, day: days[i], gain: d });
-          }
-        }
-      }
-      for (const k of ['subs', 'views']) records[k] = [...best[k].values()].sort((x, y) => y.gain - x.gain).slice(0, 10);
+    const vids = await videoDetails([...new Set([...weekIds, ...entries.flatMap((e) => e.medianIds || [])])]);
+    // views per new video: the median of the channel's last 10 uploads (2+ days old, last 6 months).
+    // The median, so one viral video doesn't make the channel look bigger than it is.
+    const viewsById = new Map(vids.filter((v) => v.dur > 0).map((v) => [v.v, v.views]));
+    let withMedian = 0;
+    for (const e of entries) {
+      if (!e.medianIds) continue;                       // not fetched tonight: keep last night's numbers
+      const vs = e.medianIds.map((id) => viewsById.get(id)).filter((x) => x != null).sort((a, b) => a - b);
+      if (vs.length >= 3) { e.st.medianViews = vs.length % 2 ? vs[(vs.length - 1) / 2] : Math.round((vs[vs.length / 2 - 1] + vs[vs.length / 2]) / 2); e.st.medianOf = vs.length; withMedian++; }
+      else { e.st.medianViews = null; e.st.medianOf = vs.length; }
     }
-    writeJson(path.join(dir, 'highlights.json'), { updatedAt: new Date(now).toISOString(), topUploads, records });
+    console.log(`Views per new video: worked out for ${withMedian} channels`);
+    // top 10 of each: posted in the last 24h / 7d × Shorts (3 min or less) / longform. Saved as one list;
+    // the site splits it again. Live streams and premieres that haven't started (no length yet) are left out.
+    const week = new Set(weekIds);
+    const recent = vids.filter((v) => week.has(v.v) && v.at && v.at >= now - 7 * 864e5 && v.dur > 0).sort((a, b) => b.views - a.views);
+    const keep = new Map();
+    for (const days of [1, 7]) for (const shorts of [true, false]) {
+      recent.filter((v) => v.at >= now - days * 864e5 && (v.dur <= 180) === shorts).slice(0, 10).forEach((v) => keep.set(v.v, v));
+    }
+    const topUploads = [...keep.values()].sort((a, b) => b.views - a.views);
+    writeJson(path.join(dir, 'highlights.json'), { updatedAt: new Date(now).toISOString(), topUploads });
     console.log(`Highlights: ${vids.length} uploads this week checked, top ${topUploads.length} saved`);
   } catch (err) {
     if (err.fatal) throw err;
@@ -589,11 +765,16 @@ async function main() {
 
   // 5b. Static top-100 rows inside index.html (for search engines and the first paint) + sitemap date
   if (process.env.SITE_HTML) writeStaticTop(process.env.SITE_HTML, entries.map(full));
-  if (process.env.SITEMAP && fs.existsSync(process.env.SITEMAP)) {
+  let pages = [];
+  if (process.env.SITE_HTML) {
+    try { pages = writeCreatorPages(path.join(path.dirname(process.env.SITE_HTML), 'c'), entries.map(full)); }
+    catch (err) { console.log('Creator pages skipped:', err.message); }
+  }
+  if (process.env.SITEMAP) {
     const day = new Date().toISOString().slice(0, 10);
-    let xml = fs.readFileSync(process.env.SITEMAP, 'utf8');
-    xml = /<lastmod>/.test(xml) ? xml.replace(/<lastmod>[^<]*<\/lastmod>/, `<lastmod>${day}</lastmod>`) : xml.replace('</loc>', `</loc>\n    <lastmod>${day}</lastmod>`);
-    fs.writeFileSync(process.env.SITEMAP, xml);
+    const urls = [`  <url>\n    <loc>${SITE_URL}</loc>\n    <lastmod>${day}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>`]
+      .concat(pages.map((pg) => `  <url>\n    <loc>${SITE_URL}c/${pg.slug}</loc>${pg.changed ? `\n    <lastmod>${day}</lastmod>` : ''}\n  </url>`));
+    fs.writeFileSync(process.env.SITEMAP, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
   }
 
   const bytes = Buffer.byteLength(JSON.stringify(entries.map((e) => e.raw)));
