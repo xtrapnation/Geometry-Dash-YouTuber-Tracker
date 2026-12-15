@@ -164,6 +164,8 @@ h1.brand-title { font: inherit; font-size: 15.5px; font-weight: 800; line-height
 .brand img { width: 38px; height: 38px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line-2), 0 6px 18px rgba(41,194,238,.18); }
 .brand-title { font-size: 15.5px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-title b { color: var(--accent); font-weight: 800; }
+.brand-title .short { display: none; }
+@media (max-width: 700px) { .brand-title .long { display: none; } .brand-title .short { display: inline; } }
 .brand-sub { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hdr-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .chip {
@@ -664,6 +666,21 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
   .fav-filter, #compare-btn { padding: 0 11px; }
 }
 
+/* narrow windows: the movers strip shows as many creators as fit with their names (touch phones swipe instead) */
+@media (max-width: 1000px) { #movers-list .mover { flex: 1 1 0; min-width: 0; } }
+@media (min-width: 561px) and (max-width: 1000px) { #movers-list .mover:nth-child(5) { display: none; } }
+@media (min-width: 561px) and (max-width: 920px) { #movers-list .mover:nth-child(4) { display: none; } }
+@media (min-width: 561px) and (max-width: 700px) { #movers-list .mover:nth-child(3) { display: none; } }
+@media (max-width: 560px) and (hover: hover) and (pointer: fine) {
+  #movers-list .mover { flex: 1 1 0; }
+  #movers-list .mover:nth-child(n+3) { display: none; }
+}
+@media (max-width: 560px) and (hover: none) { #movers-list .mover { flex: 0 0 196px; } }
+/* filters: with a mouse there's no swiping, so on narrow windows they wrap onto more lines instead of scrolling */
+@media (max-width: 860px) and (hover: hover) and (pointer: fine) {
+  .filters { flex-wrap: wrap; overflow: visible; width: 100%; margin: 0; padding: 2px 0 4px; }
+}
+
 /* favourites */
 .c-name { position: relative; }
 .fav { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; opacity: 0; transition: opacity .12s; }
@@ -714,7 +731,7 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
 @media (max-width: 1000px) {
   .movers { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; }
   .movers-head { gap: 8px; }
-  #spot-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  #spot-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   #spot-tabs::-webkit-scrollbar { display: none; }
   #spot-tabs button { flex-shrink: 0; padding: 0 9px; }
   .up-row { grid-template-columns: 16px 96px minmax(0, 1fr); }
@@ -837,7 +854,6 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
   .track { width: 90px; }
 }
 @media (max-width: 380px) {
-  .brand-title .long { display: none; }
   .kpi-ico { display: none; }
   .kpi { grid-template-columns: 1fr; }
 }
@@ -857,7 +873,7 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
     <a class="brand" href="./" aria-label="Geometry Dash YouTuber Tracker home">
       <img src="logo-96.png" width="38" height="38" alt="">
       <div>
-        <h1 class="brand-title"><span class="long">Geometry Dash </span><b>YouTuber</b> Tracker</h1>
+        <h1 class="brand-title"><span class="long">Geometry Dash </span><span class="short">GD </span><b>YouTuber</b> Tracker</h1>
         <p class="brand-sub">Live subscriber counts, views and growth for 2,000+ Geometry Dash YouTubers, updated daily</p>
       </div>
     </a>
