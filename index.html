@@ -1625,6 +1625,11 @@ async function saveEdit() {
     if (target.url !== fields.url) target.channelId = '';
     Object.assign(target, fields);
   } else {
+    // same channel already on the list (matched by its @handle or UC… id, whatever the name)
+    const chKey = (u) => { const m = /youtube\.com\/(?:(@[^/?#]+)|channel\/(UC[\w-]{22}))/i.exec(u || ''); return m ? (m[1] ? decodeURIComponent(m[1]).toLowerCase() : m[2]) : null; };
+    const key = chKey(fields.url);
+    const same = key && state.creators.find((c) => chKey(c.url) === key || c.channelId === key);
+    if (same) { toast(`That channel is already on the list as "${same.name}".`, 'err'); return; }
     if (state.creators.some((c) => c.name.toLowerCase() === name.toLowerCase()) && !confirm(`There's already a creator called "${name}". Add another anyway?`)) return;
     const id = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
     target = { id, ...fields, totalViews: null, avatar: null, fetchedAt: null, channelId: '' };
