@@ -25,12 +25,13 @@
 <link rel="preconnect" href="https://yt3.ggpht.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- font loads without blocking the first paint (system font shows until it arrives) -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <script>
   // Apply the saved theme before first paint (no flash of the wrong theme)
   try { if (localStorage.getItem('gd-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
 </script>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
 /* ═══════════════ TOKENS ═══════════════ */
 :root {
@@ -611,7 +612,7 @@ dialog[open] { animation: pop .16s ease; }
       <img src="logo-96.png" width="38" height="38" alt="">
       <div>
         <h1 class="brand-title"><span class="long">Geometry Dash </span><b>YouTuber</b> Tracker</h1>
-        <p class="brand-sub">Live subscriber counts, views and growth for 900+ Geometry Dash YouTubers, updated daily</p>
+        <p class="brand-sub">Live subscriber counts, views and growth for 2,000+ Geometry Dash YouTubers, updated daily</p>
       </div>
     </a>
     <div class="hdr-actions">
@@ -873,6 +874,7 @@ const CONFIG = {
   project: 'gd-yt-tracker',
   doc: 'tracker/data',                       // ⚙️ per-site Firestore document
   backupUrl: 'backups/tracker-data.json',    // committed daily by the GitHub Action
+  avatarsUrl: 'backups/avatars.json',        // channelId → avatar, kept out of Firestore to stay under its 1 MB limit
   localKey: 'gd-tracker-v2-local',           // ⚙️ must be unique per site (all github.io sites share storage)
   themeKey: 'gd-theme',
   clientId: '435236222119-ngk4j1an812ell5cee5tcf1o7r97nf20.apps.googleusercontent.com',
@@ -885,6 +887,7 @@ const YT = 'https://www.googleapis.com/youtube/v3';
 
 // Newest first. The header button shows the first version.
 const UPDATES = [
+  { version: '1.5', text: 'Added 1,000+ new creators — now tracking over 2,000 Geometry Dash YouTubers.' },
   { version: '1.4', text: 'Full redesign, stats now update automatically every day, much faster loading.' },
   { version: '1.3', text: 'Website redesign, added fastest growing channels, bug fixes.' },
   { version: '1.2', text: 'Added view/subscriber growth tracking. Added white theme, fixed sorting bugs.' },
@@ -893,7 +896,7 @@ const UPDATES = [
 
 const LANG_CODES = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI', italian: 'IT', turkish: 'TR', arabic: 'AR' };
 const UPLOAD = { yes: 'Active', rare: 'Rarely', no: 'Stopped' };
-const STAT_FIELDS = ['subscribers', 'totalViews', 'avatar', 'prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'fetchedAt',
+const STAT_FIELDS = ['subscribers', 'totalViews', 'fetchedAt',
   'videoCount', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped',
   'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
 const RECENT_PAGES = 20; // up to 1,000 recent videos per channel when counting uploads in the last 28 days
@@ -924,7 +927,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const langKey = (c) => (c.language || 'English').trim().toLowerCase();
 const langCode = (c) => LANG_CODES[langKey(c)] || langKey(c).slice(0, 2).toUpperCase();
-const smallAvatar = (u) => (u ? u.replace(/=s\d+-/, '=s88-') : '');
+// Avatars are stored short (path only) to keep the database under Firestore's 1 MB document limit.
+const AV_HOST = 'https://yt3.ggpht.com/', AV_TAIL = '-c-k-c0x00ffffff-no-rj';
+const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s240' + AV_TAIL);
+const packAvatar = (u) => { const m = /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\/([^=?#]+)=s\d+-c-k-c0x00ffffff-no-rj$/.exec(u || ''); return m ? m[1] : u; };
+const smallAvatar = (u) => (u ? avatarUrl(u).replace(/=s\d+-/, '=s88-') : '');
 
 function fmtN(n) {
   if (n == null) return '—';
@@ -1027,27 +1034,51 @@ async function loadLive() {
   return { creators, updatedAt: doc.fields?.updatedAt?.timestampValue || null, updateTime: doc.updateTime };
 }
 async function loadBackup() {
-  const res = await fetch(CONFIG.backupUrl, { cache: 'no-store' });
+  const res = await fetch(CONFIG.backupUrl, { cache: 'no-cache' }); // revalidates (ETag), so unchanged = no download
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const j = await res.json();
   if (!Array.isArray(j.creators) || !j.creators.length) throw new Error('empty backup');
-  return { creators: j.creators, updatedAt: j.updatedAt || null };
+  return { creators: j.creators, updatedAt: j.updatedAt || null, docUpdateTime: j.docUpdateTime || null };
+}
+// ~300 bytes: just the live document's version, to decide whether a faster copy is still current.
+async function loadLiveVersion() {
+  const res = await fetch(`${FS_URL}?mask.fieldPaths=updatedAt`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const doc = await res.json();
+  return { updateTime: doc.updateTime, updatedAt: doc.fields?.updatedAt?.timestampValue || null };
 }
 function loadLocal() {
   try {
     const raw = JSON.parse(localStorage.getItem(CONFIG.localKey));
     const creators = Array.isArray(raw) ? raw : raw?.creators;
-    if (Array.isArray(creators) && creators.length) return { creators, updatedAt: raw.updatedAt || null };
+    if (Array.isArray(creators) && creators.length) return { creators, updatedAt: raw.updatedAt || null, docUpdateTime: raw.docUpdateTime || null };
   } catch (e) {}
   return null;
 }
 function cacheLocal() {
-  try { localStorage.setItem(CONFIG.localKey, JSON.stringify({ updatedAt: state.updatedAt, creators: state.creators.map(clean) })); } catch (e) {}
+  // only cache copies known to match the live database version, so the next visit can show it instantly
+  if (!state.docUpdateTime) return;
+  try { localStorage.setItem(CONFIG.localKey, JSON.stringify({ updatedAt: state.updatedAt, docUpdateTime: state.docUpdateTime, creators: state.creators.map(clean) })); } catch (e) {}
 }
+// Fields no longer stored (growth now comes from the nightly history), dropped to save space.
+const DEAD_FIELDS = new Set(['prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30']);
 function clean(c) {
   const o = {};
-  for (const [k, v] of Object.entries(c)) if (!k.startsWith('_')) o[k] = v;
+  for (const [k, v] of Object.entries(c)) if (!k.startsWith('_') && !DEAD_FIELDS.has(k) && !(k === 'sbUrl' && !v)) o[k] = v;
+  if (o.avatar) o.avatar = packAvatar(o.avatar);
   return o;
+}
+// What goes into Firestore: avatars live in backups/avatars.json instead (written by the nightly job).
+function dbClean(c) {
+  const o = clean(c);
+  delete o.avatar;
+  return o;
+}
+async function loadAvatars() {
+  try {
+    const res = await fetch(CONFIG.avatarsUrl, { cache: 'no-cache' });
+    return res.ok ? await res.json() : {};
+  } catch (e) { return {}; }
 }
 
 // Saves run one at a time. Each write carries the Firestore version we last saw, so if the daily
@@ -1073,7 +1104,7 @@ async function writeDoc(retry) {
   qs.append('updateMask.fieldPaths', 'creators');
   if (state.updatedAt) qs.append('updateMask.fieldPaths', 'updatedAt');
   qs.append('currentDocument.updateTime', state.docUpdateTime);
-  const fields = { creators: toFs(state.creators.map(clean)) };
+  const fields = { creators: toFs(state.creators.map(dbClean)) };
   if (state.updatedAt) fields.updatedAt = { timestampValue: state.updatedAt };
   const res = await fetch(`${FS_URL}?${qs}`, {
     method: 'PATCH',
@@ -1380,23 +1411,19 @@ function keyHtml(c) {
     default: return val(fmtSubs(c.subscribers), '', c.subscribers == null);
   }
 }
+// Phone layout: the one number per row follows the sort; patched lazily as rows go on the page.
 let keySig = '';
-function updateKeyCells() {
-  const sig = `${state.sortKey}|${state.uploadWin}|${rowsVersion}`;
-  if (sig === keySig) return;
-  keySig = sig;
-  for (const c of state.creators) {
-    const td = rowEls.get(c.id)?.querySelector('.c-key');
-    if (td) td.innerHTML = keyHtml(c);
-  }
+function updateKeyCells() { keySig = `${state.sortKey}|${state.uploadWin}`; }
+function patchKey(tr) {
+  if (!compact.matches || tr._key === keySig) return;
+  const c = creatorById.get(Number(tr.dataset.id)); if (!c) return;
+  tr.cells[2].innerHTML = keyHtml(c);
+  tr._key = keySig;
 }
 function rowHtml(c) {
   const sd = subDelta(c), vd = viewDelta(c);
   // Only label the period when it differs from the one in the column header
-  const pill = (d, kind, scale) => (d == null
-    ? `<span class="pill t-none" title="Not enough history for ${winLabel()} yet">—</span>`
-    : `<span class="pill ${growthTier(d, scale)}" title="${kind === 'subs' ? 'Subscribers' : 'Views'} gained in the last ${winLabel()}">${fmtG(d)}</span>`)
-    + `<button class="row-btn x g-null admin-only" data-act="null-${kind}" title="Reset this growth: ignore everything before today (removes one-off jumps for good)">✕</button>`;
+  const pill = growthCellHtml;
   const r = c._rank;
   const tags = [
     `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>`,
@@ -1432,20 +1459,49 @@ const CHUNK = 100;
 function fillRows() {
   const sentinel = $('#more-rows');
   while (shownCount < currentRows.length && (shownCount === 0 || sentinel.getBoundingClientRect().top < innerHeight * 2.5)) {
-    const next = currentRows.slice(shownCount, shownCount + CHUNK);
+    const next = rowsFor(currentRows.slice(shownCount, shownCount + CHUNK));
+    for (const tr of next) { patchPeriod(tr); patchKey(tr); }
     $('#tbody').append(...next);
     shownCount += next.length;
   }
 }
 const compact = matchMedia('(max-width: 860px)'); // phone layout: collapsible rows
-const rowEls = new Map();
+const rowEls = new Map(), creatorById = new Map();
+// Rows are created only when they're first needed on the page (then kept for later sorts),
+// so loading 2,000+ creators doesn't build 2,000+ rows up front.
 function buildRows() {
-  const tpl = document.createElement('template');
-  tpl.innerHTML = state.creators.map(rowHtml).join('');
-  rowEls.clear();
-  for (const tr of tpl.content.children) rowEls.set(Number(tr.dataset.id), tr);
+  rowEls.clear(); creatorById.clear();
+  for (const c of state.creators) creatorById.set(c.id, c);
   rowsVersion = dataVersion;
 }
+function rowsFor(list) {
+  const missing = list.filter((c) => !rowEls.has(c.id));
+  if (missing.length) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = missing.map(rowHtml).join('');
+    const sig = `${state.sortKey}|${state.uploadWin}`;
+    for (const tr of tpl.content.children) { tr._win = state.uploadWin; tr._key = sig; rowEls.set(Number(tr.dataset.id), tr); }
+  }
+  return list.map((c) => rowEls.get(c.id)).filter(Boolean);
+}
+function growthCellHtml(d, kind, scale) {
+  return (d == null
+    ? `<span class="pill t-none" title="Not enough history for ${winLabel()} yet">—</span>`
+    : `<span class="pill ${growthTier(d, scale)}" title="${kind === 'subs' ? 'Subscribers' : 'Views'} gained in the last ${winLabel()}">${fmtG(d)}</span>`)
+    + `<button class="row-btn x g-null admin-only" data-act="null-${kind}" title="Reset this growth: ignore everything before today (removes one-off jumps for good)">✕</button>`;
+}
+// Rows remember which period their growth/upload cells show; a row is patched only when it's
+// about to be put on the page, so switching 24h/7d/28d touches ~100 rows, not all of them.
+function patchPeriod(tr) {
+  if (tr._win === state.uploadWin) return;
+  const c = creatorById.get(Number(tr.dataset.id)); if (!c) return;
+  const cells = tr.cells; // c-rank, c-name, c-key, c-sub, c-views, c-uploads, c-recent, c-g1, c-g2, …
+  cells[6].innerHTML = recentHtml(c); cells[6].dataset.label = `Uploads ${state.uploadWin === 1 ? '24h' : state.uploadWin + 'd'}`;
+  cells[7].innerHTML = growthCellHtml(subDelta(c), 'subs', 1);
+  cells[8].innerHTML = growthCellHtml(viewDelta(c), 'views', 100);
+  tr._win = state.uploadWin;
+}
+function updatePeriodCells() { updateKeyCells(); } // rows patch themselves lazily (see patchPeriod)
 function updateRecentCells() {
   const label = `Uploads ${state.uploadWin === 1 ? '24h' : state.uploadWin + 'd'}`;
   for (const c of state.creators) {
@@ -1460,7 +1516,7 @@ function render() {
   const data = sorted(filtered());
   // Only rows near the screen are on the page: 100 now, the next 100 as you scroll down.
   // That keeps every sort/search/filter cheap instead of re-laying-out all 900+ rows.
-  currentRows = data.map((c) => rowEls.get(c.id)).filter(Boolean);
+  currentRows = data; // creators; their rows are made/fetched in fillRows
   shownCount = 0;
   $('#tbody').replaceChildren();
   fillRows();
@@ -1490,8 +1546,16 @@ function setAdmin(on) {
   const b = $('#auth-btn');
   b.textContent = on ? 'Sign out' : 'Sign in';
 }
+// Google's sign-in script (~90 KB) is only needed by the owner, so it loads after the page is ready.
+let gsiP = null;
+function loadGsi() {
+  return gsiP || (gsiP = new Promise((res, rej) => {
+    const sc = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true, onload: res, onerror: () => { gsiP = null; rej(); } });
+    document.head.appendChild(sc);
+  }));
+}
 function signIn() {
-  if (!window.google?.accounts?.oauth2) { toast('Google sign-in is still loading, try again in a second.'); return; }
+  if (!window.google?.accounts?.oauth2) { loadGsi().catch(() => {}); toast('Google sign-in is still loading, try again in a second.'); return; }
   google.accounts.oauth2.initTokenClient({
     client_id: CONFIG.clientId,
     scope: 'openid email profile https://www.googleapis.com/auth/datastore',
@@ -1563,7 +1627,7 @@ async function saveEdit() {
   } else {
     if (state.creators.some((c) => c.name.toLowerCase() === name.toLowerCase()) && !confirm(`There's already a creator called "${name}". Add another anyway?`)) return;
     const id = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
-    target = { id, ...fields, totalViews: null, avatar: null, prevSubscribers: null, prevTotalViews: null, prevFetchedAt: null, fetchedAt: null, channelId: '' };
+    target = { id, ...fields, totalViews: null, avatar: null, fetchedAt: null, channelId: '' };
     state.creators.push(target);
   }
   $('#dlg-edit').close();
@@ -1648,15 +1712,8 @@ async function recentUploads(channelId, now) {
   const within = (days) => times.filter((t) => t >= now - days * 86400000).length;
   return { uploads1d: within(1), uploads7d: within(7), uploads28d: within(28), uploadsCapped: capped };
 }
-// Same growth rule as the daily GitHub Action: keep the old numbers as "previous" only when they changed.
+// Growth is computed nightly from history by the GitHub Action; a manual fetch only refreshes the numbers.
 function applyStats(c, s, now) {
-  const sChg = s.subscribers != null && c.subscribers != null && c.subscribers !== s.subscribers;
-  const vChg = s.totalViews != null && c.totalViews != null && c.totalViews !== s.totalViews;
-  if (sChg || vChg) {
-    if (sChg) c.prevSubscribers = c.subscribers;
-    if (vChg) c.prevTotalViews = c.totalViews;
-    c.prevFetchedAt = c.fetchedAt || null;
-  }
   if (s.subscribers != null) c.subscribers = s.subscribers;
   if (s.totalViews != null) c.totalViews = s.totalViews;
   if (s.avatar) c.avatar = s.avatar;
@@ -1784,7 +1841,10 @@ function downloadJson() {
 
 /* ═══════════════ INIT ═══════════════ */
 function setData({ creators, updatedAt, updateTime }, source) {
-  state.creators = creators.filter((c) => c && c.name).map((c) => ({ ...c, id: Number.isInteger(c.id) ? c.id : null }));
+  // Firestore has no avatars; keep the ones already on screen, or use backups/avatars.json
+  const av = { ...(state.avatars || {}) };
+  for (const c of state.creators || []) if (c.channelId && c.avatar && !av[c.channelId]) av[c.channelId] = c.avatar;
+  state.creators = creators.filter((c) => c && c.name).map((c) => ({ ...c, id: Number.isInteger(c.id) ? c.id : null, avatar: c.avatar || av[c.channelId] || null }));
   let next = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
   state.creators.forEach((c) => { if (c.id == null) c.id = next++; });
   state.updatedAt = updatedAt;
@@ -1801,22 +1861,45 @@ function showNotice(kind, text) {
 async function init() {
   const q = new URL(location.href).searchParams.get('q');
   if (q) { state.q = q; $('#search').value = q; }
-  try {
-    setData(await loadLive(), 'live');
+  // 1) Repeat visit: show the copy saved in this browser right away, check it's current in the background.
+  const local = loadLocal();
+  if (local) setData(local, 'local');
+  // 2) Ask Firestore only for its version (tiny), and fetch the nightly copy from GitHub Pages in parallel.
+  const versionP = loadLiveVersion().catch((e) => { console.warn('Version check failed:', e.message); return null; });
+  // first visit: start downloading the nightly copy at the same time (a saved copy usually makes it unnecessary)
+  let backupP = local ? null : loadBackup().catch((e) => { console.warn('Backup load failed:', e.message); return null; });
+  const ver = await versionP;
+  if (ver && local && local.docUpdateTime === ver.updateTime) {
+    state.docUpdateTime = ver.updateTime; state.source = 'live';
     setSync('synced');
-    cacheLocal();
     return;
-  } catch (e) { console.warn('Live load failed:', e.message); }
+  }
+  if (ver) {
+    const b = await (backupP || (backupP = loadBackup().catch(() => null)));
+    if (b && b.docUpdateTime && b.docUpdateTime === ver.updateTime) {
+      setData({ ...b, updateTime: ver.updateTime }, 'live');
+      setSync('synced');
+      cacheLocal();
+      return;
+    }
+    // 3) Something was edited since the nightly update: download the full live document.
+    try {
+      state.avatars = await loadAvatars();
+      setData(await loadLive(), 'live');
+      setSync('synced');
+      cacheLocal();
+      return;
+    } catch (e) { console.warn('Live load failed:', e.message); }
+  }
+  // Offline / Firestore unreachable: fall back to the nightly copy, then the browser copy.
   try {
-    const b = await loadBackup();
+    const b = (await backupP) || (await loadBackup());
     setData(b, 'backup');
     setSync('local');
     showNotice('warn', `Couldn't reach the live database, so this is the daily backup from ${b.updatedAt ? new Date(b.updatedAt).toLocaleDateString() : 'recently'}.`);
     return;
   } catch (e) { console.warn('Backup load failed:', e.message); }
-  const l = loadLocal();
-  if (l) {
-    setData(l, 'local');
+  if (local) {
     setSync('local');
     showNotice('warn', "Couldn't reach the live database, so this is the copy saved in your browser from your last visit.");
     return;
@@ -1904,7 +1987,7 @@ function wire() {
     render();
   });
   $('#m-dir').addEventListener('click', () => { state.sortDir *= -1; render(); });
-  compact.addEventListener('change', () => { if (compact.matches) updateKeyCells(); });
+  compact.addEventListener('change', () => { if (compact.matches) { updateKeyCells(); render(); } });
   // load more rows as the end of the list comes into view
   new IntersectionObserver((entries) => { if (entries[0].isIntersecting) fillRows(); }, { rootMargin: '0px 0px 1500px 0px' }).observe($('#more-rows'));
   addEventListener('scroll', () => { if (shownCount < currentRows.length) fillRows(); }, { passive: true });
@@ -1925,8 +2008,13 @@ function wire() {
     e.stopPropagation();
     state.uploadWin = Number(b.dataset.win);
     $$('.win-pick [data-win]').forEach((x) => x.classList.toggle('on', Number(x.dataset.win) === state.uploadWin));
-    // growth, recent uploads, top movers, tiles and the growth slider all follow the period
-    afterDataChange();
+    // growth, recent uploads, top movers, tiles and the growth slider all follow the period —
+    // only those cells change, so patch them instead of rebuilding every row
+    updatePeriodCells();
+    renderKpis();
+    renderMovers();
+    renderPeriodNote();
+    render();
     syncRangeUI();
   }));
   $('#tbl thead').addEventListener('click', (e) => {
@@ -1995,7 +2083,11 @@ function wire() {
 }
 
 wire();
-init();
+init().finally(() => {
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+  idle(() => loadGsi().catch(() => {}), { timeout: 4000 });
+});
+['pointerenter', 'focus', 'touchstart'].forEach((ev) => $('#auth-btn').addEventListener(ev, () => loadGsi().catch(() => {}), { once: true, passive: true }));
 </script>
 </body>
 </html>
