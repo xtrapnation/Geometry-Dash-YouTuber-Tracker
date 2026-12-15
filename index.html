@@ -459,6 +459,132 @@ dialog[open] { animation: pop .16s ease; }
 .legend-grid .pill { justify-content: center; }
 .legend-row { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 13px; color: var(--text-2); }
 
+/* ═══════════════ v1.6: highlights, creator page, compare, suggest, review ═══════════════ */
+body.is-admin .public-only { display: none !important; }
+.badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--rose); color: #fff; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; }
+.badge[hidden] { display: none; }
+/* rank movement */
+.c-rank .rank { display: inline-grid; }
+.rk-d { display: block; font-size: 10.5px; font-weight: 800; line-height: 1; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.rk-d.up { color: var(--green); } .rk-d.down { color: var(--rose); }
+.legend-row .rk-d { display: inline; margin: 0; }
+/* highlights */
+.hl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.hl { padding: 10px 12px 8px; min-width: 0; }
+.hl-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; min-width: 0; }
+.hl-title { font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+.hl-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-list { display: flex; flex-direction: column; }
+.hl-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px; margin: 0 -6px; border-radius: 8px; text-decoration: none; min-width: 0; cursor: pointer; border: 0; background: none; text-align: left; width: calc(100% + 12px); }
+.hl-item:hover { background: var(--hover); }
+.hl-item .av, .hl-item .av-ph { width: 24px; height: 24px; font-size: 10px; }
+.hl-name { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-name small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.hl-val { flex-shrink: 0; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.hl-val.gold { color: var(--gold); } .hl-val.green { color: var(--green); }
+.hl-thumb { width: 48px; height: 27px; border-radius: 5px; object-fit: cover; flex-shrink: 0; background: var(--surface-3); }
+.hl-empty { font-size: 12.5px; color: var(--muted); padding: 6px 0; }
+/* wide dialogs */
+dialog.wide { width: min(900px, calc(100vw - 32px)); }
+.cr-head { align-items: flex-start; }
+.cr-id { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.cr-id .av, .cr-id .av-ph { width: 60px; height: 60px; font-size: 22px; }
+.cr-id h2 { font-size: 20px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.cr-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 5px; font-size: 12.5px; color: var(--muted); }
+.cr-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 14px; }
+.cr-actions a.btn { text-decoration: none; }
+.cr-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cr-stat { background: var(--surface-2); border: 1px solid var(--line); border-radius: 11px; padding: 9px 12px; min-width: 0; }
+.cr-stat .l { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cr-stat .v { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-stat .s { font-size: 12px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-stat .s b { color: var(--text-2); }
+.cr-ms { margin: 12px 0 2px; font-size: 12.5px; color: var(--text-2); }
+.cr-ms .bar { height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin-top: 6px; }
+.cr-ms .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--gold)); }
+.chart-box { margin-top: 14px; }
+.chart-bar { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.chart { position: relative; height: 260px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); overflow: hidden; }
+.chart svg { display: block; width: 100%; height: 100%; }
+.chart-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; padding: 20px; text-align: center; }
+.chart .grid line { stroke: var(--line); }
+.chart .axis text { fill: var(--muted); font-size: 10.5px; font-family: var(--font); }
+.chart .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow); border-radius: 9px; padding: 7px 10px; font-size: 12px; white-space: nowrap; display: none; z-index: 2; }
+.chart .tip b { display: block; font-size: 11px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+.chart .tip span { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.chart .tip i { width: 8px; height: 8px; border-radius: 50%; }
+/* compare */
+.cmp-pick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cmp-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.cmp-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 6px 0 4px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--surface-2); font-size: 12.5px; font-weight: 600; }
+.cmp-chip .av, .cmp-chip .av-ph { width: 24px; height: 24px; font-size: 10px; }
+.cmp-chip i { width: 9px; height: 9px; border-radius: 50%; }
+.cmp-chip button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.cmp-chip button:hover { background: var(--surface-3); color: var(--text); }
+.cmp-search { position: relative; flex: 1 1 220px; }
+.cmp-search input { width: 100%; height: 34px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--surface-2); outline: none; font-size: 13px; }
+.cmp-search input:focus { border-color: var(--accent); }
+.cmp-sugg { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 4px; display: none; max-height: 280px; overflow-y: auto; }
+.cmp-sugg.open { display: block; }
+.cmp-sugg button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: none; text-align: left; font-size: 13px; }
+.cmp-sugg button:hover, .cmp-sugg button.on { background: var(--surface-2); }
+.cmp-sugg .av, .cmp-sugg .av-ph { width: 24px; height: 24px; font-size: 10px; }
+.cmp-sugg small { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cmp-table { margin-top: 12px; overflow-x: auto; }
+.cmp-table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cmp-table th, .cmp-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.cmp-table th:first-child, .cmp-table td:first-child { text-align: left; color: var(--muted); font-weight: 600; }
+.cmp-table th { font-weight: 700; }
+.cmp-table th i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.cmp-table td.best { color: var(--green); font-weight: 700; }
+/* forms */
+.form textarea { padding: 9px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text); outline: none; font-size: 13.5px; resize: vertical; }
+.form textarea:focus { border-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: 14px; cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--accent); }
+#sug-msg { margin-top: 12px; }
+#sug-msg:empty { display: none; }
+.empty-suggest { margin-top: 18px; font-size: 13px; }
+.empty-suggest a { color: var(--accent); }
+/* review */
+.rev-sec { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
+.rev-sec:first-child { margin-top: 0; }
+.rev-sec .btn { text-transform: none; letter-spacing: 0; margin-left: auto; }
+.rev-row { display: grid; grid-template-columns: 22px 40px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.rev-row > input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+.rev-info { min-width: 0; }
+.rev-info a { font-weight: 700; text-decoration: none; }
+.rev-info a:hover { color: var(--accent); }
+.rev-info .rev-why { font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rev-info .rev-why b { color: var(--text-2); }
+.rev-sets { display: flex; gap: 6px; align-items: center; }
+.rev-sets select, .rev-sets input { height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text); font-size: 12px; }
+.rev-sets input { width: 92px; }
+.src { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 1px 6px; border-radius: 5px; margin-left: 6px; vertical-align: 2px; }
+.src.search { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.src.visitor { color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.src.low { color: var(--rose); background: color-mix(in srgb, var(--rose) 12%, transparent); }
+.rev-change { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.rev-change .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.rev-change .what b { color: var(--text); }
+.rev-change .day { color: var(--muted); font-size: 12px; flex-shrink: 0; }
+.rev-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+@media (max-width: 1180px) { .hl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  .hl-grid { display: flex; align-items: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; margin: 0 -16px; padding: 0 16px 2px; scrollbar-width: none; }
+  .hl-grid::-webkit-scrollbar { display: none; }
+  .hl { flex: 0 0 min(300px, 82vw); scroll-snap-align: start; }
+  .cr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cr-stat .s { white-space: normal; }
+  .chart { height: 220px; }
+  .rev-row { grid-template-columns: 22px 36px minmax(0, 1fr); }
+  .rev-sets { grid-column: 2 / -1; flex-wrap: wrap; }
+  .tbl tbody td.c-rank .rk-d { font-size: 9.5px; }
+}
+@media (max-width: 560px) { #suggest-btn .btn-txt { display: none; } #suggest-btn { width: 36px; padding: 0; } }
+.c-open { gap: 8px; }
+.c-open button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line-2)); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); color: var(--accent); font-size: 12.5px; font-weight: 700; margin-right: 6px; }
+
 /* toast */
 .toasts { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast { pointer-events: auto; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); border-radius: 11px; padding: 11px 16px; font-size: 13px; font-weight: 600; max-width: min(520px, calc(100vw - 32px)); animation: pop .16s ease; }
@@ -626,6 +752,12 @@ dialog[open] { animation: pop .16s ease; }
       <button class="btn admin-only" id="manage-btn" title="Edit raw JSON">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>JSON
       </button>
+      <button class="btn admin-only" id="review-btn" title="New channels to review, and changes made automatically">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Review<span class="badge" id="review-badge" hidden></span>
+      </button>
+      <button class="btn public-only" id="suggest-btn" title="Know a GD YouTuber who isn't here? Suggest them">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="btn-txt">Suggest</span>
+      </button>
       <button class="btn primary admin-only" id="add-btn">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add
       </button>
@@ -694,6 +826,13 @@ dialog[open] { animation: pop .16s ease; }
         </div>
         <div id="movers-list"><div class="mover-empty">Loading…</div></div>
       </div>
+
+      <div class="hl-grid" id="highlights" aria-label="Highlights">
+        <div class="card hl" id="hl-milestones"><div class="hl-head"><span class="hl-title">Milestones</span><span class="hl-sub" id="hl-ms-sub"></span></div><div class="hl-list"></div></div>
+        <div class="card hl" id="hl-fastest"><div class="hl-head"><span class="hl-title">Fastest growing</span><span class="hl-sub" id="hl-fast-sub"></span></div><div class="hl-list"></div></div>
+        <div class="card hl" id="hl-uploads"><div class="hl-head"><span class="hl-title">Top uploads this week</span></div><div class="hl-list"></div></div>
+        <div class="card hl" id="hl-records"><div class="hl-head"><span class="hl-title">Biggest days</span><span class="hl-sub">most views gained in one day, last 35 days</span></div><div class="hl-list"></div></div>
+      </div>
     </section>
   </div>
 
@@ -750,6 +889,9 @@ dialog[open] { animation: pop .16s ease; }
       <span class="win-pick period" role="group" aria-label="Period for growth and recent uploads" title="Period for growth, recent uploads and top movers"><span class="period-lbl">Period</span><button data-win="1" class="on">24h</button><button data-win="7">7d</button><button data-win="28">28d</button></span>
       </div>
       <div class="tb-right">
+        <button class="btn sm show" id="compare-btn" type="button" title="Compare creators on one graph">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>Compare
+        </button>
         <button class="btn ghost sm" id="clear-btn">Clear filters</button>
         <span class="count" id="count"></span>
       </div>
@@ -794,6 +936,7 @@ dialog[open] { animation: pop .16s ease; }
         <h3>No creators match</h3>
         <p>Try a different search or clear the filters.</p>
         <button class="btn" data-clear>Clear filters</button>
+        <p class="empty-suggest">Can't find a creator? <a href="#" data-suggest>Suggest them</a> and they'll be checked tonight.</p>
       </div>
     </div>
 
@@ -803,6 +946,8 @@ dialog[open] { animation: pop .16s ease; }
       <span>Stats refresh automatically every day from the YouTube API</span>
       <span class="sep">•</span>
       <a href="#" id="foot-legend">How to read this table</a>
+      <span class="sep">•</span>
+      <a href="#" data-suggest>Suggest a channel</a>
     </footer>
   </div>
 </main>
@@ -822,11 +967,15 @@ dialog[open] { animation: pop .16s ease; }
     <p class="hint" style="margin:-8px 0 20px">Subscriber gains <b>per day</b> of the selected period, so for 7d, pink means 1.4M+. View growth uses the same colors at 100× the numbers.</p>
     <div class="legend-sec">Growth window</div>
     <p class="hint" style="margin:0 0 20px">Use the <b>Period</b> switch (24h / 7d / 28d) to choose how far back growth, recent uploads and top movers look. Stats are saved every night at midnight Pacific, so 7d and 28d fill in once a week / four weeks of history exist. YouTube rounds subscriber counts, so smaller channels can go a few days without a visible change.</p>
+    <div class="legend-sec">Rank changes</div>
+    <div class="legend-row"><span class="rk-d up">▲3</span> moved up 3 places in the chosen period &nbsp;<span class="rk-d down">▼2</span> moved down 2</div>
+    <p class="hint" style="margin:0 0 20px">Click any creator to see their graphs, milestones and stats, or use <b>Compare</b> to put several on one graph.</p>
     <div class="legend-sec">Tags</div>
     <div class="legend-row"><span class="tag shorts">Shorts</span> Mainly uploads Shorts</div>
     <div class="legend-row"><span class="tag regular">Longform</span> Mainly uploads long-form videos</div>
     <div class="legend-row"><span class="tag lang">ES</span> Language, when it isn't English</div>
     <div class="legend-row"><span class="status yes"><i></i>Active</span>&nbsp;·&nbsp;<span class="status rare"><i></i>Rarely</span>&nbsp;·&nbsp;<span class="status no"><i></i>Stopped</span></div>
+    <p class="hint" style="margin:4px 0 0">Upload status updates itself every night from the channel's upload dates: <b>Active</b> = 3+ uploads in the last 4 months, <b>Stopped</b> = nothing for a year. Names follow YouTube when a channel renames.</p>
   </div>
 </dialog>
 
@@ -838,12 +987,13 @@ dialog[open] { animation: pop .16s ease; }
         <label class="full">Channel name<input id="e-name" required placeholder="e.g. RobTopGames"></label>
         <label class="full">YouTube URL<input id="e-url" placeholder="https://www.youtube.com/@RobTopGames"></label>
         <label>Channel type<select id="e-type"><option value="regular">Longform</option><option value="shorts">Shorts</option></select></label>
-        <label>Uploading?<select id="e-upl"><option value="yes">Active</option><option value="rare">Rarely</option><option value="no">Stopped</option></select></label>
+        <label>Uploading?<select id="e-upl"><option value="auto">Automatic</option><option value="yes">Active (set by hand)</option><option value="rare">Rarely (set by hand)</option><option value="no">Stopped (set by hand)</option></select></label>
         <label>Language<input id="e-lang" list="lang-list" placeholder="English"></label>
         <label>Subscribers<input id="e-subs" type="number" min="0" placeholder="filled in by Fetch"></label>
       </div>
+      <label class="check" id="e-lock-row"><input type="checkbox" id="e-lock"> Keep this name (don't follow YouTube when the channel renames)</label>
       <datalist id="lang-list"></datalist>
-      <p class="hint">Stats fill in on the next daily update, or straight away with the <b>⟳</b> button on the creator's row.</p>
+      <p class="hint"><b>Automatic</b> upload status comes from the channel's upload dates every night. Pick one by hand for channels that still upload but stopped making GD. Stats fill in on the next daily update, or straight away with the <b>⟳</b> button on the creator's row.</p>
     </div>
     <div class="dlg-foot">
       <button class="btn danger left" type="button" id="e-delete">Delete</button>
@@ -867,6 +1017,74 @@ dialog[open] { animation: pop .16s ease; }
   </div>
 </dialog>
 
+<dialog id="dlg-creator" class="wide" aria-labelledby="cr-name">
+  <div class="dlg-head cr-head">
+    <div class="cr-id" id="cr-id"></div>
+    <button class="btn icon ghost" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="dlg-body">
+    <div class="cr-actions" id="cr-actions"></div>
+    <div class="cr-stats" id="cr-stats"></div>
+    <div class="cr-ms" id="cr-ms"></div>
+    <div class="chart-box">
+      <div class="chart-bar">
+        <div class="seg" id="cr-metric"><button class="on" data-m="v">Views per day</button><button data-m="s">Subscribers per day</button></div>
+        <div class="seg" id="cr-range"><button class="on" data-r="35">Last 35 days</button><button data-r="all">All time</button></div>
+      </div>
+      <div class="chart" id="cr-chart"><div class="chart-msg">Loading graph…</div></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-compare" class="wide" aria-labelledby="cmp-title">
+  <div class="dlg-head"><div class="dlg-title" id="cmp-title">Compare creators</div><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-body">
+    <div class="cmp-pick">
+      <div class="cmp-chips" id="cmp-chips"></div>
+      <div class="cmp-search">
+        <input id="cmp-input" type="search" placeholder="Add a creator (up to 4)…" autocomplete="off" aria-label="Add a creator to compare">
+        <div class="cmp-sugg" id="cmp-sugg"></div>
+      </div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-bar">
+        <div class="seg" id="cmp-metric"><button data-m="s">Subscribers</button><button data-m="v">Views</button><button class="on" data-m="sg" title="Subscribers gained since the start of the graph">Subs gained</button><button data-m="vg" title="Views gained since the start of the graph">Views gained</button></div>
+        <div class="seg" id="cmp-range"><button class="on" data-r="35">Last 35 days</button><button data-r="all">All time</button></div>
+      </div>
+      <div class="chart" id="cmp-chart"><div class="chart-msg">Pick two or more creators to compare.</div></div>
+    </div>
+    <div class="cmp-table" id="cmp-table"></div>
+  </div>
+</dialog>
+
+<dialog id="dlg-suggest" aria-labelledby="sug-title">
+  <form id="sug-form">
+    <div class="dlg-head"><div class="dlg-title" id="sug-title">Suggest a channel</div><button class="btn icon ghost" type="button" data-close aria-label="Close">✕</button></div>
+    <div class="dlg-body">
+      <div class="form">
+        <label class="full">YouTube channel link<input id="sug-url" required placeholder="https://www.youtube.com/@channel" autocomplete="off"></label>
+        <label class="full">Anything we should know? (optional)<textarea id="sug-note" maxlength="300" rows="3" placeholder="e.g. Spanish GD shorts, 5K subscribers"></textarea></label>
+      </div>
+      <p class="msg" id="sug-msg" role="status"></p>
+      <p class="hint">The tracker is for channels with 1,000+ subscribers that mostly make Geometry Dash videos. Suggestions are checked every night, then reviewed by hand.</p>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn primary" type="submit" id="sug-send">Send suggestion</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-review" class="wide" aria-labelledby="rev-title">
+  <div class="dlg-head"><div class="dlg-title" id="rev-title">Review</div><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-body" id="rev-body"><div class="chart-msg">Loading…</div></div>
+  <div class="dlg-foot">
+    <span class="msg left" id="rev-msg"></span>
+    <button class="btn" id="rev-dismiss" type="button">Dismiss selected</button>
+    <button class="btn primary" id="rev-add" type="button">Add selected</button>
+  </div>
+</dialog>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script>
@@ -878,6 +1096,11 @@ const CONFIG = {
   doc: 'tracker/data',                       // ⚙️ per-site Firestore document
   backupUrl: 'backups/tracker-data.json',    // committed daily by the GitHub Action
   avatarsUrl: 'backups/avatars.json',        // channelId → avatar, kept out of Firestore to stay under its 1 MB limit
+  historyUrl: 'backups/history.json',        // daily subs/views, last 35 days (graphs)
+  weeklyUrl: 'backups/history-weekly.json',  // one snapshot a week, all time (graphs)
+  highlightsUrl: 'backups/highlights.json',  // top uploads this week + biggest days
+  candidatesUrl: 'backups/candidates.json',  // channels the nightly search found, for the owner to review
+  changesUrl: 'backups/auto-changes.json',   // names / upload statuses the nightly job changed
   localKey: 'gd-tracker-v2-local',           // ⚙️ must be unique per site (all github.io sites share storage)
   themeKey: 'gd-theme',
   clientId: '435236222119-ngk4j1an812ell5cee5tcf1o7r97nf20.apps.googleusercontent.com',
@@ -885,11 +1108,13 @@ const CONFIG = {
   ytKey: 'AIzaSyA_Q9m0UHUYJCKD3oKA666CS3kvCfWWa0Q',
   historyStart: '2026-11-26',                // first day of daily history (Pacific) → when 7d / 28d growth become available
 };
-const FS_URL = `https://firestore.googleapis.com/v1/projects/${CONFIG.project}/databases/(default)/documents/${CONFIG.doc}`;
+const FS_ROOT = `https://firestore.googleapis.com/v1/projects/${CONFIG.project}/databases/(default)/documents`;
+const FS_URL = `${FS_ROOT}/${CONFIG.doc}`;
 const YT = 'https://www.googleapis.com/youtube/v3';
 
 // Newest first. The header button shows the first version.
 const UPDATES = [
+  { version: '1.6', text: 'Creator pages with graphs, compare creators, milestones and highlights, rank changes, suggest a channel. Names and upload status now update automatically.' },
   { version: '1.5', text: 'Added 1,000+ new creators — now tracking over 2,000 Geometry Dash YouTubers.' },
   { version: '1.4', text: 'Full redesign, stats now update automatically every day, much faster loading.' },
   { version: '1.3', text: 'Website redesign, added fastest growing channels, bug fixes.' },
@@ -900,7 +1125,7 @@ const UPDATES = [
 const LANG_CODES = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI', italian: 'IT', turkish: 'TR', arabic: 'AR' };
 const UPLOAD = { yes: 'Active', rare: 'Rarely', no: 'Stopped' };
 const STAT_FIELDS = ['subscribers', 'totalViews', 'fetchedAt',
-  'videoCount', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped',
+  'videoCount', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped', 'uploads120d', 'lastUploadAt',
   'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
 const RECENT_PAGES = 20; // up to 1,000 recent videos per channel when counting uploads in the last 28 days
 
@@ -919,6 +1144,9 @@ const state = {
   token: null, isOwner: false,
   editId: null,
   fetching: false, stopFetch: false,
+  statsAt: null,         // when the nightly stats file was made; stats newer than this are saved to Firestore
+  backupIds: null,       // channel ids in the nightly file
+  touched: new Set(),    // creators edited in this tab (their settings win over the server's on a save conflict)
 };
 
 /* ═══════════════ HELPERS ═══════════════ */
@@ -1043,6 +1271,29 @@ async function loadBackup() {
   if (!Array.isArray(j.creators) || !j.creators.length) throw new Error('empty backup');
   return { creators: j.creators, updatedAt: j.updatedAt || null, docUpdateTime: j.docUpdateTime || null };
 }
+const pacificDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+// Since v1.6 Firestore holds the creator list + settings, and the nightly file holds the stats.
+// Join them: a creator's stats come from the nightly file unless Firestore has newer ones
+// (creators added or fetched by hand since the last nightly update).
+function mergeStats(list, backup) {
+  const byCh = new Map(), byId = new Map();
+  for (const b of backup?.creators || []) { if (b.channelId) byCh.set(b.channelId, b); if (Number.isInteger(b.id)) byId.set(b.id, b); }
+  const statsDay = backup?.updatedAt ? pacificDay(backup.updatedAt) : null;
+  return list.map((c) => {
+    const b = (c.channelId && byCh.get(c.channelId)) || ((x) => (x && x.url === c.url ? x : null))(byId.get(c.id));
+    const o = { ...c };
+    if (b && (b.fetchedAt || 0) >= (c.fetchedAt || 0)) {
+      for (const k of STAT_FIELDS) if (b[k] !== undefined) o[k] = b[k];
+      if (!o.channelId && b.channelId) o.channelId = b.channelId;
+    }
+    if (!o.avatar && b?.avatar) o.avatar = b.avatar;
+    // a growth reset made after the nightly file was written hides that file's growth numbers
+    if (statsDay) for (const [k, f] of [['subGrowthResetDay', 'subGrowth'], ['viewGrowthResetDay', 'viewGrowth']]) {
+      if (o[k] && o[k] >= statsDay) for (const w of [1, 7, 28]) o[`${f}${w}d`] = null;
+    }
+    return o;
+  });
+}
 // ~300 bytes: just the live document's version, to decide whether a faster copy is still current.
 async function loadLiveVersion() {
   const res = await fetch(`${FS_URL}?mask.fieldPaths=updatedAt`, { cache: 'no-store' });
@@ -1054,14 +1305,14 @@ function loadLocal() {
   try {
     const raw = JSON.parse(localStorage.getItem(CONFIG.localKey));
     const creators = Array.isArray(raw) ? raw : raw?.creators;
-    if (Array.isArray(creators) && creators.length) return { creators, updatedAt: raw.updatedAt || null, docUpdateTime: raw.docUpdateTime || null };
+    if (Array.isArray(creators) && creators.length) return { creators, updatedAt: raw.updatedAt || null, docUpdateTime: raw.docUpdateTime || null, statsAt: raw.statsAt || null };
   } catch (e) {}
   return null;
 }
 function cacheLocal() {
   // only cache copies known to match the live database version, so the next visit can show it instantly
   if (!state.docUpdateTime) return;
-  try { localStorage.setItem(CONFIG.localKey, JSON.stringify({ updatedAt: state.updatedAt, docUpdateTime: state.docUpdateTime, creators: state.creators.map(clean) })); } catch (e) {}
+  try { localStorage.setItem(CONFIG.localKey, JSON.stringify({ updatedAt: state.updatedAt, docUpdateTime: state.docUpdateTime, statsAt: state.statsAt, creators: state.creators.map(clean) })); } catch (e) {}
 }
 // Fields no longer stored (growth now comes from the nightly history), dropped to save space.
 const DEAD_FIELDS = new Set(['prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30']);
@@ -1071,11 +1322,25 @@ function clean(c) {
   if (o.avatar) o.avatar = packAvatar(o.avatar);
   return o;
 }
-// What goes into Firestore: avatars live in backups/avatars.json instead (written by the nightly job).
-function dbClean(c) {
+// What goes into Firestore: the creator's settings. Avatars live in backups/avatars.json and stats in the
+// nightly file; only stats newer than that file (new creators, ⟳ fetches) are saved, until the next night.
+function dbClean(c, keepStats) {
   const o = clean(c);
   delete o.avatar;
+  if (!keepStats || !keepStats.has(c.id)) for (const k of STAT_FIELDS) delete o[k];
   return o;
+}
+// Which creators' stats go into Firestore: ones newer than the nightly file. If that's a lot (after a full
+// Fetch), only creators the nightly file doesn't have yet, so the document stays far below 1 MB.
+async function statsToKeep() {
+  if (!state.statsAt || !state.backupIds) {
+    try { const b = await loadBackup(); state.statsAt = Date.parse(b.updatedAt) || null; state.backupIds = new Set(b.creators.map((c) => c.channelId).filter(Boolean)); } catch (e) {}
+  }
+  const since = state.statsAt || Date.now() - 20 * 3600e3;
+  const fresh = state.creators.filter((c) => c.subscribers != null && (c.fetchedAt || 0) > since);
+  if (fresh.length <= 300 || !state.backupIds) return { keep: new Set(fresh.map((c) => c.id)), trimmed: 0 };
+  const keep = fresh.filter((c) => !c.channelId || !state.backupIds.has(c.channelId));
+  return { keep: new Set(keep.map((c) => c.id)), trimmed: fresh.length - keep.length };
 }
 async function loadAvatars() {
   try {
@@ -1101,13 +1366,15 @@ async function writeDoc(retry) {
     return;
   }
   setSync('syncing');
+  const { keep, trimmed } = await statsToKeep();
+  if (trimmed && !state.trimToastShown) { state.trimToastShown = true; toast(`Saved. The ${trimmed.toLocaleString()} refreshed stats show for you now and for everyone after tonight's update.`, 'ok'); }
   // "Updated … ago" means "when the stats were last refreshed", so edits (adding, renaming,
   // deleting creators) leave it alone. Only a full Fetch sets state.updatedAt to now.
   const qs = new URLSearchParams();
   qs.append('updateMask.fieldPaths', 'creators');
   if (state.updatedAt) qs.append('updateMask.fieldPaths', 'updatedAt');
   qs.append('currentDocument.updateTime', state.docUpdateTime);
-  const fields = { creators: toFs(state.creators.map(dbClean)) };
+  const fields = { creators: toFs(state.creators.map((c) => dbClean(c, keep))) };
   if (state.updatedAt) fields.updatedAt = { timestampValue: state.updatedAt };
   const res = await fetch(`${FS_URL}?${qs}`, {
     method: 'PATCH',
@@ -1146,8 +1413,11 @@ function mergeNewerStats(server) {
   const byId = new Map(server.map((s) => [s.id, s]));
   for (const c of state.creators) {
     const s = byId.get(c.id);
-    if (!s || (s.fetchedAt || 0) <= (c.fetchedAt || 0)) continue;
-    for (const f of STAT_FIELDS) c[f] = s[f];
+    if (!s) continue;
+    // names / upload statuses the nightly job updated, unless they were edited in this tab
+    if (!state.touched.has(c.id) && s.url === c.url) for (const f of ['name', 'uploading', 'uploadingMode', 'nameLocked']) if (s[f] !== undefined) c[f] = s[f];
+    if ((s.fetchedAt || 0) <= (c.fetchedAt || 0)) continue;
+    for (const f of STAT_FIELDS) if (s[f] !== undefined) c[f] = s[f];
     if (s.url === c.url && s.channelId) c.channelId = s.channelId;
   }
 }
@@ -1155,15 +1425,41 @@ function mergeNewerStats(server) {
 /* ═══════════════ DERIVED DATA ═══════════════ */
 function afterDataChange() {
   dataVersion++;
-  const ranked = state.creators.filter((c) => c.subscribers != null).sort((a, b) => b.subscribers - a.subscribers);
+  const ranked = state.creators.filter((c) => c.subscribers != null).sort((a, b) => b.subscribers - a.subscribers || (b.totalViews || 0) - (a.totalViews || 0) || a.id - b.id);
   state.creators.forEach((c) => (c._rank = null));
   ranked.forEach((c, i) => (c._rank = i + 1));
+  creatorIndex = null;
+  computeRankDeltas();
   renderKpis();
   renderMovers();
+  renderHighlights();
   renderLangFilter();
   renderPeriodNote();
   render();
 }
+// ── Rank movement over the chosen period ──
+// Compared only among creators that have growth for the period (so newly added channels don't make
+// everyone else look like they dropped). Ties broken by views, like the rank itself.
+function computeRankDeltas() {
+  const sub = (c) => c[`subGrowth${winKey()}d`], view = (c) => c[`viewGrowth${winKey()}d`];
+  const old = state.creators.filter((c) => c.subscribers != null && sub(c) != null);
+  const order = (s, v) => [...old].sort((a, b) => s(b) - s(a) || v(b) - v(a) || a.id - b.id);
+  const now = order((c) => c.subscribers, (c) => c.totalViews || 0);
+  const before = order((c) => c.subscribers - sub(c), (c) => (c.totalViews || 0) - (view(c) || 0));
+  state.creators.forEach((c) => (c._rankDelta = null));
+  now.forEach((c, i) => (c._rNow = i));
+  before.forEach((c, i) => (c._rankDelta = i - c._rNow));
+}
+const rankDeltaHtml = (c) => (c._rankDelta ? `<span class="rk-d ${c._rankDelta > 0 ? 'up' : 'down'}" title="${c._rankDelta > 0 ? 'Up' : 'Down'} ${Math.abs(c._rankDelta)} place${Math.abs(c._rankDelta) === 1 ? '' : 's'} in the last ${winLabel()}">${c._rankDelta > 0 ? '▲' : '▼'}${Math.abs(c._rankDelta)}</span>` : '');
+const rankCellHtml = (c) => { const r = c._rank; return `<span class="rank${r && r <= 3 ? ' r' + r : ''}">${r ?? '—'}</span>${rankDeltaHtml(c)}`; };
+// Creator pages: #c=<channel id> (or #c=<tracker id> for creators without one yet)
+const creatorKey = (c) => c.channelId || String(c.id);
+let creatorIndex = null;
+function findCreator(key) {
+  if (!creatorIndex) { creatorIndex = new Map(); for (const c of state.creators) { creatorIndex.set(String(c.id), c); if (c.channelId) creatorIndex.set(c.channelId, c); } }
+  return creatorIndex.get(String(key)) || null;
+}
+
 // ── "This period fills in on …" banner ──
 const periodReady = (w) => state.creators.some((c) => c[`subGrowth${w}d`] != null || c[`viewGrowth${w}d`] != null)
   || (w === 1 && state.creators.some((c) => c.prevSubscribers != null));
@@ -1239,7 +1535,7 @@ function renderMovers() {
     .slice(0, 5);
   $('#movers-win').textContent = `Biggest gains, last ${winLabel()}`;
   $('#movers-list').innerHTML = top.length
-    ? top.map(({ c, d }, i) => `<a class="mover" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">
+    ? top.map(({ c, d }, i) => `<a class="mover" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}">
         <span class="mover-rank">${i + 1}</span>${avatarHtml(c)}<span class="mover-name">${esc(c.name)}</span>
         <span class="pill ${growthTier(d, kind === 'subs' ? 1 : 100)}">${fmtG(d)}</span></a>`).join('')
     : `<div class="mover-empty">No ${winLabel()} growth data yet. It builds up from daily updates.</div>`;
@@ -1434,8 +1730,8 @@ function rowHtml(c) {
     (c.name || '').toLowerCase() === 'xtrapnation' ? '<span class="tag curator">Creator</span>' : '',
   ].join('');
   return `<tr data-id="${c.id}">
-    <td class="c-rank"><span class="rank${r && r <= 3 ? ' r' + r : ''}">${r ?? '—'}</span></td>
-    <td class="c-name"><a class="ch" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${avatarHtml(c)}
+    <td class="c-rank">${rankCellHtml(c)}</td>
+    <td class="c-name"><a class="ch" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}">${avatarHtml(c)}
       <span class="ch-text"><span class="ch-name">${esc(c.name)}</span><span class="tags">${tags}</span></span></a></td>
     <td class="c-key">${keyHtml(c)}</td>
     <td class="c-sub" data-label="Subscribers"><span class="big${c.subscribers == null ? ' dim' : ''}">${fmtSubs(c.subscribers)}</span></td>
@@ -1445,7 +1741,7 @@ function rowHtml(c) {
     <td class="c-g1" data-label="Sub growth">${pill(sd, 'subs', 1)}</td>
     <td class="c-g2" data-label="View growth">${pill(vd, 'views', 100)}</td>
     <td class="c-upl" data-label="Uploading"><span class="status ${esc(c.uploading)}"><i></i>${UPLOAD[c.uploading] || '—'}</span></td>
-    <td class="c-open"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">Open on YouTube ↗</a></td>
+    <td class="c-open"><button type="button" data-act="details">Graphs &amp; details</button><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">Open on YouTube ↗</a></td>
     <td class="c-admin admin-only">
       <button class="row-btn" data-act="fetch" title="Fetch this channel's stats now"><svg width="14" height="14"><use href="#i-refresh"/></svg></button>
       <button class="row-btn" data-act="edit" title="Edit"><svg width="14" height="14"><use href="#i-edit"/></svg></button>
@@ -1499,6 +1795,7 @@ function patchPeriod(tr) {
   if (tr._win === state.uploadWin) return;
   const c = creatorById.get(Number(tr.dataset.id)); if (!c) return;
   const cells = tr.cells; // c-rank, c-name, c-key, c-sub, c-views, c-uploads, c-recent, c-g1, c-g2, …
+  cells[0].innerHTML = rankCellHtml(c);
   cells[6].innerHTML = recentHtml(c); cells[6].dataset.label = `Uploads ${state.uploadWin === 1 ? '24h' : state.uploadWin + 'd'}`;
   cells[7].innerHTML = growthCellHtml(subDelta(c), 'subs', 1);
   cells[8].innerHTML = growthCellHtml(viewDelta(c), 'views', 100);
@@ -1542,12 +1839,447 @@ function flashRow(id) {
   if (tr) { tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); }
 }
 
+/* ═══════════════ HIGHLIGHTS ═══════════════ */
+const MILESTONES = [10e6, 5e6, 2e6, 1e6, 500e3, 250e3, 100e3, 50e3, 25e3, 10e3, 5e3];
+let highlightsP = null, highlightsData = null;
+function loadHighlights() {
+  return highlightsP || (highlightsP = fetch(CONFIG.highlightsUrl, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then((d) => { highlightsData = d; renderHighlights(); return d; }));
+}
+const hlCreator = (c, name, val, cls = '') => `<a class="hl-item" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}">${avatarHtml(c)}<span class="hl-name">${name}</span><span class="hl-val ${cls}">${val}</span></a>`;
+function renderHighlights() {
+  if (!state.creators.length) return;
+  const w = winLabel();
+  // milestones: crossed a round number in the chosen period
+  const ms = [];
+  for (const c of state.creators) {
+    const d = subDelta(c);
+    if (c.subscribers == null || !d || d <= 0) continue;
+    const m = MILESTONES.find((x) => c.subscribers >= x && c.subscribers - d < x);
+    if (m) ms.push({ c, m });
+  }
+  ms.sort((a, b) => b.m - a.m || b.c.subscribers - a.c.subscribers);
+  $('#hl-ms-sub').textContent = `last ${w}`;
+  $('#hl-milestones .hl-list').innerHTML = ms.length
+    ? ms.slice(0, 5).map(({ c, m }) => hlCreator(c, `${esc(c.name)}<small>hit ${fmtN(m)} subscribers</small>`, '🏆', 'gold')).join('')
+    : `<div class="hl-empty">No one passed a big subscriber milestone in the last ${w}.</div>`;
+  // fastest growing: % growth for channels with 10K+ subscribers
+  const fast = state.creators
+    .map((c) => { const d = subDelta(c); const base = c.subscribers != null && d != null ? c.subscribers - d : null; return { c, d, pct: base && base >= 10000 && d > 0 ? d / base : 0 }; })
+    .filter((x) => x.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 5);
+  $('#hl-fast-sub').textContent = `% subscribers gained, last ${w}`;
+  $('#hl-fastest .hl-list').innerHTML = fast.length
+    ? fast.map(({ c, d, pct }) => hlCreator(c, `${esc(c.name)}<small>${fmtG(d)} subscribers</small>`, `+${(pct * 100).toFixed(pct >= 0.1 ? 0 : 1)}%`, 'green')).join('')
+    : `<div class="hl-empty">No ${w} growth data yet.</div>`;
+  // from the nightly highlights file
+  const h = highlightsData;
+  const byCh = new Map(state.creators.filter((c) => c.channelId).map((c) => [c.channelId, c]));
+  const ups = (h?.topUploads || []).filter((v) => byCh.has(v.c)).slice(0, 5);
+  $('#hl-uploads .hl-list').innerHTML = ups.length
+    ? ups.map((v) => { const c = byCh.get(v.c); const url = `https://www.youtube.com/${v.dur && v.dur <= 180 ? 'shorts/' : 'watch?v='}${encodeURIComponent(v.v)}`;
+        return `<a class="hl-item" href="${esc(url)}" target="_blank" rel="noopener"><img class="hl-thumb" src="https://i.ytimg.com/vi/${esc(v.v)}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="hl-name">${esc(v.t)}<small>${esc(c.name)} · ${timeAgo(v.at)}</small></span><span class="hl-val">${fmtN(v.views)}</span></a>`; }).join('')
+    : `<div class="hl-empty">${h ? 'No uploads this week yet.' : 'Fills in after the next nightly update.'}</div>`;
+  const rec = (h?.records?.views || []).filter((r) => byCh.has(r.c)).slice(0, 5);   // views: subscriber counts are rounded by YouTube
+  $('#hl-records .hl-list').innerHTML = rec.length
+    ? rec.map((r) => { const c = byCh.get(r.c); return hlCreator(c, `${esc(c.name)}<small>${new Date(r.day + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small>`, fmtG(r.gain), 'green'); }).join('')
+    : `<div class="hl-empty">${h ? 'Not enough daily history yet.' : 'Fills in after the next nightly update.'}</div>`;
+}
+
+/* ═══════════════ HISTORY + GRAPHS ═══════════════ */
+let historyP = null;
+function loadHistory() {
+  if (historyP) return historyP;
+  const get = (u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : { days: {} })).catch(() => ({ days: {} }));
+  historyP = Promise.all([get(CONFIG.historyUrl), get(CONFIG.weeklyUrl)]).then(([daily, weekly]) => ({ daily: daily.days || {}, weekly: weekly.days || {} }));
+  historyP.catch(() => { historyP = null; });
+  return historyP;
+}
+const dayMs = (d) => Date.parse(d + 'T12:00:00Z');
+// [time, subscribers, views] points for one channel: weekly snapshots before the daily ones begin, then every day
+function seriesFor(h, c, range, noLive = false) {
+  const id = c.channelId; if (!id) return [];
+  const days = Object.keys(h.daily).sort();
+  const first = days[0] || '9999';
+  const pts = [];
+  if (range === 'all') for (const d of Object.keys(h.weekly).sort()) if (d < first && h.weekly[d][id]) pts.push([dayMs(d), ...h.weekly[d][id]]);
+  for (const d of days) if (h.daily[d][id]) pts.push([dayMs(d), ...h.daily[d][id]]);
+  if (!noLive && c.subscribers != null && c.fetchedAt && (!pts.length || c.fetchedAt - pts[pts.length - 1][0] > 6 * 3600e3)) pts.push([c.fetchedAt, c.subscribers, c.totalViews]);
+  return pts;
+}
+// Gains per day from the snapshots, like YouTube Studio. The snapshot taken just after midnight on day D
+// holds the totals at the end of D-1, so the difference between two nights is the previous day's gain.
+// Gaps (weekly snapshots, missed nights) become an average per day for that stretch.
+function dailyGains(pts, i) {
+  const out = [];
+  const fmtD = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k];
+    if (a[i] == null || b[i] == null) continue;
+    const days = Math.max(1, Math.round((b[0] - a[0]) / 864e5));
+    const g = Math.round((b[i] - a[i]) / days);
+    const start = a[0] - 864e5, end = b[0] - 864e5;
+    let label = days === 1 ? fmtD(end) : `${fmtD(start + 864e5)} – ${fmtD(end)} (avg per day)`;
+    // YouTube sometimes takes counts away (deleted videos, view recounts): show 0, and say so on hover
+    if (g < 0) label += ` · YouTube removed ${Math.abs(b[i] - a[i]).toLocaleString()}`;
+    out.push([days === 1 ? end : start + (end - start) / 2, Math.max(0, g), label]);
+  }
+  return out;
+}
+// axis labels with just enough decimals that neighbouring lines never show the same number
+function axisFmt(v, step) {
+  const a = Math.abs(v), sign = v < 0 ? '-' : '';
+  for (const [d, u] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) if (a >= d) return sign + (a / d).toFixed(Math.min(3, Math.max(0, Math.ceil(-Math.log10(step / d) - 1e-9)))) + u;
+  return sign + Math.round(a).toLocaleString();
+}
+const niceStep = (span, n) => { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw || 1)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; };
+// Simple SVG line chart with a hover readout. series: [{ name, color, pts: [[t, y], …] }]
+function drawChart(box, series, fmt, signed = false, opt = {}) {
+  const live = series.filter((x) => x.pts.length);
+  if (!live.some((x) => x.pts.length >= 2)) { box.innerHTML = `<div class="chart-msg">Not enough history for a graph yet. It builds up from the nightly updates.</div>`; return; }
+  const W = Math.max(300, box.clientWidth), H = box.clientHeight || 260, L = 54, R = 14, T = 14, B = 26;
+  const all = live.flatMap((x) => x.pts);
+  const t0 = Math.min(...all.map((p) => p[0])), t1 = Math.max(...all.map((p) => p[0]));
+  let y0 = Math.min(...all.map((p) => p[1])), y1 = Math.max(...all.map((p) => p[1]));
+  if (y0 === y1) { y0 -= Math.max(1, y0 * 0.01); y1 += Math.max(1, y1 * 0.01); }
+  const pad = (y1 - y0) * 0.08; y0 = signed ? y0 - pad : Math.max(0, y0 - pad); y1 += pad;
+  if (opt.zero) { y0 = Math.min(0, y0); if (y1 <= 0) y1 = 1; }
+  const step = niceStep(y1 - y0, 4);
+  const x = (t) => L + (t1 === t0 ? (W - L - R) / 2 : ((t - t0) / (t1 - t0)) * (W - L - R));
+  const y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  let grid = '', axis = '';
+  for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) { grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`; axis += `<text x="${L - 8}" y="${y(v) + 3.5}" text-anchor="end">${signed && v > 0 ? '+' : ''}${axisFmt(v, step)}</text>`; }
+  const span = t1 - t0, dateFmt = { month: 'short', day: 'numeric', ...(span > 300 * 864e5 ? { year: '2-digit' } : {}) };
+  const nx = Math.min(6, Math.max(2, Math.floor((W - L - R) / 110)));
+  for (let i = 0; i <= nx; i++) { const t = t0 + (span * i) / nx; axis += `<text x="${x(t)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === nx ? 'end' : 'middle'}">${new Date(t).toLocaleDateString(undefined, dateFmt)}</text>`; }
+  const area = opt.area ? live.map((sr) => `<path d="M${x(sr.pts[0][0]).toFixed(1)},${y(Math.max(0, y0)).toFixed(1)}${sr.pts.map((p) => `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('')}L${x(sr.pts[sr.pts.length - 1][0]).toFixed(1)},${y(Math.max(0, y0)).toFixed(1)}Z" style="fill:${sr.color};opacity:.14"/>`).join('') : '';
+  const lines = area + live.map((sr) => `<path d="${sr.pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('')}" fill="none" style="stroke:${sr.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`
+    + (sr.pts.length < 40 ? sr.pts.map((p) => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.4" style="fill:${sr.color}"/>`).join('') : '')).join('');
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Graph"><g class="grid">${grid}</g><g class="axis">${axis}</g>${lines}<line class="hover-x" y1="${T}" y2="${H - B}" stroke-dasharray="3 3" style="display:none;stroke:var(--line-2)"/><g class="hover-dots"></g></svg><div class="tip"></div>`;
+  const svg = $('svg', box), tip = $('.tip', box), hx = $('.hover-x', box), dots = $('.hover-dots', box);
+  const move = (e) => {
+    const r = svg.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    const t = t0 + ((px - L) / (W - L - R)) * span;
+    const near = live.map((sr) => ({ sr, p: sr.pts.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a)) }));
+    const tt = near[0].p[0];
+    hx.setAttribute('x1', x(tt)); hx.setAttribute('x2', x(tt)); hx.style.display = '';
+    dots.innerHTML = near.map(({ sr, p }) => `<circle cx="${x(p[0])}" cy="${y(p[1])}" r="4" style="fill:${sr.color};stroke:var(--surface)" stroke-width="2"/>`).join('');
+    tip.innerHTML = `<b>${esc(near[0].p[2] || new Date(tt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}</b>` + near.map(({ sr, p }) => `<span><i style="background:${sr.color}"></i>${live.length > 1 ? esc(sr.name) + ': ' : ''}${signed && p[1] > 0 ? '+' : ''}${p[1].toLocaleString()}${opt.unit ? ' ' + opt.unit : ''}</span>`).join('');
+    tip.style.display = 'block';
+    const bx = (x(tt) / W) * r.width;
+    tip.style.left = Math.min(r.width - tip.offsetWidth - 6, Math.max(6, bx + 12)) + 'px';
+    tip.style.top = '10px';
+  };
+  svg.addEventListener('pointermove', move);
+  svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; hx.style.display = 'none'; dots.innerHTML = ''; });
+}
+
+/* ═══════════════ CREATOR PAGE ═══════════════ */
+const cr = { c: null, metric: 'v', range: '35' };
+function nextMilestone(n) { const steps = [1e3, 5e3, 1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7]; return steps.find((x) => x > n) || null; }
+function statusText(c) {
+  const auto = c.uploadingMode === 'auto' || (!c.uploadingMode && c.uploading !== 'no');
+  return `<span class="status ${esc(c.uploading)}"><i></i>${UPLOAD[c.uploading] || '—'}</span>${c.uploadingMode ? `<span class="dim" style="font-size:11.5px"> · ${auto ? 'automatic' : 'set by hand'}</span>` : ''}`;
+}
+function openCreator(key, push = true) {
+  const c = findCreator(key);
+  if (!c) return;
+  cr.c = c;
+  const g = (k, w) => c[`${k}${w}d`];
+  const growthLine = (k) => [1, 7, 28].map((w) => `<b>${fmtG(g(k, w))}</b> ${w === 1 ? '24h' : w + 'd'}`).join(' · ');
+  const tags = `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>` + `<span class="tag lang">${esc(c.language || 'English')}</span>`;
+  $('#cr-id').innerHTML = `${c.avatar ? `<img class="av" src="${esc(avatarUrl(c.avatar))}" alt="" referrerpolicy="no-referrer" data-initial="${esc((c.name || '?')[0].toUpperCase())}">` : `<span class="av-ph">${esc((c.name || '?')[0].toUpperCase())}</span>`}
+    <div><h2 id="cr-name">${esc(c.name)}</h2><div class="cr-meta"><span class="rank${c._rank && c._rank <= 3 ? ' r' + c._rank : ''}">#${c._rank ?? '—'}</span>${rankDeltaHtml(c)}${tags}${statusText(c)}</div></div>`;
+  $('#cr-actions').innerHTML = `<a class="btn primary" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">Open on YouTube ↗</a>
+    <button class="btn" type="button" data-cr="compare">Compare with…</button>
+    <button class="btn" type="button" data-cr="share">Copy link</button>
+    <button class="btn admin-only" type="button" data-cr="edit">Edit</button>`;
+  const last = c.lastUploadAt ? timeAgo(c.lastUploadAt) : '—';
+  $('#cr-stats').innerHTML = [
+    ['Subscribers', fmtSubs(c.subscribers), growthLine('subGrowth')],
+    ['Total views', fmtN(c.totalViews), growthLine('viewGrowth')],
+    ['Videos', c.videoCount == null ? '—' : c.videoCount.toLocaleString(), `<b>${c.uploads7d ?? '—'}</b> this week · <b>${c.uploads28d ?? '—'}${c.uploadsCapped ? '+' : ''}</b> in 28d`],
+    ['Last upload', last, c.uploads120d != null ? `<b>${c.uploads120d}${c.uploads120d >= 50 ? '+' : ''}</b> in the last 4 months` : 'fills in after the nightly update'],
+  ].map(([l, v, sub]) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join('');
+  const nm = c.subscribers != null ? nextMilestone(c.subscribers) : null;
+  if (nm) {
+    const prevM = [0, 1e3, 5e3, 1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7].filter((x) => x < nm).pop();
+    const pct = Math.max(2, Math.min(100, ((c.subscribers - prevM) / (nm - prevM)) * 100));
+    const rate = c.subGrowth28d > 0 ? c.subGrowth28d / 28 : c.subGrowth7d > 0 ? c.subGrowth7d / 7 : null;
+    const eta = rate ? Math.ceil((nm - c.subscribers) / rate) : null;
+    $('#cr-ms').innerHTML = `<b>${fmtN(nm - c.subscribers)}</b> to go until <b>${fmtN(nm)}</b> subscribers${eta && eta < 3650 ? ` · about ${eta < 60 ? eta + ' days' : eta < 730 ? Math.round(eta / 30) + ' months' : (eta / 365).toFixed(1) + ' years'} at the current pace` : ''}<div class="bar"><i style="width:${pct}%"></i></div>`;
+  } else $('#cr-ms').innerHTML = '';
+  $$('#cr-metric button').forEach((b) => b.classList.toggle('on', b.dataset.m === cr.metric));
+  $$('#cr-range button').forEach((b) => b.classList.toggle('on', b.dataset.r === cr.range));
+  const d = $('#dlg-creator');
+  if (!d.open) d.showModal();
+  if (push) setHash(`c=${encodeURIComponent(creatorKey(c))}`);
+  renderCreatorChart();
+}
+async function renderCreatorChart() {
+  const c = cr.c; if (!c) return;
+  const box = $('#cr-chart');
+  if (!c.channelId) { box.innerHTML = '<div class="chart-msg">The graph appears after this creator\'s first nightly update.</div>'; return; }
+  if (!historyP) box.innerHTML = '<div class="chart-msg">Loading graph…</div>';
+  const h = await loadHistory();
+  if (cr.c !== c) return;
+  const i = cr.metric === 's' ? 1 : 2;
+  const pts = dailyGains(seriesFor(h, c, cr.range, true), i);
+  drawChart(box, [{ name: c.name, color: 'var(--accent)', pts }], fmtN, false, { zero: true, area: true, unit: cr.metric === 's' ? 'subscribers' : 'views' });
+}
+
+/* ═══════════════ COMPARE ═══════════════ */
+const CMP_COLORS = ['var(--accent)', 'var(--gold)', 'var(--rose)', 'var(--green)'];
+const cmp = { list: [], metric: 'sg', range: '35' };
+function openCompare(keys = [], push = true) {
+  cmp.list = [...new Set(keys)].map(findCreator).filter(Boolean).slice(0, 4);
+  const d = $('#dlg-compare');
+  if (!d.open) d.showModal();
+  renderCompare(push);
+  if (cmp.list.length < 4) setTimeout(() => $('#cmp-input').focus(), 50);
+}
+function renderCompare(push = true) {
+  $('#cmp-chips').innerHTML = cmp.list.map((c, i) => `<span class="cmp-chip"><i style="background:${CMP_COLORS[i]}"></i>${avatarHtml(c)}${esc(c.name)}<button type="button" data-rm="${i}" aria-label="Remove ${esc(c.name)}">✕</button></span>`).join('');
+  $('#cmp-input').disabled = cmp.list.length >= 4;
+  $('#cmp-input').placeholder = cmp.list.length >= 4 ? 'Up to 4 creators' : cmp.list.length ? 'Add another creator…' : 'Search for a creator to compare…';
+  $$('#cmp-metric button').forEach((b) => b.classList.toggle('on', b.dataset.m === cmp.metric));
+  $$('#cmp-range button').forEach((b) => b.classList.toggle('on', b.dataset.r === cmp.range));
+  if (push) setHash(cmp.list.length ? `compare=${cmp.list.map((c) => encodeURIComponent(creatorKey(c))).join(',')}` : 'compare');
+  const rows = [
+    ['Rank', (c) => c._rank, (v) => (v == null ? '—' : '#' + v), 'low'],
+    ['Subscribers', (c) => c.subscribers, fmtSubs],
+    ['Total views', (c) => c.totalViews, fmtN],
+    ['Videos', (c) => c.videoCount, (v) => (v == null ? '—' : v.toLocaleString())],
+    ['Subs gained, 7d', (c) => c.subGrowth7d, fmtG],
+    ['Subs gained, 28d', (c) => c.subGrowth28d, fmtG],
+    ['Views gained, 7d', (c) => c.viewGrowth7d, fmtG],
+    ['Uploads, 28d', (c) => c.uploads28d, (v) => (v == null ? '—' : v)],
+  ];
+  $('#cmp-table').innerHTML = cmp.list.length ? `<table><thead><tr><th></th>${cmp.list.map((c, i) => `<th><i style="background:${CMP_COLORS[i]}"></i>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l, get, f, dir]) => {
+    const vals = cmp.list.map(get); const ok = vals.filter((v) => v != null);
+    const best = ok.length > 1 ? (dir === 'low' ? Math.min(...ok) : Math.max(...ok)) : null;
+    return `<tr><td>${l}</td>${vals.map((v) => `<td class="${v != null && v === best ? 'best' : ''}">${f(v)}</td>`).join('')}</tr>`;
+  }).join('')}</tbody></table>` : '';
+  renderCompareChart();
+}
+async function renderCompareChart() {
+  const box = $('#cmp-chart');
+  if (!cmp.list.length) { box.innerHTML = '<div class="chart-msg">Pick two or more creators to compare.</div>'; return; }
+  if (!historyP) box.innerHTML = '<div class="chart-msg">Loading graph…</div>';
+  const list = cmp.list;
+  const h = await loadHistory();
+  if (list !== cmp.list) return;
+  const i = cmp.metric[0] === 's' ? 1 : 2, gained = cmp.metric.length > 1;
+  drawChart(box, list.map((c, k) => {
+    const pts = seriesFor(h, c, cmp.range).filter((p) => p[i] != null);
+    const base = gained && pts.length ? pts[0][i] : 0;
+    return { name: c.name, color: CMP_COLORS[k], pts: pts.map((p) => [p[0], p[i] - base]) };
+  }), fmtN, gained);
+}
+function compareSuggest() {
+  const q = $('#cmp-input').value.trim().toLowerCase();
+  const box = $('#cmp-sugg');
+  if (!q) { box.classList.remove('open'); return; }
+  const have = new Set(cmp.list);
+  const hits = state.creators.filter((c) => !have.has(c) && (c.name || '').toLowerCase().includes(q))
+    .sort((a, b) => ((b.name || '').toLowerCase().startsWith(q) - (a.name || '').toLowerCase().startsWith(q)) || (b.subscribers || 0) - (a.subscribers || 0)).slice(0, 8);
+  box.innerHTML = hits.length ? hits.map((c, i) => `<button type="button" class="${i ? '' : 'on'}" data-add="${esc(creatorKey(c))}">${avatarHtml(c)}${esc(c.name)}<small>${fmtSubs(c.subscribers)}</small></button>`).join('') : '<div class="hl-empty" style="padding:8px">No creators match.</div>';
+  box.classList.add('open');
+}
+
+/* ═══════════════ LINKS (#c=… / #compare=…) ═══════════════ */
+function setHash(h) { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); }
+function routeHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('c=')) openCreator(h.slice(2), false);
+  else if (h.startsWith('compare')) openCompare(h.slice(8).split(',').filter(Boolean), false);
+}
+
+/* ═══════════════ SUGGEST A CHANNEL ═══════════════ */
+// same channel = same @handle or UC… id, however the link is written
+const chKey = (u) => { const m = /youtube\.com\/(?:(@[^/?#\s]+)|channel\/(UC[\w-]{22}))/i.exec(u || ''); if (!m) return null; if (m[2]) return m[2]; try { return decodeURIComponent(m[1]).toLowerCase(); } catch (e) { return m[1].toLowerCase(); } };
+const trackedBy = (url) => { const k = chKey(url); return k ? state.creators.find((c) => chKey(c.url) === k || c.channelId === k) || null : null; };
+function suggestionId(url) {
+  const k = chKey(url); if (k) return k;
+  let m = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/))([\w-]{11})/i.exec(url); if (m) return 'v_' + m[1];
+  m = /youtube\.com\/(?:c|user)\/([^/?#\s]+)/i.exec(url); if (m) return 'u_' + m[1].toLowerCase();
+  return null;
+}
+function openSuggest() {
+  $('#sug-url').value = ''; $('#sug-note').value = '';
+  $('#sug-msg').textContent = ''; $('#sug-msg').className = 'msg';
+  $('#sug-send').disabled = false;
+  $('#dlg-suggest').showModal();
+  $('#sug-url').focus();
+}
+async function sendSuggestion() {
+  const msg = $('#sug-msg');
+  const say = (text, kind) => { msg.textContent = text; msg.className = 'msg ' + (kind || ''); };
+  let url = $('#sug-url').value.trim();
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+  url = url.replace(/^http:/i, 'https:').replace(/^https:\/\/(www\.|m\.)?youtube\.com/i, 'https://www.youtube.com');
+  const id = suggestionId(url);
+  if (!id || !/^https:\/\/(www\.youtube\.com|youtu\.be)\//i.test(url)) { say('That doesn\'t look like a YouTube channel link. Paste a link like https://www.youtube.com/@channel', 'err'); return; }
+  const have = trackedBy(url);
+  if (have) { say(`${have.name} is already on the tracker.`, 'ok'); return; }
+  const sent = (() => { try { return JSON.parse(localStorage.getItem('gd-sugg') || '[]').filter((t) => t > Date.now() - 864e5); } catch (e) { return []; } })();
+  if (sent.length >= 10) { say('Thanks! That\'s plenty for today. Try again tomorrow.', 'err'); return; }
+  const note = $('#sug-note').value.trim().slice(0, 300);
+  const fields = { url: { stringValue: url.slice(0, 200) } };
+  if (note) fields.note = { stringValue: note };
+  $('#sug-send').disabled = true;
+  try {
+    const res = await fetch(`${FS_ROOT}/suggestions?documentId=${encodeURIComponent(id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+    if (res.ok) {
+      try { localStorage.setItem('gd-sugg', JSON.stringify([...sent, Date.now()])); } catch (e) {}
+      say('Thanks! The channel will be checked tonight and reviewed soon after.', 'ok');
+      setTimeout(() => $('#dlg-suggest').close(), 2200);
+      return;
+    }
+    if (res.status === 409) say('Someone already suggested this channel. It\'s in the queue.', 'ok');
+    else if (res.status === 403) say('Suggestions aren\'t switched on yet. Please try again later.', 'err');
+    else say('Couldn\'t send that right now. Please try again in a minute.', 'err');
+  } catch (e) { say('Couldn\'t send that right now. Check your connection and try again.', 'err'); }
+  $('#sug-send').disabled = false;
+}
+
+/* ═══════════════ ADMIN: REVIEW (new channels + automatic changes) ═══════════════ */
+const rev = { cands: [], pending: [], changes: [], dismissed: new Set() };
+const ownerFetch = (url, opt = {}) => fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + state.token } });
+async function loadReviewData() {
+  const pub = (u, empty) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : empty)).catch(() => empty);
+  const [cands, changes, dis, pend] = await Promise.all([
+    pub(CONFIG.candidatesUrl, { candidates: [] }),
+    pub(CONFIG.changesUrl, { changes: [] }),
+    ownerFetch(`${FS_URL}?mask.fieldPaths=reviewDismissed`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+    ownerFetch(`${FS_ROOT}/suggestions?pageSize=300`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+  ]);
+  rev.dismissed = new Set(fromFs(dis.fields?.reviewDismissed) || []);
+  rev.cands = (cands.candidates || []).filter((c) => !rev.dismissed.has(c.channelId || c.key) && !(c.channelId && findCreator(c.channelId)) && !(c.url && c.channelId && trackedBy(c.url)));
+  rev.pending = (pend.documents || []).map((d) => ({ name: d.name, at: d.createTime, ...fromFs({ mapValue: { fields: d.fields || {} } }) })).filter((x) => !trackedBy(x.url || ''));
+  rev.changes = changes.changes || [];
+  return rev;
+}
+async function refreshReviewBadge() {
+  if (!state.isOwner) return;
+  await loadReviewData();
+  const n = rev.cands.length + rev.pending.length;
+  const b = $('#review-badge'); b.textContent = n; b.hidden = !n;
+}
+async function openReview() {
+  if (!requireOwner()) return;
+  $('#rev-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
+  $('#rev-msg').textContent = '';
+  $('#dlg-review').showModal();
+  await loadReviewData();
+  renderReview();
+}
+const uplSelect = (v) => `<select data-f="uploading" aria-label="Upload status"><option value="auto"${v === 'auto' ? ' selected' : ''}>Automatic</option>${['yes', 'rare', 'no'].map((k) => `<option value="${k}">${UPLOAD[k]}</option>`).join('')}</select>`;
+function renderReview() {
+  const b = $('#review-badge'); const n = rev.cands.length + rev.pending.length; b.textContent = n; b.hidden = !n;
+  const cand = rev.cands.map((c) => {
+    const key = c.channelId || c.key;
+    if (!c.channelId) return `<div class="rev-row" data-key="${esc(key)}"><input type="checkbox" data-pick aria-label="Select"><span class="av-ph">?</span>
+      <div class="rev-info"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${esc(c.url)}</a><span class="src visitor">Suggested</span><span class="src low">Not found</span>
+      <div class="rev-why">${esc(c.problem || '')}${c.note ? ` · “${esc(c.note)}”` : ''}</div></div><div></div></div>`;
+    return `<div class="rev-row" data-key="${esc(key)}"><input type="checkbox" data-pick aria-label="Select ${esc(c.name)}">${avatarHtml(c)}
+      <div class="rev-info"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${esc(c.name)}</a><span class="src ${c.source === 'visitor' ? 'visitor' : 'search'}">${c.source === 'visitor' ? 'Suggested' : 'Found by search'}</span>${c.looksGD === false ? '<span class="src low">Not mostly GD</span>' : ''}
+        <div class="rev-why"><b>${fmtSubs(c.subs)}</b> subs · GD: <b>${c.gdViews}%</b> of views, <b>${c.gdUploads}%</b> of uploads${c.sample?.[0] ? ` · ${esc(c.sample[0])}` : ''}</div>
+        ${c.note ? `<div class="rev-why">“${esc(c.note)}”</div>` : ''}${c.looksGD === false && c.nonGd?.[0] ? `<div class="rev-why">Biggest non-GD: ${esc(c.nonGd[0])}</div>` : ''}</div>
+      <div class="rev-sets"><select data-f="type" aria-label="Type"><option value="regular"${c.type !== 'shorts' ? ' selected' : ''}>Longform</option><option value="shorts"${c.type === 'shorts' ? ' selected' : ''}>Shorts</option></select>
+        <input data-f="language" list="lang-list" value="${esc(c.language || 'English')}" aria-label="Language">${uplSelect('auto')}</div></div>`;
+  }).join('');
+  const pend = rev.pending.map((p) => `<div class="rev-change"><span class="what"><a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">${esc(p.url)}</a>${p.note ? ` · “${esc(p.note)}”` : ''}</span><span class="day">${timeAgo(p.at)}</span><button class="btn sm" type="button" data-del-sugg="${esc(p.name)}">Dismiss</button></div>`).join('');
+  const changes = rev.changes.slice(0, 80).map((x, i) => {
+    const c = x.channelId && findCreator(x.channelId);
+    const undoable = c && (x.kind === 'name' ? c.name === x.to : c.uploading === x.to);
+    const what = x.kind === 'name' ? `Renamed <b>${esc(x.from)}</b> → <b>${esc(x.to)}</b>` : `<b>${esc(c?.name || x.name || '')}</b>: ${UPLOAD[x.from] || '—'} → <b>${UPLOAD[x.to] || x.to}</b>`;
+    return `<div class="rev-change"><span class="what">${what}</span><span class="day">${new Date(x.day + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>${undoable ? `<button class="btn sm" type="button" data-undo="${i}" title="${x.kind === 'name' ? 'Change the name back and keep it' : 'Change it back and set it by hand from now on'}">Undo</button>` : ''}</div>`;
+  }).join('');
+  $('#rev-body').innerHTML = `
+    <div class="rev-sec">New channels (${rev.cands.length})${rev.cands.length ? '<button class="btn sm" type="button" id="rev-all">Select the GD ones</button>' : ''}</div>
+    ${cand || '<div class="rev-empty">Nothing waiting. The nightly update checks visitor suggestions, and searches YouTube for new GD channels once a week.</div>'}
+    ${rev.pending.length ? `<div class="rev-sec">Suggested by visitors, checked tonight (${rev.pending.length})</div>${pend}` : ''}
+    <div class="rev-sec">Changed automatically, last 30 days (${rev.changes.length})</div>
+    ${changes || '<div class="rev-empty">No automatic changes yet.</div>'}`;
+  updateReviewButtons();
+}
+function updateReviewButtons() {
+  const n = $$('#rev-body [data-pick]:checked').length;
+  $('#rev-add').textContent = n ? `Add ${n} selected` : 'Add selected';
+  $('#rev-add').disabled = !n; $('#rev-dismiss').disabled = !n;
+}
+async function reviewAdd() {
+  if (!requireOwner()) return;
+  let next = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
+  const added = [];
+  for (const row of $$('#rev-body .rev-row')) {
+    if (!$('[data-pick]', row).checked) continue;
+    const c = rev.cands.find((x) => (x.channelId || x.key) === row.dataset.key);
+    if (!c || !c.channelId || findCreator(c.channelId) || trackedBy(c.url)) continue;
+    const upl = $('[data-f="uploading"]', row).value;
+    const o = {
+      id: next++, name: c.name, url: c.url, type: $('[data-f="type"]', row).value, language: $('[data-f="language"]', row).value.trim() || 'English',
+      uploading: upl === 'auto' ? c.uploading : upl, uploadingMode: upl === 'auto' ? 'auto' : 'manual', channelId: c.channelId,
+      subscribers: c.subs ?? null, totalViews: c.views ?? null, videoCount: c.videoCount ?? null, avatar: c.avatar || null,
+      fetchedAt: Math.max(Date.parse(c.checkedAt) || 0, (state.statsAt || 0) + 1),
+    };
+    state.creators.push(o); state.touched.add(o.id); added.push(o.name);
+  }
+  if (!added.length) return;
+  rev.cands = rev.cands.filter((x) => !(x.channelId && findCreatorAfterAdd(x.channelId)));
+  afterDataChange();
+  await persist();
+  $('#rev-msg').className = 'msg left ok'; $('#rev-msg').textContent = `✓ Added ${added.length}: ${added.slice(0, 3).join(', ')}${added.length > 3 ? '…' : ''}`;
+  renderReview();
+}
+const findCreatorAfterAdd = (id) => state.creators.some((c) => c.channelId === id);
+// Dismissed channels never come back from the search. Saved in tracker/data → reviewDismissed.
+async function reviewDismiss() {
+  if (!requireOwner()) return;
+  const keys = $$('#rev-body .rev-row').filter((r) => $('[data-pick]', r).checked).map((r) => r.dataset.key);
+  if (!keys.length) return;
+  saveChain = saveChain.then(async () => {
+    const cur = await ownerFetch(`${FS_URL}?mask.fieldPaths=reviewDismissed`).then((r) => r.json());
+    const set = new Set([...(fromFs(cur.fields?.reviewDismissed) || []), ...keys]);
+    const qs = new URLSearchParams({ 'updateMask.fieldPaths': 'reviewDismissed', 'currentDocument.updateTime': cur.updateTime });
+    const res = await ownerFetch(`${FS_URL}?${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { reviewDismissed: toFs([...set]) } }) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const doc = await res.json();
+    if (state.docUpdateTime === cur.updateTime) state.docUpdateTime = doc.updateTime;   // nothing else changed in between
+    rev.dismissed = set;
+  }).catch((e) => toast('Couldn\'t save the dismissed channels: ' + e.message, 'err'));
+  await saveChain;
+  rev.cands = rev.cands.filter((c) => !rev.dismissed.has(c.channelId || c.key));
+  $('#rev-msg').className = 'msg left ok'; $('#rev-msg').textContent = `✓ Dismissed ${keys.length}`;
+  renderReview();
+}
+async function reviewUndo(i) {
+  const x = rev.changes[i]; const c = x && findCreator(x.channelId);
+  if (!c || !requireOwner()) return;
+  if (x.kind === 'name') { c.name = x.from; c.nameLocked = true; }
+  else { c.uploading = x.from; c.uploadingMode = 'manual'; }
+  state.touched.add(c.id);
+  afterDataChange();
+  await persist();
+  toast(x.kind === 'name' ? `Renamed back to ${x.from} and locked the name.` : `${c.name} is back to ${UPLOAD[x.from]} (set by hand now).`, 'ok');
+  renderReview();
+}
+async function deleteSuggestion(name) {
+  if (!requireOwner()) return;
+  const res = await ownerFetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE' }).catch(() => null);
+  if (!res?.ok) { toast('Couldn\'t remove that suggestion.', 'err'); return; }
+  rev.pending = rev.pending.filter((p) => p.name !== name);
+  renderReview();
+}
+
 /* ═══════════════ ADMIN: AUTH ═══════════════ */
 function setAdmin(on) {
   state.isOwner = on;
   document.body.classList.toggle('is-admin', on);
   const b = $('#auth-btn');
   b.textContent = on ? 'Sign out' : 'Sign in';
+  if (on) refreshReviewBadge().catch(() => {});
 }
 // Google's sign-in script (~90 KB) is only needed by the owner, so it loads after the page is ready.
 let gsiP = null;
@@ -1601,7 +2333,11 @@ function openEdit(id) {
   $('#e-name').value = c?.name || '';
   $('#e-url').value = c?.url || '';
   $('#e-type').value = c?.type || 'regular';
-  $('#e-upl').value = c?.uploading || 'yes';
+  const mode = c ? (c.uploadingMode || (c.uploading === 'no' ? 'manual' : 'auto')) : 'auto';
+  $('#e-upl').value = mode === 'auto' ? 'auto' : (c?.uploading || 'yes');
+  $('#e-lock').checked = !!c?.nameLocked;
+  $('#e-lock-row').style.display = c ? '' : 'none';
+  $('#e-name').dataset.orig = c?.name || '';
   $('#e-lang').value = c?.language || 'English';
   $('#e-subs').value = c?.subscribers ?? '';
   $('#e-delete').style.display = c ? '' : 'none';
@@ -1613,11 +2349,14 @@ async function saveEdit() {
   const name = $('#e-name').value.trim();
   if (!name) { $('#e-name').focus(); return; }
   const subsRaw = $('#e-subs').value;
+  const upl = $('#e-upl').value;
+  const cur = state.editId != null ? state.creators.find((c) => c.id === state.editId) : null;
   const fields = {
     name,
     url: $('#e-url').value.trim(),
     type: $('#e-type').value,
-    uploading: $('#e-upl').value,
+    uploading: upl === 'auto' ? autoUploadingFor(cur) : upl,
+    uploadingMode: upl === 'auto' ? 'auto' : 'manual',
     language: $('#e-lang').value.trim() || 'English',
     subscribers: subsRaw === '' ? null : Math.round(Number(subsRaw)),
   };
@@ -1626,23 +2365,29 @@ async function saveEdit() {
     target = state.creators.find((c) => c.id === state.editId);
     if (!target) return;
     if (target.url !== fields.url) target.channelId = '';
-    Object.assign(target, fields);
+    Object.assign(target, fields, { nameLocked: $('#e-lock').checked });
+    if (!target.nameLocked) delete target.nameLocked;
   } else {
     // same channel already on the list (matched by its @handle or UC… id, whatever the name)
-    const chKey = (u) => { const m = /youtube\.com\/(?:(@[^/?#]+)|channel\/(UC[\w-]{22}))/i.exec(u || ''); return m ? (m[1] ? decodeURIComponent(m[1]).toLowerCase() : m[2]) : null; };
-    const key = chKey(fields.url);
-    const same = key && state.creators.find((c) => chKey(c.url) === key || c.channelId === key);
+    const same = trackedBy(fields.url);
     if (same) { toast(`That channel is already on the list as "${same.name}".`, 'err'); return; }
     if (state.creators.some((c) => c.name.toLowerCase() === name.toLowerCase()) && !confirm(`There's already a creator called "${name}". Add another anyway?`)) return;
     const id = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
     target = { id, ...fields, totalViews: null, avatar: null, fetchedAt: null, channelId: '' };
     state.creators.push(target);
   }
+  state.touched.add(target.id);
   $('#dlg-edit').close();
   afterDataChange();
   await persist();
   toast(`Saved ${name}.`, 'ok');
   if (target.url && !target.fetchedAt) fetchOne(target.id);
+}
+// same rule as the nightly job: nothing for a year → stopped, 3+ uploads in 120 days and one in the last 60 → active
+function autoUploadingFor(c) {
+  if (!c || c.lastUploadAt == null || c.uploads120d == null) return c?.uploading || 'yes';
+  const age = (Date.now() - c.lastUploadAt) / 864e5;
+  return age > 365 ? 'no' : age <= 60 && c.uploads120d >= 3 ? 'yes' : 'rare';
 }
 async function deleteEdit() {
   if (!requireOwner()) return;
@@ -1871,13 +2616,13 @@ async function init() {
   if (q) { state.q = q; $('#search').value = q; }
   // 1) Repeat visit: show the copy saved in this browser right away, check it's current in the background.
   const local = loadLocal();
-  if (local) setData(local, 'local');
-  // 2) Ask Firestore only for its version (tiny), and fetch the nightly copy from GitHub Pages in parallel.
+  if (local) { state.statsAt = local.statsAt; setData(local, 'local'); }
+  // 2) Ask Firestore only for its version (tiny), and fetch the nightly file from GitHub Pages in parallel.
   const versionP = loadLiveVersion().catch((e) => { console.warn('Version check failed:', e.message); return null; });
-  // first visit: start downloading the nightly copy at the same time (a saved copy usually makes it unnecessary)
   let backupP = local ? null : loadBackup().catch((e) => { console.warn('Backup load failed:', e.message); return null; });
+  const getBackup = () => backupP || (backupP = loadBackup().catch(() => null));
   const ver = await versionP;
-  if (ver && local && local.docUpdateTime === ver.updateTime) {
+  if (ver && local && local.docUpdateTime === ver.updateTime && local.statsAt) {
     state.docUpdateTime = ver.updateTime; state.source = 'live';
     setSync('synced');
     // the saved copy may predate some profile pictures: fill any gaps from backups/avatars.json
@@ -1892,17 +2637,19 @@ async function init() {
     return;
   }
   if (ver) {
-    const b = await (backupP || (backupP = loadBackup().catch(() => null)));
+    const b = await getBackup();
+    if (b) { state.statsAt = Date.parse(b.updatedAt) || null; state.backupIds = new Set(b.creators.map((c) => c.channelId).filter(Boolean)); }
     if (b && b.docUpdateTime && b.docUpdateTime === ver.updateTime) {
       setData({ ...b, updateTime: ver.updateTime }, 'live');
       setSync('synced');
       cacheLocal();
       return;
     }
-    // 3) Something was edited since the nightly update: download the full live document.
+    // 3) The list was edited since the nightly update: take the live list, with stats from the nightly file.
     try {
-      state.avatars = await loadAvatars();
-      setData(await loadLive(), 'live');
+      const [live, av] = await Promise.all([loadLive(), loadAvatars()]);
+      state.avatars = av;
+      setData({ ...live, creators: mergeStats(live.creators, b) }, 'live');
       setSync('synced');
       cacheLocal();
       return;
@@ -1910,7 +2657,7 @@ async function init() {
   }
   // Offline / Firestore unreachable: fall back to the nightly copy, then the browser copy.
   try {
-    const b = (await backupP) || (await loadBackup());
+    const b = (await getBackup()) || (await loadBackup());
     setData(b, 'backup');
     setSync('local');
     showNotice('warn', `Couldn't reach the live database, so this is the daily backup from ${b.updatedAt ? new Date(b.updatedAt).toLocaleDateString() : 'recently'}.`);
@@ -2027,9 +2774,11 @@ function wire() {
     $$('.win-pick [data-win]').forEach((x) => x.classList.toggle('on', Number(x.dataset.win) === state.uploadWin));
     // growth, recent uploads, top movers, tiles and the growth slider all follow the period —
     // only those cells change, so patch them instead of rebuilding every row
+    computeRankDeltas();
     updatePeriodCells();
     renderKpis();
     renderMovers();
+    renderHighlights();
     renderPeriodNote();
     render();
     syncRangeUI();
@@ -2045,6 +2794,9 @@ function wire() {
   });
   $('#tbody').addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
+    const link = e.target.closest('a.ch[data-creator]');
+    if (link && !compact.matches && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); openCreator(link.dataset.creator); return; }
+    if (b && b.dataset.act === 'details') { e.preventDefault(); e.stopPropagation(); const tr = b.closest('tr'); const c = state.creators.find((x) => x.id === Number(tr.dataset.id)); if (c) openCreator(creatorKey(c)); return; }
     if (!b) {
       // Phones: tapping a row opens/closes its details (the "Open on YouTube" link inside still works)
       if (!compact.matches || e.target.closest('.c-open a')) return;
@@ -2096,11 +2848,70 @@ function wire() {
   });
   ro.observe($('#hdr')); ro.observe($('#toolbar'));
 
+
+  // ── v1.6 ──
+  // creator links outside the table (top movers, highlights)
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-creator]');
+    if (!a || a.closest('#tbody') || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if ($('#dlg-compare').open) $('#dlg-compare').close();
+    openCreator(a.dataset.creator);
+  });
+  $('#cr-actions').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-cr]'); if (!b || !cr.c) return;
+    const c = cr.c;
+    if (b.dataset.cr === 'compare') { $('#dlg-creator').close(); openCompare([creatorKey(c)]); }
+    else if (b.dataset.cr === 'edit') { $('#dlg-creator').close(); openEdit(c.id); }
+    else if (b.dataset.cr === 'share') {
+      const url = location.origin + location.pathname + '#c=' + encodeURIComponent(creatorKey(c));
+      try { await navigator.clipboard.writeText(url); toast('Link copied.', 'ok'); } catch (err) { prompt('Copy this link:', url); }
+    }
+  });
+  const segPick = (id, fn) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) fn(b); });
+  segPick('#cr-metric', (b) => { cr.metric = b.dataset.m; $$('#cr-metric button').forEach((x) => x.classList.toggle('on', x === b)); renderCreatorChart(); });
+  segPick('#cr-range', (b) => { cr.range = b.dataset.r; $$('#cr-range button').forEach((x) => x.classList.toggle('on', x === b)); renderCreatorChart(); });
+  segPick('#cmp-metric', (b) => { cmp.metric = b.dataset.m; $$('#cmp-metric button').forEach((x) => x.classList.toggle('on', x === b)); renderCompareChart(); });
+  segPick('#cmp-range', (b) => { cmp.range = b.dataset.r; $$('#cmp-range button').forEach((x) => x.classList.toggle('on', x === b)); renderCompareChart(); });
+  $('#compare-btn').addEventListener('click', () => openCompare(cmp.list.map(creatorKey)));
+  $('#cmp-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; const n = Number(b.dataset.rm); cmp.list = cmp.list.filter((c, i) => i !== n); renderCompare(); });
+  const cmpAdd = (key) => { const c = findCreator(key); if (c && cmp.list.length < 4 && !cmp.list.includes(c)) { cmp.list = [...cmp.list, c]; renderCompare(); } $('#cmp-input').value = ''; $('#cmp-sugg').classList.remove('open'); $('#cmp-input').focus(); };
+  $('#cmp-input').addEventListener('input', compareSuggest);
+  $('#cmp-input').addEventListener('keydown', (e) => {
+    const items = $$('#cmp-sugg [data-add]'); const on = items.findIndex((x) => x.classList.contains('on'));
+    if (e.key === 'Enter') { e.preventDefault(); if (items[Math.max(0, on)]) cmpAdd(items[Math.max(0, on)].dataset.add); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!items.length) return; const n = (on + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach((x, i) => x.classList.toggle('on', i === n)); }
+    else if (e.key === 'Escape' && $('#cmp-sugg').classList.contains('open')) { e.preventDefault(); e.stopPropagation(); $('#cmp-sugg').classList.remove('open'); }
+  });
+  $('#cmp-sugg').addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (b) cmpAdd(b.dataset.add); });
+  $('#dlg-compare').addEventListener('click', (e) => { if (!e.target.closest('.cmp-search')) $('#cmp-sugg').classList.remove('open'); });
+  for (const id of ['#dlg-creator', '#dlg-compare']) $(id).addEventListener('close', () => { if (/^#(c=|compare)/.test(location.hash) && !$('#dlg-creator').open && !$('#dlg-compare').open) setHash(''); });
+  addEventListener('hashchange', routeHash);
+  addEventListener('resize', debounce(() => { if ($('#dlg-creator').open) renderCreatorChart(); if ($('#dlg-compare').open) renderCompareChart(); }, 150));
+  // suggest
+  $('#suggest-btn').addEventListener('click', openSuggest);
+  document.addEventListener('click', (e) => { const a = e.target.closest('[data-suggest]'); if (a) { e.preventDefault(); openSuggest(); } });
+  $('#sug-form').addEventListener('submit', (e) => { e.preventDefault(); sendSuggestion(); });
+  // review (owner)
+  $('#review-btn').addEventListener('click', openReview);
+  $('#rev-add').addEventListener('click', reviewAdd);
+  $('#rev-dismiss').addEventListener('click', reviewDismiss);
+  $('#rev-body').addEventListener('change', (e) => { if (e.target.matches('[data-pick]')) updateReviewButtons(); });
+  $('#rev-body').addEventListener('click', (e) => {
+    if (e.target.id === 'rev-all') { $$('#rev-body .rev-row').forEach((r) => { const c = rev.cands.find((x) => (x.channelId || x.key) === r.dataset.key); $('[data-pick]', r).checked = !!(c && c.channelId && c.looksGD !== false); }); updateReviewButtons(); return; }
+    const u = e.target.closest('[data-undo]'); if (u) { reviewUndo(Number(u.dataset.undo)); return; }
+    const d = e.target.closest('[data-del-sugg]'); if (d) deleteSuggestion(d.dataset.delSugg);
+  });
+  // edit: changing the name ticks "keep this name"
+  $('#e-name').addEventListener('input', (e) => { if (state.editId != null && e.target.value.trim() !== e.target.dataset.orig) $('#e-lock').checked = true; });
+
   setInterval(renderUpdated, 60000);
 }
 
 wire();
 init().finally(() => {
+  routeHash();
+  loadHighlights();
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
   idle(() => loadGsi().catch(() => {}), { timeout: 4000 });
 });
