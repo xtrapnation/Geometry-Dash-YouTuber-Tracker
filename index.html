@@ -291,7 +291,7 @@ body.is-admin col.admin-only { display: table-column !important; }
   border-bottom: 1px solid var(--line);
 }
 .toolbar .wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
-.search { position: relative; flex: 1 1 240px; max-width: 340px; }
+.search { position: relative; flex: 0 1 220px; min-width: 150px; }
 .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .search input {
   width: 100%; height: 36px; padding: 0 38px 0 38px; border-radius: var(--radius-sm);
@@ -646,6 +646,24 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
 .tbl tbody tr.is-gone td:not(.c-name) { opacity: .5; }
 .gone-note { flex-basis: 100%; margin: 0 0 4px; padding: 8px 12px; border-radius: 9px; font-size: 12.5px; color: var(--rose); background: color-mix(in srgb, var(--rose) 9%, transparent); border: 1px solid color-mix(in srgb, var(--rose) 30%, transparent); }
 
+/* medium screens: search shrinks to an icon (opens over the toolbar when clicked, stays open while it has
+   text) and a few buttons drop their labels, so the whole toolbar fits on one line */
+@media (min-width: 861px) and (max-width: 1560px) {
+  .search { flex: 0 0 36px; min-width: 36px; height: 36px; }
+  .search input { position: absolute; left: 0; top: 0; width: 36px; padding: 0 0 0 36px; cursor: pointer; z-index: 6; transition: width .18s ease; }
+  .search input::placeholder { color: transparent; }
+  .search svg { z-index: 7; }
+  .search .kbd { display: none; }
+  .search:focus-within input { width: 260px; padding-right: 12px; cursor: text; box-shadow: var(--shadow-lg), 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .search:focus-within input::placeholder { color: var(--muted); }
+  .search:has(input:not(:placeholder-shown)) { flex-basis: 200px; }
+  .search:has(input:not(:placeholder-shown)) input { width: 100%; padding-right: 12px; cursor: text; }
+}
+@media (min-width: 861px) and (max-width: 1350px) {
+  .tb-lbl, .period-lbl { display: none; }
+  .fav-filter, #compare-btn { padding: 0 11px; }
+}
+
 /* favourites */
 .c-name { position: relative; }
 .fav { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; opacity: 0; transition: opacity .12s; }
@@ -941,7 +959,7 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
     <div class="wrap">
       <div class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="search" type="search" placeholder="Search creators" autocomplete="off" aria-label="Search creators">
+        <input id="search" type="search" placeholder="Search" autocomplete="off" aria-label="Search creators" title="Search creators (press /)">
         <span class="kbd">/</span>
       </div>
       <div class="filters">
@@ -950,7 +968,7 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
         <button data-type="regular">Longform</button>
         <button data-type="shorts">Shorts</button>
       </div>
-      <button class="field-btn fav-filter" id="fav-btn" type="button" aria-pressed="false" title="Show only your favourites (saved in this browser)">★ Favourites<span class="fav-n" id="fav-n"></span></button>
+      <button class="field-btn fav-filter" id="fav-btn" type="button" aria-pressed="false" title="Show only your favourites (saved in this browser)">★<span class="tb-lbl">&nbsp;Favourites</span><span class="fav-n" id="fav-n"></span></button>
       <div class="msel" id="msel-upload" data-key="upload">
         <button class="field-btn" type="button"><span class="lbl">Upload status</span><svg class="caret" width="10" height="6" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
         <div class="msel-panel"></div>
@@ -992,7 +1010,7 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
       </div>
       <div class="tb-right">
         <button class="btn sm show" id="compare-btn" type="button" title="Compare creators on one graph">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>Compare
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg><span class="tb-lbl">Compare</span>
         </button>
         <button class="btn ghost sm" id="clear-btn">Clear filters</button>
         <span class="count" id="count"></span>
