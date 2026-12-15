@@ -67,7 +67,7 @@ const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s24
 const DEAD_FIELDS = ['prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30'];
 // Stats: kept in the nightly backup file, not in Firestore (see the top of this file)
 const STAT_KEYS = ['subscribers', 'totalViews', 'videoCount', 'fetchedAt', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped',
-  'uploads120d', 'lastUploadAt', 'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
+  'uploads120d', 'lastUploadAt', 'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'addedAt', 'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
 
 // ── Creator pages (c/<handle>.html) ───────────────────────
 // One small static page per creator, so search engines can find "<name> subscribers" and links shared on
@@ -99,8 +99,10 @@ function creatorPage(c, rank, total, near) {
 <meta name="description" content="${htmlEsc(desc)}">
 <link rel="canonical" href="${url}">
 <meta property="og:type" content="profile"><meta property="og:title" content="${htmlEsc(c.name)} – GD YouTuber Tracker"><meta property="og:description" content="${htmlEsc(desc)}">
-<meta property="og:url" content="${url}">${c.avatar ? `<meta property="og:image" content="${htmlEsc(c.avatar)}">` : ''}<meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#0b1017"><link rel="icon" type="image/png" href="../logo-96.png">
+<meta property="og:url" content="${url}"><meta property="og:site_name" content="Geometry Dash YouTuber Tracker">
+${c.avatar ? `<meta property="og:image" content="${htmlEsc(c.avatar)}"><meta property="og:image:alt" content="${htmlEsc(c.name)}'s YouTube profile picture"><meta name="twitter:card" content="summary">`
+    : `<meta property="og:image" content="${SITE_URL}preview.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`}
+<meta name="theme-color" content="#0b1017"><link rel="icon" href="../favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="../logo-96.png"><link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
 <style>
 :root{color-scheme:dark;--bg:#0b1017;--s:#121a24;--s2:#17212d;--line:#223041;--t:#e8eef5;--m:#8a9bb0;--a:#38bdf8;--g:#34d399}
@@ -134,6 +136,38 @@ ${near.length ? `<h2>Similar-sized GD YouTubers</h2><ul>${near.map((n) => `<li><
 }
 // Writes c/<slug>.html for every creator with stats, removes pages of creators no longer tracked.
 // Returns [{ slug, changed }] for the sitemap.
+// ── Profile extras (v/<channel id>.json) ──────────────────
+// Banner, @handle, when the channel was made and its recent videos. One small file per creator so the
+// site only downloads it when someone opens that creator. Channels not read tonight keep last night's file.
+const CHANNEL_ID = /^UC[\w-]{22}$/;
+function writeProfiles(dir, entries, now) {
+  fs.mkdirSync(dir, { recursive: true });
+  const keep = new Set(); let written = 0;
+  for (const e of entries) {
+    if (!e.id || !CHANNEL_ID.test(e.id)) continue;
+    keep.add(e.id + '.json');
+    const file = path.join(dir, e.id + '.json');
+    const old = readJson(file, {});
+    const p = e.profile || {};
+    const out = {
+      createdAt: p.createdAt ?? old.createdAt ?? null,
+      handle: p.handle ?? old.handle ?? null,
+      banner: e.profile ? p.banner : old.banner ?? null,
+      // [video id, title, published (ms), views, length (s)], newest first, up to 15
+      videos: e.videos
+        ? [...new Map(e.videos.map((v) => [v.v, v])).values()].filter((v) => v.at).sort((a, b) => b.at - a.at).slice(0, 15)
+          .map((v) => [v.v, v.t.slice(0, 120), v.at, v.views, v.dur ?? null])
+        : old.videos || [],
+      videosAt: e.videos ? now : old.videosAt ?? null,
+    };
+    const json = JSON.stringify(out);
+    if (json !== JSON.stringify(old)) { fs.writeFileSync(file, json); written++; }
+  }
+  let removed = 0;
+  for (const f of fs.readdirSync(dir)) if (f.endsWith('.json') && !keep.has(f)) { fs.unlinkSync(path.join(dir, f)); removed++; }
+  console.log(`Profile files: ${written} updated, ${removed} removed, ${keep.size} in total`);
+}
+
 function writeCreatorPages(dir, creators) {
   fs.mkdirSync(dir, { recursive: true });
   const ranked = creators.filter((c) => c.subscribers != null && c.channelId).sort((a, b) => b.subscribers - a.subscribers || (b.totalViews || 0) - (a.totalViews || 0));
@@ -222,7 +256,8 @@ async function fetchStats(ids) {
   const map = {};
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50);
-    const j = await ytGet(`${YT}/channels?part=statistics,snippet&id=${chunk.join(',')}&maxResults=50&key=${YT_KEY}`);
+    // brandingSettings (the banner) rides along in the same call: the quota cost is per call, not per part
+    const j = await ytGet(`${YT}/channels?part=statistics,snippet,brandingSettings&id=${chunk.join(',')}&maxResults=50&key=${YT_KEY}`);
     for (const item of j.items || []) {
       const subs = parseInt(item.statistics?.subscriberCount);
       const views = parseInt(item.statistics?.viewCount);
@@ -233,6 +268,12 @@ async function fetchStats(ids) {
         videoCount: isNaN(vids) ? null : vids,
         avatar: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || null,
         title: item.snippet?.title || null,
+        // for the creator profile (v/<channel id>.json)
+        profile: {
+          createdAt: Date.parse(item.snippet?.publishedAt) || null,
+          handle: item.snippet?.customUrl || null,
+          banner: /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\/[\w-]+$/.test(item.brandingSettings?.image?.bannerExternalUrl || '') ? item.brandingSettings.image.bannerExternalUrl : null,
+        },
       };
     }
     await sleep(150);
@@ -616,6 +657,7 @@ async function main() {
       e.weekIds = weekIds;
     }
     st.fetchedAt = now;
+    e.profile = s.profile;
 
     // name follows YouTube unless the owner locked it
     if (s.title && s.title.trim() && s.title !== c.name && !c.nameLocked) {
@@ -649,7 +691,7 @@ async function main() {
   }
 
   // 4b. History + windowed growth (subGrowth1d/7d/28d, viewGrowth1d/7d/28d)
-  let history = null;
+  let history = null, overview = null;
   if (process.env.HISTORY_PATH) {
     history = loadHistory(process.env.HISTORY_PATH, BACKUP_PATH || 'backups/tracker-data.json');
     const snapToday = {};
@@ -706,6 +748,48 @@ async function main() {
     if (!lastWeek || today >= shiftDay(lastWeek, -7)) weekly.days[today] = snapToday;
     writeJson(WEEKLY_PATH, weekly);
     console.log(`Weekly history: ${Object.keys(weekly.days).length} snapshot(s)`);
+
+    // When each creator joined the tracker: the first snapshot it appears in (new ones: tonight).
+    // Creators in the very first snapshot were there from the start, so they don't count as new.
+    const allDays = [...new Set([...Object.keys(weekly.days), ...Object.keys(history.days)])].sort();
+    const since = allDays[0] || today;
+    for (const e of entries) {
+      if (!e.id || e.st.addedAt) continue;
+      e.st.addedAt = allDays.find((d) => (history.days[d] || weekly.days[d])?.[e.id]) || today;
+    }
+    // Whole-tracker totals for the site's overview: gains in each window (the same corrected per-creator
+    // numbers as the table), how many grew / shrank, and the same-length window before for comparison.
+    const snapAt = (day) => {
+      for (let k = 0; k <= 3; k++) { const d = shiftDay(day, k); if (history.days[d]) return { day: d, snap: history.days[d] }; }
+      for (let k = -3; k <= 3; k++) { const d = shiftDay(day, k); if (weekly.days[d]) return { day: d, snap: weekly.days[d] }; }
+      return null;
+    };
+    const windows = {};
+    for (const n of WINDOWS) {
+      const w = { subs: 0, views: 0, up: 0, down: 0, flat: 0, measured: 0, prevSubs: null, prevViews: null };
+      for (const e of entries) {
+        const g = e.st[`subGrowth${n}d`], v = e.st[`viewGrowth${n}d`];
+        if (g != null) { w.subs += g; w.measured++; if (g > 0) w.up++; else if (g < 0) w.down++; else w.flat++; }
+        if (v != null) w.views += v;
+      }
+      const b1 = snapAt(shiftDay(today, n)), b2 = snapAt(shiftDay(today, 2 * n));
+      if (have[n] && b1 && b2 && b2.day < b1.day) {
+        let ps = 0, pv = 0;
+        for (const [id, x] of Object.entries(b1.snap)) {
+          const y = b2.snap[id]; if (!y) continue;
+          if (x[0] != null && y[0] != null) ps += x[0] - y[0];
+          if (x[1] != null && y[1] != null) {
+            pv += x[1] - y[1];
+            for (const [d, [shown, rawG]] of Object.entries(allFixes[id] || {})) if (d > b2.day && d <= b1.day) pv += shown - rawG;
+          }
+        }
+        w.prevSubs = ps; w.prevViews = pv;
+      }
+      windows[n] = w;
+    }
+    const added = (days) => entries.filter((e) => e.st.addedAt && e.st.addedAt > since && e.st.addedAt >= shiftDay(today, days)).length;
+    overview = { day: today, since, windows, added: { 1: added(1), 7: added(7), 28: added(28) } };
+    console.log(`Overview: +${windows[1].subs} subs in 24h, ${added(28)} creators added in 28 days`);
   }
 
   // 4c. Highlights: this week's biggest uploads + the biggest single days in the daily history
@@ -723,6 +807,10 @@ async function main() {
       else { e.st.medianViews = null; e.st.medianOf = vs.length; }
     }
     console.log(`Views per new video: worked out for ${withMedian} channels`);
+    // recent videos per channel for the creator profiles (only channels whose uploads were read tonight)
+    const byCh = new Map();
+    for (const v of vids) { if (!v.c) continue; if (!byCh.has(v.c)) byCh.set(v.c, []); byCh.get(v.c).push(v); }
+    for (const e of entries) if (e.medianIds || e.weekIds) e.videos = byCh.get(e.id) || [];
     // top 10 of each: posted in the last 24h / 7d × Shorts (3 min or less) / longform. Saved as one list;
     // the site splits it again. Live streams and premieres that haven't started (no length yet) are left out.
     const week = new Set(weekIds);
@@ -732,7 +820,7 @@ async function main() {
       recent.filter((v) => v.at >= now - days * 864e5 && (v.dur <= 180) === shorts).slice(0, 10).forEach((v) => keep.set(v.v, v));
     }
     const topUploads = [...keep.values()].sort((a, b) => b.views - a.views);
-    writeJson(path.join(dir, 'highlights.json'), { updatedAt: new Date(now).toISOString(), topUploads });
+    writeJson(path.join(dir, 'highlights.json'), { updatedAt: new Date(now).toISOString(), topUploads, overview });
     console.log(`Highlights: ${vids.length} uploads this week checked, top ${topUploads.length} saved`);
   } catch (err) {
     if (err.fatal) throw err;
@@ -769,6 +857,10 @@ async function main() {
   if (process.env.SITE_HTML) {
     try { pages = writeCreatorPages(path.join(path.dirname(process.env.SITE_HTML), 'c'), entries.map(full)); }
     catch (err) { console.log('Creator pages skipped:', err.message); }
+  }
+  if (process.env.SITE_HTML) {
+    try { writeProfiles(path.join(path.dirname(process.env.SITE_HTML), 'v'), entries, now); }
+    catch (err) { console.log('Profile files skipped:', err.message); }
   }
   if (process.env.SITEMAP) {
     const day = new Date().toISOString().slice(0, 10);
