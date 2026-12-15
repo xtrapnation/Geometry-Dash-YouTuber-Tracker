@@ -68,12 +68,20 @@ jobs:
           CANDIDATES_PATH: backups/candidates.json
           SEARCH: ${{ github.event.inputs.search == 'true' && '1' || '' }}
 
+      - name: Count visitors (private totals in Firestore, shown in the site's Visitors window)
+        if: steps.gate.outputs.skip != 'true'
+        continue-on-error: true          # never blocks the stats update
+        run: node scripts/analytics.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
       - name: Commit backup + page
         if: steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in backups/tracker-data.json backups/history.json backups/history-weekly.json backups/avatars.json backups/highlights.json backups/auto-changes.json backups/candidates.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
+          for f in backups/tracker-data.json backups/history.json backups/history-weekly.json backups/avatars.json backups/highlights.json backups/view-fixes.json backups/auto-changes.json backups/candidates.json backups/drift.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
+          if [ -d c ]; then git add -A c; fi   # creator pages (new, changed and removed)
           git diff --cached --quiet && exit 0
           git commit -m "Stats update $(TZ=America/Los_Angeles date +%Y-%m-%d)"
           # if you pushed something while the job ran, put this commit on top of it instead of failing
