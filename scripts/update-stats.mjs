@@ -76,7 +76,9 @@ const SITE_URL = 'https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/'
 const pageSlug = (c) => {
   const m = /youtube\.com\/@([^/?#\s]+)/i.exec(c.url || '');
   let h = ''; try { h = m ? decodeURIComponent(m[1]).toLowerCase() : ''; } catch { h = ''; }
-  return /^[a-z0-9][a-z0-9._-]{0,59}$/.test(h) ? h : c.channelId || null;
+  // The fallback becomes a file name (c/<slug>.html) and goes into URLs / the sitemap: only accept a real
+  // channel id (UC + 22 chars), never a hand-typed value that could contain "/", "..", quotes or "&".
+  return /^[a-z0-9][a-z0-9._-]{0,59}$/.test(h) ? h : CHANNEL_ID.test(c.channelId || '') ? c.channelId : null;
 };
 const htmlEsc = (x) => String(x ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const short = (n) => { if (n == null) return '—'; const a = Math.abs(n), sg = n < 0 ? '-' : '';
@@ -128,7 +130,7 @@ ${stat('Videos', c.videoCount == null ? '—' : c.videoCount.toLocaleString('en-
 ${stat('Views per new video', short(c.medianViews), 'typical views, last 10 uploads')}
 ${stat('Last upload', last)}
 </div>
-<div class="btns"><a class="btn p" href="../#c=${htmlEsc(c.channelId || '')}">See graphs &amp; compare →</a><a class="btn" href="${htmlEsc(c.url)}" rel="noopener">Open on YouTube</a></div>
+<div class="btns"><a class="btn p" href="../#c=${htmlEsc(c.channelId || '')}">See graphs &amp; compare →</a><a class="btn" href="${htmlEsc(/^https?:\/\//i.test(c.url || '') ? c.url : '#')}" rel="noopener">Open on YouTube</a></div>
 ${near.length ? `<h2>Similar-sized GD YouTubers</h2><ul>${near.map((n) => `<li><a href="${htmlEsc(pageSlug(n))}"><b>${htmlEsc(n.name)}</b><span>${short(n.subscribers)} subscribers</span></a></li>`).join('')}</ul>` : ''}
 <footer>Updated daily. Stats from the YouTube Data API.</footer>
 </main></body></html>
@@ -170,7 +172,8 @@ function writeProfiles(dir, entries, now) {
 
 function writeCreatorPages(dir, creators) {
   fs.mkdirSync(dir, { recursive: true });
-  const ranked = creators.filter((c) => c.subscribers != null && c.channelId).sort((a, b) => b.subscribers - a.subscribers || (b.totalViews || 0) - (a.totalViews || 0));
+  // only valid channel ids: the id is the fallback file name below (no path traversal out of c/)
+  const ranked = creators.filter((c) => c.subscribers != null && CHANNEL_ID.test(c.channelId || '')).sort((a, b) => b.subscribers - a.subscribers || (b.totalViews || 0) - (a.totalViews || 0));
   const out = [], used = new Set();
   ranked.forEach((c, i) => {
     let slug = pageSlug(c);
@@ -493,7 +496,7 @@ function tier(n, scale = 1) {
   return 't-none';
 }
 const LANG = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI' };
-const UPL = { yes: 'Active', rare: 'Rarely', no: 'Stopped' };
+const UPL = { yes: 'Active', rare: 'Rarely', no: 'Inactive' };
 function staticRow(c, rank) {
   const lang = (c.language || 'English').trim().toLowerCase();
   const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : '#';
@@ -526,6 +529,8 @@ function writeStaticTop(file, creators) {
   const start = html.indexOf('<!-- TOP100:START'), end = html.indexOf('<!-- TOP100:END -->');
   if (start < 0 || end < start) { console.log(`No TOP100 markers in ${file}, skipping static list`); return; }
   const startEnd = html.indexOf('-->', start) + 3;
+  // START comment not closed before END: rewriting would duplicate the END marker, so leave the page alone
+  if (startEnd > end) { console.log(`TOP100:START comment in ${file} is not closed, skipping static list`); return; }
   const top = creators.filter((c) => c.subscribers != null).sort((a, b) => b.subscribers - a.subscribers).slice(0, 100);
   const rows = top.map((c, i) => '\n          ' + staticRow(c, i + 1)).join('');
   let out = html.slice(0, startEnd) + rows + '\n          ' + html.slice(end);

@@ -55,7 +55,7 @@ function openCreator(key, push = true) {
     <button class="btn admin-only" type="button" data-cr="edit">Edit</button>`;
   const last = c.lastUploadAt ? timeAgo(c.lastUploadAt) : '—';
   // each card: a big number and one or two short notes (7d / 28d / 90d / 1y gains are in the Growth table below)
-  const day = (g) => (g == null ? 'no 24h change yet' : `<b>${fmtG(g)}</b> in 24h`);
+  const day = (g) => (g == null ? 'no 24h change yet' : `<b${g === 0 ? ' class="flat"' : ''}>${fmtG(g)}</b> in 24h`);
   $('#cr-stats').innerHTML = [
     ['Subscribers', fmtSubs(c.subscribers), [day(c.subGrowth1d)]],
     ['Total views', fmtN(c.totalViews), [day(c.viewGrowth1d)]],
@@ -329,9 +329,10 @@ function compareSuggest() {
 /* ═══════════════ TABS AND LINKS (#rankings, #compare=…, #c=…) ═══════════════ */
 // Each tab has its own address (#rankings, #compare, #uploads, #favourites; Creators has none), so the back
 // button and shared links work. A creator (#c=…) opens in a window on top of whichever tab is showing.
-const VIEW_TITLES = { rankings: 'Rankings', uploads: 'Top uploads', favourites: 'Your favourites' };
+const VIEW_TITLES = { rankings: 'Rankings', uploads: 'Top uploads', milestones: 'Subscriber milestones', favourites: 'Your favourites' };
 const viewTitle = () => (state.view === 'compare' ? (cmp.list.length ? `Compare ${cmp.list.map((c) => c.name).join(' vs ')}` : 'Compare creators') : VIEW_TITLES[state.view] || '');
-const viewHash = () => (state.view === 'creators' ? '' : state.view === 'compare' && cmp.list.length ? `compare=${cmp.list.map((c) => encodeURIComponent(creatorKey(c))).join(',')}` : state.view);
+const viewHash = () => (state.view === 'creators' ? '' : state.view === 'compare' && cmp.list.length ? `compare=${cmp.list.map((c) => encodeURIComponent(creatorKey(c))).join(',')}`
+  : state.view === 'rankings' ? rankingsHash() : state.view === 'milestones' ? milestonesHash() : state.view);
 const listView = () => state.view === 'creators' || state.view === 'favourites';
 function showView(v) {
   const prev = state.view;
@@ -348,17 +349,30 @@ function showView(v) {
     if (t && bar) bar.scrollLeft = Math.max(0, t.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2);
   }
   if (!$('#dlg-creator').open) setTitle(viewTitle());
+  if (v === 'creators') requestAnimationFrame(fitMovers);  // it can't measure while the tab is hidden
 }
 // the history entry remembers its tab, so going back to a creator shows the tab it was opened from underneath
-function setHash(h) { history.replaceState({ view: state.view }, '', h ? '#' + h : location.pathname + location.search); }
-function openView(v, push = true) {
+function setHash(h) {
+  const url = h ? '#' + h : location.pathname + location.search;
+  if (location.hash !== (h ? '#' + h : '')) history.replaceState({ view: state.view }, '', url);
+}
+// The link to share for a creator: their own page (c/<handle>, which has a preview card) once the nightly job made it
+function creatorLink(c) {
+  const slug = pageSlug(c);
+  return c.medianOf !== undefined && slug ? new URL('c/' + slug, CONFIG.siteUrl).href : CONFIG.siteUrl + '#c=' + encodeURIComponent(creatorKey(c));
+}
+// a tab's address can carry its settings after a "?": #rankings?l=pct&k=views&w=7, #milestones?t=recent&sort=eta
+function openView(v, push = true, opts = {}) {
   if (v === 'compare') openCompare(cmp.list.map(creatorKey), push);
-  else if (v === 'rankings') openRankings();
+  else if (v === 'rankings') openRankings(opts);
   else if (v === 'uploads') openUploads();
+  else if (v === 'milestones') openMilestones(opts);
   else showView(v === 'favourites' ? v : 'creators');
 }
 function routeHash() {
-  const h = decodeURIComponent(location.hash.slice(1));
+  const raw = decodeURIComponent(location.hash.slice(1));
+  const q = raw.indexOf('?'), h = q < 0 ? raw : raw.slice(0, q);
+  const opts = q < 0 ? {} : Object.fromEntries(new URLSearchParams(raw.slice(q + 1)));
   if (h.startsWith('c=')) {
     const under = history.state?.view;
     if (under && under !== state.view) openView(under, false);
@@ -367,6 +381,6 @@ function routeHash() {
   }
   if ($('#dlg-creator').open) $('#dlg-creator').close();  // e.g. the back button while a creator is open
   if (h.startsWith('compare')) { const keys = h.slice(8).split(',').filter(Boolean); if (keys.length) cmp.list = keys.map(findCreator).filter(Boolean).slice(0, 4); openView('compare'); }
-  else openView(h);
+  else openView(h, true, opts);
   if (!h && location.href.endsWith('#')) setHash('');
 }

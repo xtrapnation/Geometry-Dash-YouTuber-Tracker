@@ -197,11 +197,21 @@ function afterDataChange() {
   ranked.forEach((c, i) => (c._rank = i + 1));
   creatorIndex = null;
   computeRankDeltas();
+  renderCounts();
   renderKpis();
   renderMovers();
   renderLangFilter();
   renderPeriodNote();
   render();
+  if (state.view === 'milestones') renderMilestones();
+  else if (state.view === 'rankings') renderRankings();
+}
+// The creator count in the header subtitle (rounded down: "2,000+") and the search box ("Search 2,043 creators…")
+function renderCounts() {
+  const n = state.creators.length;
+  if (!n) return;
+  $('#brand-count').textContent = n >= 100 ? `${(Math.floor(n / 100) * 100).toLocaleString()}+` : n.toLocaleString();
+  $('#search').placeholder = `Search ${n.toLocaleString()} creators…`;
 }
 // ── Rank movement over the chosen period ──
 // Compared only among creators that have growth for the period (so newly added channels don't make

@@ -301,7 +301,7 @@ function rowHtml(c) {
 // the existing rows, so nothing is re-parsed and avatars aren't reloaded.
 let dataVersion = 0, rowsVersion = -1;
 let currentRows = [], shownCount = 0;
-const CHUNK = 100;
+const CHUNK = 40;  // rows per batch: about 3 screens; more are added well before you scroll to them
 // Add rows in chunks until there's ~1.5 screens of rows below the visible area.
 function fillRows() {
   const sentinel = $('#more-rows');
@@ -356,22 +356,42 @@ const COLS = [
   ['g1', 'Sub growth'], ['g2', 'View growth'], ['upl', 'Uploading'],
 ];
 const hiddenCols = new Set((() => { try { return JSON.parse(localStorage.getItem('gd-hidecols') || '[]'); } catch (e) { return []; } })());
+// Columns turned on by hand that would otherwise hide themselves (Per video, while there's no data for it)
+const shownCols = new Set((() => { try { return JSON.parse(localStorage.getItem('gd-showcols') || '[]'); } catch (e) { return []; } })());
+// Per video comes from the nightly job (typical views of the last 10 uploads); until a run fills it in, every
+// row would show "—", so the column hides itself. It can still be switched on in Columns.
+const noData = (k) => k === 'vpv' && state.creators.length > 0 && !state.creators.some((c) => c.medianViews != null);
+const colHidden = (k) => hiddenCols.has(k) || (noData(k) && !shownCols.has(k));
 function applyCols() {
-  for (const [k] of COLS) document.body.classList.toggle('hide-' + k, hiddenCols.has(k));
+  for (const [k] of COLS) document.body.classList.toggle('hide-' + k, colHidden(k));
 }
 function renderColsPop() {
   // a column the user wants but the window is too narrow for is marked, so the toggle doesn't look broken
-  const tooNarrow = (k) => !hiddenCols.has(k) && getComputedStyle($(`#tbl thead th.c-${k}`)).display === 'none';
+  const tooNarrow = (k) => !colHidden(k) && getComputedStyle($(`#tbl thead th.c-${k}`)).display === 'none';
+  const note = (k) => (noData(k) ? '<small title="No data for this column yet. It fills in after the nightly update">no data yet</small>' : tooNarrow(k) ? '<small title="Hidden because the window is too narrow">wider window</small>' : '');
   $('#cols-pop').innerHTML = '<div class="pop-title">Columns</div>'
-    + COLS.map(([k, label]) => `<label class="col-opt"><input type="checkbox" data-col="${k}"${hiddenCols.has(k) ? '' : ' checked'}>${label}${tooNarrow(k) ? '<small title="Hidden because the window is too narrow">wider window</small>' : ''}</label>`).join('')
+    + COLS.map(([k, label]) => `<label class="col-opt"><input type="checkbox" data-col="${k}"${colHidden(k) ? '' : ' checked'}>${label}${note(k)}</label>`).join('')
     + `<div class="cols-foot"><span>Saved in this browser</span><button type="button" data-cols="all">Show all</button></div>`;
 }
 function setCol(k, on) {
-  if (on) hiddenCols.delete(k); else hiddenCols.add(k);
-  try { localStorage.setItem('gd-hidecols', JSON.stringify([...hiddenCols])); } catch (e) {}
+  if (on) { hiddenCols.delete(k); shownCols.add(k); } else { hiddenCols.add(k); shownCols.delete(k); }
+  try { localStorage.setItem('gd-hidecols', JSON.stringify([...hiddenCols])); localStorage.setItem('gd-showcols', JSON.stringify([...shownCols])); } catch (e) {}
   applyCols();
 }
 applyCols();
+
+/* ═══════════════ COMPACT ROWS (saved in this browser) ═══════════════ */
+function applyCompact() {
+  document.body.classList.toggle('compact-rows', state.compactRows);
+  const b = $('#compact-btn'); b.classList.toggle('on', state.compactRows); b.setAttribute('aria-pressed', state.compactRows);
+}
+function toggleCompact() {
+  state.compactRows = !state.compactRows;
+  try { localStorage.setItem('gd-compact', state.compactRows ? '1' : '0'); } catch (e) {}
+  applyCompact();
+  fillRows();  // shorter rows: more of them fit on screen
+}
+applyCompact();
 
 // The box under the table: no matches, no favourites yet, or the list couldn't load at all.
 function emptyText() {
@@ -385,13 +405,15 @@ function emptyText() {
 }
 function render() {
   emptyText();
+  applyCols();
+  syncActiveCard();
   // Still loading: leave the placeholder rows (or the nightly top 100) in place. Search, filters and sort
   // are already saved in state and get applied as soon as the data arrives.
   if (!state.source) { $('#clear-btn').classList.toggle('show', filtersActive()); syncUrl(); return; }
   if (rowsVersion !== dataVersion) buildRows();
   if (compact.matches) updateKeyCells();
   const data = sorted(filtered());
-  // Only rows near the screen are on the page: 100 now, the next 100 as you scroll down.
+  // Only rows near the screen are on the page: a batch now, more as you scroll down.
   // That keeps every sort/search/filter cheap instead of re-laying-out all 900+ rows.
   currentRows = data; // creators; their rows are made/fetched in fillRows
   shownCount = 0;

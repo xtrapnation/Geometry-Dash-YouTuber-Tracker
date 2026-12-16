@@ -41,7 +41,7 @@
   // Apply the saved theme before first paint (no flash of the wrong theme)
   try { if (localStorage.getItem('gd-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
 </script>
-<link rel="stylesheet" href="css/site.css?v=1.5.3">
+<link rel="stylesheet" href="css/site.css?v=1.5.4">
 </head>
 <body data-view="creators">
 
@@ -57,14 +57,10 @@
       <img src="logo-96.png" width="38" height="38" alt="">
       <div>
         <h1 class="brand-title"><span class="long">Geometry Dash </span><span class="short">GD </span><b>YouTuber</b> Tracker</h1>
-        <p class="brand-sub">Live subscriber counts, views and growth for 2,000+ Geometry Dash YouTubers, updated daily</p>
+        <p class="brand-sub">Subscriber counts, views and growth for <span id="brand-count"></span> Geometry Dash YouTubers, updated daily.</p>
       </div>
     </a>
     <div class="hdr-actions">
-      <span class="chip" id="upd-chip" title="">
-        <span class="sync-dot" id="sync-dot"></span>
-        <span><span class="chip-txt-long">Updated </span><span id="upd-text"></span></span>
-      </span>
       <button class="btn admin-only" id="fetch-btn" title="Fetch fresh stats for every channel now">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>Fetch
       </button>
@@ -84,9 +80,7 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add
       </button>
       <div class="pop-wrap">
-        <button class="btn" id="changelog-btn" title="What's new" aria-haspopup="true">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg><span class="v-txt" id="version-txt">v1.4</span>
-        </button>
+        <button class="btn chip-btn" id="changelog-btn" title="What's new" aria-haspopup="true" aria-label="Last update and what's new"><span class="sync-dot" id="sync-dot"></span><span id="upd-chip"><span class="chip-txt-long">Updated </span><span id="upd-text"></span></span><span class="chip-sep" aria-hidden="true"></span><span class="v-txt" id="version-txt">v1.5</span></button>
         <div class="popover" id="changelog">
           <div class="pop-title">What's new</div>
           <div id="changelog-list"></div>
@@ -105,8 +99,9 @@
     <div class="tabs-in">
       <a href="#" data-view="creators" class="on" aria-current="page"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Creators</a>
       <a href="#rankings" data-view="rankings"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>Rankings</a>
-      <a href="#compare" data-view="compare"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>Compare</a>
       <a href="#uploads" data-view="uploads"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>Top uploads</a>
+      <a href="#compare" data-view="compare"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>Compare</a>
+      <a href="#milestones" data-view="milestones"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h13l-2.5 4L17 12H4"/></svg>Milestones</a>
       <a href="#favourites" data-view="favourites"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>Favourites<span class="fav-n" id="fav-n"></span></a>
     </div>
   </nav>
@@ -128,36 +123,42 @@
       <h2 class="sr-only" id="h-overview">Geometry Dash YouTube totals and top movers</h2>
       <div class="kpis">
         <div class="card kpi" style="--c: var(--accent)">
-          <span class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div class="kpi-top"><span class="kpi-val" id="k-count"></span><span class="kpi-label">Creators</span></div>
-          <div class="kpi-sub" id="k-count-sub"></div>
+          <span class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          <span class="kpi-label">Creators</span>
+          <span class="kpi-val" id="k-count"></span>
+          <span class="kpi-sub" id="k-count-sub"></span>
         </div>
-        <div class="card kpi" style="--c: var(--gold)">
-          <span class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><div class="kpi-top"><span class="kpi-val" id="k-subs"></span><span class="kpi-label">Subscribers</span></div>
-          <div class="kpi-sub" id="k-subs-sub"></div>
-        </div>
-        <div class="card kpi" style="--c: var(--t-100k)">
-          <span class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><div class="kpi-top"><span class="kpi-val" id="k-views"></span><span class="kpi-label">Total views</span></div>
-          <div class="kpi-sub" id="k-views-sub"></div>
-        </div>
-        <div class="card kpi" style="--c: var(--green)">
-          <span class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span><div class="kpi-top"><span class="kpi-val" id="k-active"></span><span class="kpi-label">Uploading</span></div>
-          <div class="meter" id="k-meter"></div>
-        </div>
+        <a class="card kpi" href="#rankings?l=gains&amp;k=subs" id="k-subs-card" title="Biggest subscriber gains" style="--c: var(--gold)">
+          <span class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+          <span class="kpi-label">Subscribers</span>
+          <span class="kpi-val" id="k-subs"></span>
+          <span class="kpi-sub" id="k-subs-sub"></span>
+        </a>
+        <a class="card kpi" href="#rankings?l=gains&amp;k=views" id="k-views-card" title="Biggest view gains" style="--c: var(--t-100k)">
+          <span class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <span class="kpi-label">Total views</span>
+          <span class="kpi-val" id="k-views"></span>
+          <span class="kpi-sub" id="k-views-sub"></span>
+        </a>
+        <button class="card kpi" type="button" id="k-active-card" aria-pressed="false" title="Show only active creators in the list" style="--c: var(--green)">
+          <span class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span>
+          <span class="kpi-label">Active creators</span>
+          <span class="kpi-val" id="k-active"></span>
+          <span class="kpi-sub kpi-meter-row"><span id="k-active-sub"></span><span class="meter" id="k-meter"></span></span>
+        </button>
       </div>
 
-      <div class="card movers" aria-label="Highlights">
+      <div class="card movers" aria-label="Top movers">
         <div class="movers-head">
-          <div class="seg" role="tablist" id="spot-tabs">
-            <button class="on" data-tab="movers" role="tab" aria-selected="true" title="Biggest gains">Movers</button>
-            <button data-tab="fastest" role="tab" aria-selected="false" title="Biggest growth compared to their size">Fastest</button>
+          <span class="movers-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>Top movers</span>
+          <div class="seg" role="group" aria-label="Movers by" id="movers-seg">
+            <button class="on" data-kind="views" aria-pressed="true">Views</button>
+            <button data-kind="subs" aria-pressed="false">Subs</button>
           </div>
-          <div class="seg" role="tablist" id="movers-seg">
-            <button class="on" data-kind="views" role="tab" aria-selected="true">Views</button>
-            <button data-kind="subs" role="tab" aria-selected="false">Subs</button>
-          </div>
-          <div class="movers-win" id="movers-win"></div>
+          <select class="select sm" id="movers-period" aria-label="Period for top movers"><option value="1">24h</option><option value="7">7d</option><option value="28">28d</option></select>
         </div>
         <div id="movers-list"></div>
+        <a class="movers-all" id="movers-all" href="#rankings?l=gains&amp;k=views">View all<span aria-hidden="true"> →</span></a>
       </div>
     </section>
   </div>
@@ -228,6 +229,7 @@
           </button>
           <div class="popover cols-pop" id="cols-pop" role="menu"></div>
         </span>
+        <button class="btn sm" id="compact-btn" type="button" aria-pressed="false" title="Compact rows: fit more creators on screen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span class="tb-lbl">Compact</span></button>
         <button class="btn ghost sm" id="clear-btn">Clear filters</button>
         <span class="count" id="count"></span>
       </div>
@@ -245,7 +247,7 @@
         </colgroup>
         <thead>
           <tr>
-            <th class="th-center" data-sort="rank" title="Rank by subscribers. The small ▲▼ shows how many places a creator moved in the chosen period">#<span class="arrow"></span></th>
+            <th class="th-center" data-sort="rank" title="Rank by subscribers. The small ▲▼ shows how many places a creator moved in the chosen period">Rank<span class="arrow"></span></th>
             <th class="th-left" data-sort="name" title="Click a creator for graphs and details">Channel<span class="arrow"></span></th>
             <th class="c-sub" data-sort="subscribers" title="Subscribers as YouTube shows them (YouTube rounds big channels, e.g. 1.23M)">Subscribers<span class="arrow"></span></th>
             <th class="c-views" data-sort="totalViews" title="Total views across the whole channel">Views<span class="arrow"></span></th>
@@ -256,7 +258,7 @@
             </th>
             <th class="c-g1" data-sort="subGrowth" title="Subscribers gained in the chosen period. Colour shows the size of the gain, red means a loss">Sub growth<span class="arrow"></span><button class="col-reset admin-only" data-reset="subs" title="Reset sub growth for every creator" aria-label="Reset sub growth for every creator">↺</button></th>
             <th class="c-g2" data-sort="viewGrowth" title="Views gained in the chosen period, corrected for videos being unlisted or relisted">View growth<span class="arrow"></span><button class="col-reset admin-only" data-reset="views" title="Reset view growth for every creator" aria-label="Reset view growth for every creator">↺</button></th>
-            <th class="c-upl" data-sort="uploading" title="How often the creator uploads: Active, Rarely or Stopped">Uploading<span class="arrow"></span></th>
+            <th class="c-upl" data-sort="uploading" title="How often the creator uploads: Active, Rarely or Inactive">Uploading<span class="arrow"></span></th>
             <th class="th-center admin-only">Admin</th>
           </tr>
         </thead>
@@ -284,7 +286,7 @@
       <span class="rk-asof" id="rk-asof"></span>
     </div>
     <div class="rk-kpis" id="rk-kpis"></div>
-    <div class="cr-sec">Top 10</div>
+    <div class="cr-sec">Top 100</div>
     <div class="rk-tabs" id="rk-tabs" role="tablist">
       <button data-l="gains" class="on">Biggest gains</button><button data-l="pct">% growth</button><button data-l="small">Rising small</button>
       <button data-l="declines">Declines</button><button data-l="uploads">Most uploads</button><button data-l="new">Newly added</button>
@@ -325,6 +327,18 @@
     <p class="hint" id="up-note"></p>
       </div></div>
     </section>
+    <section class="page" id="pg-milestones" aria-labelledby="ms-title" hidden>
+      <div class="page-head"><h2 id="ms-title">Milestones</h2><p>Who's about to reach their next subscriber milestone, and who just did.</p></div>
+      <div class="card"><div class="dlg-body">
+    <div class="ms-bar">
+      <div class="seg" id="ms-tabs" role="tablist" aria-label="Milestones"><button role="tab" data-t="upcoming" class="on" aria-selected="true">Upcoming</button><button role="tab" data-t="recent" aria-selected="false"><span class="ms-long">Recently achieved</span><span class="ms-short">Recent</span></button><button role="tab" data-t="predictions" aria-selected="false">Predictions</button></div>
+      <div class="seg" id="ms-size" role="group" aria-label="Channel size"><button data-min="0" class="on" aria-pressed="true">All sizes</button><button data-min="50000" aria-pressed="false" title="Creators with 50K+ subscribers">50K+</button></div>
+      <label class="ms-sort" id="ms-sort-wrap"><span>Sort by</span><select class="select" id="ms-sort"><option value="eta">Estimated time</option><option value="pct">% completed</option><option value="left">Subscribers remaining</option></select></label>
+    </div>
+    <p class="ms-note" id="ms-note"></p>
+    <div class="ms-list" id="ms-list"></div>
+      </div></div>
+    </section>
 
     <footer class="foot">
       <span>Made by <a href="https://www.youtube.com/channel/UCnGNaXrIYZHJa1S-uQmL01g" target="_blank" rel="noopener">xtrapnation</a> &amp; Claude</span>
@@ -362,8 +376,8 @@
     <div class="legend-row"><span class="tag shorts">Shorts</span> Mainly uploads Shorts</div>
     <div class="legend-row"><span class="tag regular">Longform</span> Mainly uploads long-form videos</div>
     <div class="legend-row"><span class="tag lang">ES</span> Language, when it isn't English</div>
-    <div class="legend-row"><span class="status yes"><i></i>Active</span>&nbsp;·&nbsp;<span class="status rare"><i></i>Rarely</span>&nbsp;·&nbsp;<span class="status no"><i></i>Stopped</span></div>
-    <p class="hint" style="margin:4px 0 0">Upload status updates itself every night from the channel's upload dates: <b>Active</b> = 3+ uploads in the last 4 months, <b>Stopped</b> = nothing for a year. Names follow YouTube when a channel renames.</p>
+    <div class="legend-row"><span class="status yes"><i></i>Active</span>&nbsp;·&nbsp;<span class="status rare"><i></i>Rarely</span>&nbsp;·&nbsp;<span class="status no"><i></i>Inactive</span></div>
+    <p class="hint" style="margin:4px 0 0">Upload status updates itself every night from the channel's upload dates: <b>Active</b> = 3+ uploads in the last 4 months, <b>Inactive</b> = nothing for a year. Names follow YouTube when a channel renames.</p>
   </div>
 </dialog>
 
@@ -375,7 +389,7 @@
         <label class="full">Channel name<input id="e-name" required placeholder="e.g. RobTopGames"></label>
         <label class="full">YouTube URL<input id="e-url" placeholder="https://www.youtube.com/@RobTopGames"></label>
         <label>Channel type<select id="e-type"><option value="regular">Longform</option><option value="shorts">Shorts</option></select></label>
-        <label>Uploading?<select id="e-upl"><option value="auto">Automatic</option><option value="yes">Active (set by hand)</option><option value="rare">Rarely (set by hand)</option><option value="no">Stopped (set by hand)</option></select></label>
+        <label>Uploading?<select id="e-upl"><option value="auto">Automatic</option><option value="yes">Active (set by hand)</option><option value="rare">Rarely (set by hand)</option><option value="no">Inactive (set by hand)</option></select></label>
         <label>Language<input id="e-lang" list="lang-list" placeholder="English"></label>
         <label>Subscribers<input id="e-subs" type="number" min="0" placeholder="filled in by Fetch"></label>
       </div>
@@ -472,14 +486,16 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="tipbox" id="tipbox" role="tooltip"></div>
 
-<script src="js/core.js?v=1.5.3"></script>
-<script src="js/data.js?v=1.5.3"></script>
-<script src="js/overview.js?v=1.5.3"></script>
-<script src="js/list.js?v=1.5.3"></script>
-<script src="js/charts.js?v=1.5.3"></script>
-<script src="js/creator.js?v=1.5.3"></script>
-<script src="js/public.js?v=1.5.3"></script>
-<script src="js/admin.js?v=1.5.3"></script>
-<script src="js/app.js?v=1.5.3"></script>
+<script src="js/core.js?v=1.5.4"></script>
+<script src="js/milestones.js?v=1.5.4"></script>
+<script src="js/data.js?v=1.5.4"></script>
+<script src="js/overview.js?v=1.5.4"></script>
+<script src="js/list.js?v=1.5.4"></script>
+<script src="js/charts.js?v=1.5.4"></script>
+<script src="js/creator.js?v=1.5.4"></script>
+<script src="js/milestones-page.js?v=1.5.4"></script>
+<script src="js/public.js?v=1.5.4"></script>
+<script src="js/admin.js?v=1.5.4"></script>
+<script src="js/app.js?v=1.5.4"></script>
 </body>
 </html>

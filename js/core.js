@@ -20,6 +20,7 @@ const CONFIG = {
   clientId: '435236222119-ngk4j1an812ell5cee5tcf1o7r97nf20.apps.googleusercontent.com',
   owners: ['101152331708242621748'],
   ytKey: 'AIzaSyA_Q9m0UHUYJCKD3oKA666CS3kvCfWWa0Q',
+  siteUrl: 'https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/',  // ⚙️ shared links always point here (not localhost)
   historyStart: '2026-11-26',                // first day of daily history (Pacific) → when 7d / 28d growth become available
 };
 const FS_ROOT = `https://firestore.googleapis.com/v1/projects/${CONFIG.project}/databases/(default)/documents`;
@@ -29,7 +30,7 @@ const YT = 'https://www.googleapis.com/youtube/v3';
 // Newest first. The header button shows the first version.
 // Newest first. date = when it went live (YYYY-MM-DD), shown in the "What's new" list.
 const UPDATES = [
-  { version: '1.5', date: '2026-12-15', text: 'Tabs at the top for Creators, Rankings, Compare, Top uploads and Favourites. Now tracking 2,000+ Geometry Dash YouTubers (1,000+ added). Creator pages with graphs, banners and recent videos, compare creators, favourites, stats & rankings, top uploads, shareable links and CSV export. Names and upload status now update automatically.' },
+  { version: '1.5', date: '2026-12-15', text: 'Tabs for Creators, Rankings, Top uploads, Compare, Milestones and Favourites, compact rows, and links that keep every setting. Now tracking 2,000+ Geometry Dash YouTubers (1,000+ added). Creator pages with graphs, banners and recent videos, compare creators, favourites, stats & rankings, top uploads, shareable links and CSV export. Names and upload status now update automatically.' },
   { version: '1.4', date: '2026-11-27', text: 'Full redesign, stats now update automatically every day, much faster loading.' },
   { version: '1.3', date: '2026-05-01', text: 'Website redesign, added fastest growing channels, bug fixes.' },
   { version: '1.2', date: '2026-04-30', text: 'Added view/subscriber growth tracking. Added white theme, fixed sorting bugs.' },
@@ -37,7 +38,8 @@ const UPDATES = [
 ];
 
 const LANG_CODES = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI', italian: 'IT', turkish: 'TR', arabic: 'AR' };
-const UPLOAD = { yes: 'Active', rare: 'Rarely', no: 'Stopped' };
+// 'no' is shown as Inactive (the stored value stays 'no')
+const UPLOAD = { yes: 'Active', rare: 'Rarely', no: 'Inactive' };
 const STAT_FIELDS = ['subscribers', 'totalViews', 'fetchedAt',
   'videoCount', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped', 'uploads120d', 'lastUploadAt',
   'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'addedAt',
@@ -56,10 +58,10 @@ const state = {
   range: { subs: null, views: null },   // [loIndex, hiIndex] into RANGE_STOPS, or null = any
   filters: { upload: new Set(), lang: new Set() },
   moversKind: 'views',
-  spotTab: 'movers',
   favs: new Set((() => { try { return JSON.parse(localStorage.getItem('gd-favs') || '[]'); } catch (e) { return []; } })()),
   favOnly: false,
-  view: 'creators',  // the tab that's showing: creators, rankings, compare, uploads or favourites
+  view: 'creators',  // the tab that's showing: creators, rankings, uploads, compare, milestones or favourites
+  compactRows: (() => { try { return localStorage.getItem('gd-compact') === '1'; } catch (e) { return false; } })(),
   uploadWin: 1,          // 1, 7 or 28 days for the recent-uploads column
   token: null, isOwner: false,
   editId: null,
@@ -140,6 +142,7 @@ const viewDelta = (c) => (c[`viewGrowth${winKey()}d`] !== undefined ? c[`viewGro
 function tier(n, scale = 1) {
   if (n == null) return 't-none';
   if (n < 0) return 't-neg';
+  if (n === 0) return 't-zero';
   if (n >= 200000 * scale) return 't-mega';
   if (n >= 100000 * scale) return 't-100k';
   if (n >= 50000 * scale) return 't-big';

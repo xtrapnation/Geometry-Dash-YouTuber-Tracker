@@ -37,13 +37,21 @@ function addedCount(days, list = false) {
 
 /* ═══════════════ STATS & RANKINGS WINDOW ═══════════════ */
 const rk = { win: 1, list: 'gains', kind: 'subs' };
-function openRankings() {
-  rk.win = winKey();
+const RK_TOP = 100;  // how many creators each ranking lists
+const RK_LISTS = ['gains', 'pct', 'small', 'declines', 'uploads', 'new'];
+// opts from the link (#rankings?l=pct&k=views&w=7); anything missing keeps its current value
+function openRankings(opts = {}) {
+  const w = Number(opts.w);
+  rk.win = [1, 7, 28].includes(w) ? w : state.view === 'rankings' ? rk.win : winKey();
+  if (RK_LISTS.includes(opts.l)) rk.list = opts.l;
+  if (opts.k === 'subs' || opts.k === 'views') rk.kind = opts.k;
   showView('rankings');
   renderRankings();
 }
+const rankingsHash = () => `rankings?l=${rk.list}&k=${rk.kind}&w=${rk.win}`;
 function renderRankings() {
   const w = rk.win, wl = winLabel(w);
+  if (state.view === 'rankings' && !$('#dlg-creator').open) setHash(rankingsHash());
   $$('#rk-win button').forEach((b) => b.classList.toggle('on', Number(b.dataset.w) === w));
   $$('#rk-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.l === rk.list));
   $$('#rk-kind button').forEach((b) => b.classList.toggle('on', b.dataset.k === rk.kind));
@@ -75,32 +83,40 @@ function renderRankings() {
   const unit = isSubs ? 'subs' : 'views';
   if (L === 'gains') {
     desc = `Most ${isSubs ? 'subscribers' : 'views'} gained in ${wl}`;
-    rows = live.filter((c) => c[growthKey] > 0).sort((a, b) => b[growthKey] - a[growthKey]).slice(0, 10)
+    rows = live.filter((c) => c[growthKey] > 0).sort((a, b) => b[growthKey] - a[growthKey]).slice(0, RK_TOP)
       .map((c) => ({ c, val: `<span class="pill ${growthTier(c[growthKey], isSubs ? 1 : 100)}">${fmtG(c[growthKey])}</span>`, sub: `${fmtN(size(c))} ${unit}` }));
   } else if (L === 'pct' || L === 'small') {
     const small = L === 'small';
     desc = small ? `Fastest growing channels under 100K subscribers, ${wl}` : `Biggest growth compared to their size, ${wl} (10K+ subscribers)`;
-    rows = pctList(small ? 1000 : 10000, small ? 100000 : Infinity).slice(0, 10)
+    rows = pctList(small ? 1000 : 10000, small ? 100000 : Infinity).slice(0, RK_TOP)
       .map(({ c, v, d }) => ({ c, val: `<span class="pill green">${pctTxt(v)}</span>`, sub: `${fmtG(d)} ${unit} · now ${fmtN(size(c))}` }));
   } else if (L === 'declines') {
     desc = `Most ${isSubs ? 'subscribers' : 'views'} lost in ${wl}`;
-    rows = live.filter((c) => c[growthKey] < 0).sort((a, b) => a[growthKey] - b[growthKey]).slice(0, 10)
+    rows = live.filter((c) => c[growthKey] < 0).sort((a, b) => a[growthKey] - b[growthKey]).slice(0, RK_TOP)
       .map((c) => ({ c, val: `<span class="pill t-neg">${fmtG(c[growthKey])}</span>`, sub: `${fmtN(size(c))} ${unit}` }));
   } else if (L === 'uploads') {
     const k = `uploads${w}d`;
     desc = `Most videos uploaded in ${wl}`;
-    rows = live.filter((c) => c[k] > 0).sort((a, b) => b[k] - a[k] || (b.subscribers || 0) - (a.subscribers || 0)).slice(0, 10)
+    rows = live.filter((c) => c[k] > 0).sort((a, b) => b[k] - a[k] || (b.subscribers || 0) - (a.subscribers || 0)).slice(0, RK_TOP)
       .map((c) => ({ c, val: `<span class="pill plain">${c[k]}${w === 28 && c.uploadsCapped ? '+' : ''} videos</span>`, sub: `${fmtSubs(c.subscribers)} subscribers` }));
   } else if (L === 'new') {
-    desc = 'Added to the tracker in the last 28 days, biggest first';
-    rows = addedCount(28, true).sort((a, b) => (b.subscribers || 0) - (a.subscribers || 0)).slice(0, 10)
-      .map((c) => ({ c, val: `<span class="pill plain">${fmtSubs(c.subscribers)}</span>`, sub: `added ${fmtDate(dayMs(c.addedAt))}` }));
+    desc = 'Added to the tracker in the last 28 days, newest first';
+    rows = addedCount(28, true).sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || '') || (b.subscribers || 0) - (a.subscribers || 0)).slice(0, RK_TOP)
+      .map((c) => ({ c, val: `<span class="pill plain">${fmtDate(dayMs(c.addedAt))}</span>`, sub: `${fmtSubs(c.subscribers)} subscribers` }));
   }
   $('#rk-desc').textContent = desc;
   $('#rk-list').innerHTML = rows.length ? rows.map(({ c, val, sub }, i) => `<a class="rk-row" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}"><span class="n">${i + 1}</span>${avatarHtml(c)}<span class="nm"><b>${esc(c.name)}</b><small>${sub}</small></span>${val}</a>`).join('')
     : `<div class="empty-note">${L === 'new' ? 'No creators added in the last 28 days (this fills in after the next nightly update).' : `Nothing here for ${wl} yet.`}</div>`;
 }
 
+// Growth text for the stat cards: green up, red down, grey when nothing changed
+const gainHtml = (d) => `<b class="${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${fmtG(d)}</b>`;
+// the Active creators card is "pressed" while the list shows only active creators
+function syncActiveCard() {
+  const b = $('#k-active-card'), on = state.filters.upload.size === 1 && state.filters.upload.has('yes');
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  b.title = on ? 'Showing only active creators. Click to show everyone' : `${b.dataset.tip || ''}. Click to show only active creators`;
+}
 function renderKpis() {
   const cs = state.creators;
   const n = cs.length;
@@ -110,19 +126,26 @@ function renderKpis() {
   const yes = cs.filter((c) => c.uploading === 'yes').length;
   const rare = cs.filter((c) => c.uploading === 'rare').length;
   const no = n - yes - rare;
-  const t = trackerTotals(winKey());
+  const w = winKey(), t = trackerTotals(w);
   const added = addedCount(28);
 
   $('#k-count').textContent = n.toLocaleString();
-  $('#k-count-sub').innerHTML = `<b>${n - shorts}</b> longform · <b>${shorts}</b> shorts${added ? ` · <b>+${added}</b> new` : ''}`;
+  $('#k-count-sub').innerHTML = `${(n - shorts).toLocaleString()} longform · ${shorts.toLocaleString()} shorts`;
   $('#k-count-sub').title = added ? `${added} creators added in the last 28 days` : '';
   $('#k-subs').textContent = fmtN(subs);
-  $('#k-subs-sub').innerHTML = t.measured ? `<b>${fmtG(t.subs)}</b> in ${winLabel()}${vsPrev(t.subs, t.prevSubs)}` : `no ${winLabel()} data yet`;
+  $('#k-subs').title = subs.toLocaleString() + ' subscribers';
+  $('#k-subs-sub').innerHTML = t.measured ? `${gainHtml(t.subs)} in ${winLabel()}` : `no ${winLabel()} data yet`;
   $('#k-views').textContent = fmtN(views);
-  $('#k-views-sub').innerHTML = t.measured ? `<b>${fmtG(t.views)}</b> in ${winLabel()}${vsPrev(t.views, t.prevViews)}` : `no ${winLabel()} data yet`;
-  $('#k-active').innerHTML = `${yes}<span class="dim" style="font-size:.55em;font-weight:700"> / ${n}</span>`;
+  $('#k-views').title = views.toLocaleString() + ' views';
+  $('#k-views-sub').innerHTML = t.measured ? `${gainHtml(t.views)} in ${winLabel()}` : `no ${winLabel()} data yet`;
+  $('#k-subs-card').href = `#rankings?l=gains&k=subs&w=${w}`;
+  $('#k-views-card').href = `#rankings?l=gains&k=views&w=${w}`;
+  $('#k-active').textContent = yes.toLocaleString();
+  $('#k-active-sub').textContent = n ? `${Math.round((yes / n) * 100)}%` : '';
+  $('#k-active-card').dataset.tip = `${yes.toLocaleString()} active · ${rare.toLocaleString()} rarely · ${no.toLocaleString()} inactive`;
+  syncActiveCard();
   const pct = (x) => (n ? (x / n) * 100 : 0);
-  $('#k-meter').innerHTML = `<i style="width:${pct(yes)}%;background:var(--green)" title="${yes} active"></i><i style="width:${pct(rare)}%;background:var(--amber)" title="${rare} rarely"></i><i style="width:${pct(no)}%;background:var(--muted);opacity:.5" title="${no} stopped"></i>`;
+  $('#k-meter').innerHTML = `<i style="width:${pct(yes)}%;background:var(--green)"></i><i style="width:${pct(rare)}%;background:var(--amber)"></i><i style="width:${pct(no)}%;background:var(--muted);opacity:.5"></i>`;
 }
 
 function avatarHtml(c, cls = 'av') {
@@ -131,44 +154,34 @@ function avatarHtml(c, cls = 'av') {
     : `<span class="av-ph">${esc((c.name || '?')[0].toUpperCase())}</span>`;
 }
 
-// The strip above the table: top movers / fastest growing / top uploads, all in one row.
-// Growth tabs follow the Period switch (24h / 7d / 28d).
-function spotItems() {
-  const tab = state.spotTab, kind = state.moversKind, w = winLabel();
-  const delta = kind === 'subs' ? subDelta : viewDelta;
-  const link = (c, inner) => `<a class="mover" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}">${inner}</a>`;
-  if (tab === 'movers') {
-    const top = state.creators.filter((c) => !isGone(c)).map((c) => ({ c, d: delta(c) })).filter((x) => x.d != null && x.d > 0).sort((a, b) => b.d - a.d).slice(0, 5);
-    return { sub: `Biggest gains, last ${w}`, empty: `No ${w} growth data yet. It builds up from daily updates.`,
-      html: top.map(({ c, d }, i) => link(c, `<span class="mover-rank">${i + 1}</span>${avatarHtml(c)}<span class="mover-name">${esc(c.name)}</span><span class="pill ${growthTier(d, kind === 'subs' ? 1 : 100)}">${fmtG(d)}</span>`)) };
-  }
-  if (tab === 'fastest') {
-    // % of where they started. Subs: 10K+ channels and more than YouTube's rounding; views: 500K+ views
-    const list = [];
-    for (const c of state.creators) {
-      if (isGone(c)) continue;
-      const d = delta(c), now = kind === 'subs' ? c.subscribers : c.totalViews;
-      if (d == null || d <= 0 || now == null) continue;
-      const base = now - d;
-      if (kind === 'subs' ? base < 10000 || d < 2 * subStep(base) : base < 500000) continue;
-      list.push({ c, d, pct: d / base });
-    }
-    list.sort((a, b) => b.pct - a.pct || b.d - a.d);
-    const pct = (p) => '+' + (p * 100).toFixed(p >= 0.1 ? 0 : 1) + '%';
-    const early = winKey() === 28 && Date.now() < Date.parse(CONFIG.historyStart) + 29 * 864e5;
-    return { sub: `% ${kind === 'subs' ? 'subscribers' : 'views'} gained, last ${w}`,
-      empty: early ? `28-day growth starts on ${new Date(Date.parse(CONFIG.historyStart) + 28 * 864e5).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.` : `No ${w} growth data yet.`,
-      html: list.slice(0, 5).map(({ c, d, pct: p }, i) => link(c, `<span class="mover-rank">${i + 1}</span>${avatarHtml(c)}<span class="mover-name" title="${fmtG(d)} ${kind === 'subs' ? 'subscribers' : 'views'}">${esc(c.name)}</span><span class="pill green">${pct(p)}</span>`)) };
-  }
-  return { sub: '', empty: '', html: [] };
-}
+// The strip above the table: the biggest gains in the chosen period (views or subs), then "View all" → Rankings.
+// It shows as many creators as fit with their whole name (at least 3); phones swipe through all of them.
+const MOVERS_MAX = 8;
 function renderMovers() {
   if (!state.source) return; // keeps "Loading…" until the creator list is in
-  if (state.source === 'none') { $('#movers-list').innerHTML = '<div class="mover-empty">Not available: the creator list didn\'t load.</div>'; return; }
-  const { sub, empty, html } = spotItems();
-  $('#movers-seg').hidden = !['movers', 'fastest'].includes(state.spotTab);
-  $('#movers-win').textContent = sub;
-  $('#movers-list').innerHTML = html.length ? html.join('') : `<div class="mover-empty">${empty}</div>`;
+  const list = $('#movers-list');
+  if (state.source === 'none') { list.innerHTML = '<div class="mover-empty">Not available: the creator list didn\'t load.</div>'; return; }
+  const kind = state.moversKind, w = winKey(), delta = kind === 'subs' ? subDelta : viewDelta;
+  $('#movers-period').value = String(w);
+  $('#movers-all').href = `#rankings?l=gains&k=${kind}&w=${w}`;
+  const top = state.creators.filter((c) => !isGone(c)).map((c) => ({ c, d: delta(c) })).filter((x) => x.d != null && x.d > 0)
+    .sort((a, b) => b.d - a.d).slice(0, MOVERS_MAX);
+  list.innerHTML = top.length ? top.map(({ c, d }, i) => `<a class="mover" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}" title="${esc(c.name)}: ${fmtG(d)} ${kind === 'subs' ? 'subscribers' : 'views'} in ${winLabel()}"><span class="mover-rank">#${i + 1}</span>${avatarHtml(c)}<span class="mover-name">${esc(c.name)}</span><span class="pill green">${fmtG(d)}</span></a>`).join('')
+    : `<div class="mover-empty">No ${winLabel()} growth data yet. It builds up from the nightly updates.</div>`;
+  fitMovers();
+}
+// Hide the movers that would be cut off (a mouse can't swipe); touch screens keep them all and scroll.
+function fitMovers() {
+  const list = $('#movers-list'), items = $$('.mover', list);
+  items.forEach((a) => { a.hidden = false; a.classList.remove('squeeze'); });
+  if (!items.length || matchMedia('(hover: none)').matches) return;
+  const right = list.getBoundingClientRect().right;
+  items.forEach((a, i) => { if (i >= 3 && a.getBoundingClientRect().right > right + 1) a.hidden = true; });
+  // once one is hidden, all after it go too (keeps the order 1, 2, 3 … without gaps)
+  const first = items.findIndex((a) => a.hidden);
+  if (first > 0) items.slice(first).forEach((a) => { a.hidden = true; });
+  // even the top 3 don't fit whole: let their names shorten instead of hiding any
+  if (items.slice(0, 3).some((a) => a.getBoundingClientRect().right > right + 1)) items.slice(0, 3).forEach((a) => a.classList.add('squeeze'));
 }
 
 
@@ -176,7 +189,7 @@ function renderUpdated() {
   const el = $('#upd-text');
   const text = !state.updatedAt ? (state.source ? 'unknown' : 'loading…') : timeAgo(state.updatedAt);
   if (el.textContent !== text) el.textContent = text; // runs every minute: only touch the page when it changes
-  $('#upd-chip').title = state.updatedAt ? 'Last updated ' + new Date(state.updatedAt).toLocaleString() : '';
+  $('#changelog-btn').title = (state.updatedAt ? 'Last updated ' + new Date(state.updatedAt).toLocaleString() + '. ' : '') + "Click for what's new";
 }
 
 /* ═══════════════ HIGHLIGHTS ═══════════════ */

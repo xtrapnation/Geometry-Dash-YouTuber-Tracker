@@ -109,9 +109,21 @@ function wire() {
   $('#movers-seg').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     state.moversKind = b.dataset.kind;
-    $$('#movers-seg button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
+    $$('#movers-seg button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     renderMovers();
   });
+  // the movers' period is the page's period (it also sets the table's growth columns)
+  $('#movers-period').addEventListener('change', (e) => $(`.toolbar .win-pick [data-win="${e.target.value}"]`).click());
+  addEventListener('resize', debounce(fitMovers, 120));
+  // stat cards: Active creators filters the list to active creators (click again to undo)
+  $('#k-active-card').addEventListener('click', () => {
+    const on = state.filters.upload.size === 1 && state.filters.upload.has('yes');
+    state.filters.upload.clear(); if (!on) state.filters.upload.add('yes');
+    renderLangFilter(); renderKpis(); render();
+    if (!on) $('#toolbar').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  });
+  $('#compact-btn').addEventListener('click', toggleCompact);
+  if (document.fonts) document.fonts.ready.then(() => fitMovers());  // names get wider once the web font is in
 
   // toolbar
   const onSearch = debounce(() => render(), 60);
@@ -215,7 +227,7 @@ function wire() {
     const close = () => { $('#share-pop').classList.remove('open'); $('#share-btn').setAttribute('aria-expanded', false); };
     if (b.dataset.share === 'csv') { downloadCsv(); close(); return; }
     syncUrl();
-    const u = new URL(location.href); u.hash = '';
+    const u = new URL(location.search, CONFIG.siteUrl);
     if (await copyText(u.toString())) toast('Link copied. It opens this exact list.', 'ok'); else toast('Couldn\'t copy. Copy the address bar instead.', 'err');
     close();
   });
@@ -297,6 +309,9 @@ function wire() {
   const ro = new ResizeObserver(() => {
     document.documentElement.style.setProperty('--hdr-h', $('#hdr').offsetHeight + 'px');
     document.documentElement.style.setProperty('--tb-h', $('#toolbar').offsetHeight + 'px');
+    // phones: the header slides up by the brand row's height, so only the tabs stay pinned
+    document.documentElement.style.setProperty('--hdr-top-h', $('#tabs').offsetTop + 'px');
+    fitMovers();
   });
   ro.observe($('#hdr')); ro.observe($('#toolbar'));
 
@@ -347,8 +362,7 @@ function wire() {
     else if (b.dataset.cr === 'edit') { $('#dlg-creator').close(); openEdit(c.id); }
     else if (b.dataset.cr === 'share') {
       // the nightly job makes a page per creator (c/<handle>) — those links get a preview card on Discord / X
-      const slug = pageSlug(c);
-      const url = c.medianOf !== undefined && slug ? new URL('c/' + slug, location.origin + location.pathname).href : location.origin + location.pathname + '#c=' + encodeURIComponent(creatorKey(c));
+      const url = creatorLink(c);
       try { await navigator.clipboard.writeText(url); toast('Link copied.', 'ok'); } catch (err) { prompt('Copy this link:', url); }
     }
   });
@@ -381,12 +395,6 @@ function wire() {
   });
   addEventListener('hashchange', routeHash);
   addEventListener('resize', debounce(() => { if ($('#dlg-creator').open) renderCreatorChart(); if (state.view === 'compare') renderCompareChart(); }, 150));
-  $('#spot-tabs').addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    state.spotTab = b.dataset.tab;
-    $$('#spot-tabs button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
-    renderMovers();
-  });
   updateFavBtn();
   $('#visitors-btn').addEventListener('click', openVisitors);
   $('#vis-body').addEventListener('click', (e) => { const b = e.target.closest('#vis-range button'); if (!b) return; vis.range = b.dataset.r === 'all' ? 'all' : Number(b.dataset.r); renderVisitors(); });

@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
-export const MIN = 50_000;
+// thresholds are shared with the website: js/milestones.js
+const Milestones = createRequire(import.meta.url)('../../js/milestones.js');
+// fail loudly (no milestones queued) if the shared file changes shape, instead of comparing against undefined
+if (!Number.isSafeInteger(Milestones?.ANNOUNCE_MIN) || typeof Milestones.crossed !== 'function') {
+  throw new Error('js/milestones.js must export ANNOUNCE_MIN and crossed()');
+}
+
+export const MIN = Milestones.ANNOUNCE_MIN;
 const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000_000;
 const channel = c => /^UC[\w-]{22}$/.test(c?.channelId ?? '');
 const available = c => channel(c) && count(c.subscribers) && (c.goneChecks ?? 0) < 2;
@@ -14,15 +22,7 @@ const observed = (c, asOf) => available(c) && Number.isFinite(c.fetchedAt)
 
 export function crossings(previous, current) {
   if (!count(previous) || !count(current) || current < MIN || current <= previous) return [];
-  const out = [MIN, 75_000].filter(n => previous < n && n <= current);
-  for (const [start, end, step] of [
-    [100_000, 1_000_000, 100_000], [1_250_000, 5_000_000, 250_000],
-    [5_500_000, 10_000_000, 500_000], [11_000_000, current, 1_000_000]
-  ]) {
-    for (let n = Math.max(start, (Math.floor(previous / step) + 1) * step);
-      n <= Math.min(end, current); n += step) out.push(n);
-  }
-  return out;
+  return Milestones.crossed(previous, current);
 }
 
 export function observations(snapshot) {
