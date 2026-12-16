@@ -103,6 +103,12 @@ jobs:
           git pull --rebase --autostash
           git push
 
+      # Tells Bing/Yandex (IndexNow) which pages are new so they're crawled sooner. Free, no account.
+      - name: Ping search engines
+        if: steps.gate.outputs.skip != 'true'
+        continue-on-error: true          # never fails the stats update
+        run: node scripts/indexnow.mjs
+
       - name: Install milestone card dependencies
         if: steps.milestones.outcome == 'success'
         continue-on-error: true
