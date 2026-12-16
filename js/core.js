@@ -29,7 +29,7 @@ const YT = 'https://www.googleapis.com/youtube/v3';
 // Newest first. The header button shows the first version.
 // Newest first. date = when it went live (YYYY-MM-DD), shown in the "What's new" list.
 const UPDATES = [
-  { version: '1.5', date: '2026-12-15', text: 'Now tracking 2,000+ Geometry Dash YouTubers (1,000+ added). Creator pages with graphs, banners and recent videos, compare creators, favourites, stats & rankings, top uploads, shareable links and CSV export. Names and upload status now update automatically.' },
+  { version: '1.5', date: '2026-12-15', text: 'Tabs at the top for Creators, Rankings, Compare, Top uploads and Favourites. Now tracking 2,000+ Geometry Dash YouTubers (1,000+ added). Creator pages with graphs, banners and recent videos, compare creators, favourites, stats & rankings, top uploads, shareable links and CSV export. Names and upload status now update automatically.' },
   { version: '1.4', date: '2026-11-27', text: 'Full redesign, stats now update automatically every day, much faster loading.' },
   { version: '1.3', date: '2026-05-01', text: 'Website redesign, added fastest growing channels, bug fixes.' },
   { version: '1.2', date: '2026-04-30', text: 'Added view/subscriber growth tracking. Added white theme, fixed sorting bugs.' },
@@ -59,6 +59,7 @@ const state = {
   spotTab: 'movers',
   favs: new Set((() => { try { return JSON.parse(localStorage.getItem('gd-favs') || '[]'); } catch (e) { return []; } })()),
   favOnly: false,
+  view: 'creators',  // the tab that's showing: creators, rankings, compare, uploads or favourites
   uploadWin: 1,          // 1, 7 or 28 days for the recent-uploads column
   token: null, isOwner: false,
   editId: null,

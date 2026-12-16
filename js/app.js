@@ -289,7 +289,7 @@ function wire() {
   // keyboard: "/" focuses search, Esc clears it
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
-    if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#search').focus(); }
+    if (e.key === '/' && !typing && !document.querySelector('dialog[open]') && listView()) { e.preventDefault(); $('#search').focus(); }
     if (e.key === 'Escape' && document.activeElement === $('#search') && state.q) { $('#search').value = ''; state.q = ''; render(); }
   });
 
@@ -337,14 +337,13 @@ function wire() {
     const a = e.target.closest('[data-creator]');
     if (!a || a.closest('#tbody') || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    for (const d of ['#dlg-compare', '#dlg-uploads']) if ($(d).open) $(d).close();
     openCreator(a.dataset.creator);
   });
   $('#cr-actions').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-cr]'); if (!b || !cr.c) return;
     const c = cr.c;
     if (b.dataset.cr === 'fav') { toggleFav(c); return; }
-    if (b.dataset.cr === 'compare') { $('#dlg-creator').close(); openCompare([creatorKey(c)]); }
+    if (b.dataset.cr === 'compare') { $('#dlg-creator').close(); cmp.list = [c]; location.hash = 'compare=' + encodeURIComponent(creatorKey(c)); }
     else if (b.dataset.cr === 'edit') { $('#dlg-creator').close(); openEdit(c.id); }
     else if (b.dataset.cr === 'share') {
       // the nightly job makes a page per creator (c/<handle>) — those links get a preview card on Discord / X
@@ -359,16 +358,11 @@ function wire() {
   segPick('#rk-win', (b) => { rk.win = Number(b.dataset.w); renderRankings(); });
   segPick('#rk-kind', (b) => { rk.kind = b.dataset.k; renderRankings(); });
   $('#rk-tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { rk.list = b.dataset.l; renderRankings(); } });
-  $('#rk-list').addEventListener('click', (e) => {
-    const a = e.target.closest('a[data-creator]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault(); $('#dlg-rank').close(); openCreator(a.dataset.creator);
-  });
   segPick('#cr-vtab', (b) => { cr.vtab = b.dataset.v; renderCreatorVideos(); });
   segPick('#cr-metric', (b) => { cr.metric = b.dataset.m; $$('#cr-metric button').forEach((x) => x.classList.toggle('on', x === b)); renderCreatorChart(); });
   segPick('#cr-range', (b) => { cr.range = b.dataset.r; $$('#cr-range button').forEach((x) => x.classList.toggle('on', x === b)); renderCreatorChart(); });
   segPick('#cmp-metric', (b) => { cmp.metric = b.dataset.m; $$('#cmp-metric button').forEach((x) => x.classList.toggle('on', x === b)); renderCompareChart(); });
   segPick('#cmp-range', (b) => { cmp.range = b.dataset.r; $$('#cmp-range button').forEach((x) => x.classList.toggle('on', x === b)); renderCompareChart(); });
-  $('#compare-btn').addEventListener('click', () => openCompare(cmp.list.map(creatorKey)));
   $('#cmp-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; const n = Number(b.dataset.rm); cmp.list = cmp.list.filter((c, i) => i !== n); renderCompare(); });
   const cmpAdd = (key) => { const c = findCreator(key); if (c && cmp.list.length < 4 && !cmp.list.includes(c)) { cmp.list = [...cmp.list, c]; renderCompare(); } $('#cmp-input').value = ''; $('#cmp-sugg').classList.remove('open'); $('#cmp-input').focus(); };
   $('#cmp-input').addEventListener('input', compareSuggest);
@@ -379,25 +373,20 @@ function wire() {
     else if (e.key === 'Escape' && $('#cmp-sugg').classList.contains('open')) { e.preventDefault(); e.stopPropagation(); $('#cmp-sugg').classList.remove('open'); }
   });
   $('#cmp-sugg').addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (b) cmpAdd(b.dataset.add); });
-  $('#dlg-compare').addEventListener('click', (e) => { if (!e.target.closest('.cmp-search')) $('#cmp-sugg').classList.remove('open'); });
-  for (const id of ['#dlg-creator', '#dlg-compare']) $(id).addEventListener('close', () => {
-    // back to the title of whatever is still open underneath, or the page's own
-    if ($('#dlg-creator').open && cr.c) setTitle(`${cr.c.name} – YouTube subscribers & growth`);
-    else if ($('#dlg-compare').open) setTitle(cmp.list.length ? `Compare ${cmp.list.map((c) => c.name).join(' vs ')}` : 'Compare creators');
-    else setTitle('');
-    if (/^#(c=|compare)/.test(location.hash) && !$('#dlg-creator').open && !$('#dlg-compare').open) setHash('');
+  $('#pg-compare').addEventListener('click', (e) => { if (!e.target.closest('.cmp-search')) $('#cmp-sugg').classList.remove('open'); });
+  $('#dlg-creator').addEventListener('close', () => {
+    // back to the tab underneath: its title and its address
+    setTitle(viewTitle());
+    if (/^#c=/.test(location.hash)) setHash(viewHash());
   });
   addEventListener('hashchange', routeHash);
-  addEventListener('resize', debounce(() => { if ($('#dlg-creator').open) renderCreatorChart(); if ($('#dlg-compare').open) renderCompareChart(); }, 150));
+  addEventListener('resize', debounce(() => { if ($('#dlg-creator').open) renderCreatorChart(); if (state.view === 'compare') renderCompareChart(); }, 150));
   $('#spot-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.tab === 'uploads') { openUploads(); return; }
-    if (b.dataset.tab === 'rankings') { openRankings(); return; }
     state.spotTab = b.dataset.tab;
     $$('#spot-tabs button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
     renderMovers();
   });
-  $('#fav-btn').addEventListener('click', () => { state.favOnly = !state.favOnly; updateFavBtn(); render(); });
   updateFavBtn();
   $('#visitors-btn').addEventListener('click', openVisitors);
   $('#vis-body').addEventListener('click', (e) => { const b = e.target.closest('#vis-range button'); if (!b) return; vis.range = b.dataset.r === 'all' ? 'all' : Number(b.dataset.r); renderVisitors(); });
@@ -427,7 +416,7 @@ function wire() {
     const b = e.target.closest('[data-retry]'); if (!b) return;
     if (b.dataset.retry === 'history') {
       if ($('#dlg-creator').open && cr.c) { $('#cr-growth-note').textContent = ''; renderCreatorChart(); fillProfile(cr.c); }
-      if ($('#dlg-compare').open) renderCompareChart();
+      if (state.view === 'compare') renderCompareChart();
     }
     if (b.dataset.retry === 'videos' && cr.c) { $('#cr-videos').innerHTML = '<div class="empty-note">Loading videos…</div>'; fillProfile(cr.c); }
   });

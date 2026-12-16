@@ -82,7 +82,7 @@ function syncRangeUI() {
 }
 
 function clearFilters() {
-  state.q = ''; state.type = ''; state.favOnly = false; updateFavBtn();
+  state.q = ''; state.type = '';
   state.range.subs = null; state.range.views = null;
   syncRangeUI();
   state.filters.upload.clear(); state.filters.lang.clear();
@@ -261,8 +261,7 @@ function toggleFav(c) {
   if (cr.c === c && $('#dlg-creator').open) $('#cr-fav').outerHTML = crFavBtn(c);
 }
 function updateFavBtn() {
-  const b = $('#fav-btn'); const n = state.favs.size;
-  b.classList.toggle('on', state.favOnly); b.setAttribute('aria-pressed', state.favOnly);
+  const n = state.favs.size;
   $('#fav-n').textContent = n ? n : '';
 }
 const crFavBtn = (c) => `<button class="btn${isFav(c) ? ' fav-on' : ''}" type="button" data-cr="fav" id="cr-fav">${isFav(c) ? '★ Favourite' : '☆ <span class="m-hide">Add to favourites</span><span class="m-show">Favourite</span>'}</button>`;
@@ -379,10 +378,10 @@ function emptyText() {
   const failed = state.source === 'none', fav = state.favOnly && !state.favs.size;
   $('#empty-h').textContent = failed ? "Couldn't load the creator list" : fav ? 'No favourites yet' : 'No creators match';
   $('#empty-p').textContent = failed ? `${loadErrorText(state.loadError)} Check your connection, then try again.`
-    : fav ? 'Hover a creator and click ☆ to add them. Favourites are saved in this browser.' : 'Try a different search or clear the filters.';
+    : fav ? 'Click the ☆ next to a creator, or Favourite on their page, to add them here. Favourites are saved in this browser.' : 'Try a different search or clear the filters.';
   $('#retry-load').hidden = !failed;
-  $('#empty [data-clear]').hidden = failed;
-  $('#empty .empty-suggest').hidden = failed;
+  $('#empty [data-clear]').hidden = failed || fav;
+  $('#empty .empty-suggest').hidden = failed || fav;
 }
 function render() {
   emptyText();
