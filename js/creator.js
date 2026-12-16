@@ -39,6 +39,7 @@ function openCreator(key, push = true) {
   const c = findCreator(key);
   if (!c) return;
   cr.c = c;
+  trackVisit('creator', c.channelId);
   setTitle(`${c.name} – YouTube subscribers & growth`);
   const tags = `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>` + `<span class="tag lang">${esc(c.language || 'English')}</span>`;
   $('#cr-id').innerHTML = `${c.avatar ? `<img class="av" src="${esc(avatarUrl(c.avatar))}" alt="" referrerpolicy="no-referrer" data-initial="${esc((c.name || '?')[0].toUpperCase())}">` : `<span class="av-ph">${esc((c.name || '?')[0].toUpperCase())}</span>`}
@@ -336,6 +337,7 @@ const viewHash = () => (state.view === 'creators' ? '' : state.view === 'compare
 const listView = () => state.view === 'creators' || state.view === 'favourites';
 function showView(v) {
   const prev = state.view;
+  trackVisit('view', v);
   state.view = v;
   document.body.dataset.view = v;
   $$('#tabs a').forEach((a) => { const on = a.dataset.view === v; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });

@@ -56,9 +56,55 @@ async function sendSuggestion() {
 // Time is only counted while the tab is in front and being used (a click, scroll or key in the last 2 minutes).
 // Each visit sends a small record when it starts and again when the tab is hidden or closed; the nightly job
 // adds them up (scripts/analytics.mjs). Your own visits aren't counted once you've signed in on that browser.
+// Besides time, a visit records: where it came from (the referring site's name only, or a ?ref= tag on the link),
+// the first page, which tabs were used, how many creators were opened (and which, up to 8), how many searches
+// (not what was searched), the browser's language and time zone. Nothing that identifies a person.
+const VISIT_TABS = { creators: 1, rankings: 2, uploads: 4, compare: 8, milestones: 16, favourites: 32 };
+const visitEarly = { tb: 0, co: 0, se: 0, cv: [] };     // what happened before counting started (first page load)
+let visitOn = false, visitSearchTimer = 0, visitLastSearch = '';
+function visitApply(x, kind, val) {
+  if (kind === 'view') x.tb |= VISIT_TABS[val] || 0;
+  else if (kind === 'search') x.se = Math.min(999, x.se + 1);
+  else if (kind === 'creator') {
+    x.co = Math.min(999, x.co + 1);
+    if (/^UC[\w-]{22}$/.test(val || '') && !x.cv.includes(val) && x.cv.length < 8) x.cv.push(val);
+  }
+}
+function trackVisit(kind, val) {
+  try {
+    if (!visitOn) { visitApply(visitEarly, kind, val); return; }
+    const cur = JSON.parse(localStorage.getItem('gd-visit') || 'null');
+    if (!cur?.x) return;
+    visitApply(cur.x, kind, val);
+    localStorage.setItem('gd-visit', JSON.stringify(cur));
+  } catch (e) {}
+}
+// a search counts once the box has settled for 1.5 s on 2+ characters (only the count is kept, never the text)
+function trackSearch(q) {
+  clearTimeout(visitSearchTimer);
+  q = (q || '').trim().toLowerCase();
+  if (q.length < 2) { visitLastSearch = ''; return; }
+  visitSearchTimer = setTimeout(() => { if (q !== visitLastSearch) { visitLastSearch = q; trackVisit('search'); } }, 1500);
+}
+function visitSource() {
+  const p = new URLSearchParams(location.search);
+  const tag = (p.get('ref') || p.get('utm_source') || '').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 24);
+  if (tag) return tag;
+  let u;
+  try { u = new URL(document.referrer); } catch (e) { return 'direct'; }
+  const h = u.hostname.replace(/^(www|m|l|lm|old|new)\./, '');
+  if (h === location.hostname) return u.pathname.includes('/c/') ? 'creator page' : 'direct';
+  const known = [[/(^|\.)google\./, 'google'], [/(^|\.)bing\.com$/, 'bing'], [/duckduckgo\.com$/, 'duckduckgo'], [/(^|\.)yahoo\./, 'yahoo'],
+    [/yandex\./, 'yandex'], [/(^|\.)(youtube\.com|youtu\.be)$/, 'youtube'], [/reddit\.com$/, 'reddit'], [/discord(app)?\.com$/, 'discord'],
+    [/^(t\.co|twitter\.com|x\.com)$/, 'x'], [/github\.com$/, 'github'], [/(chatgpt\.com|openai\.com)$/, 'chatgpt'], [/perplexity\.ai$/, 'perplexity'],
+    [/tiktok\.com$/, 'tiktok'], [/(facebook\.com|fb\.com)$/, 'facebook'], [/instagram\.com$/, 'instagram'], [/gdbrowser\.com$/, 'gdbrowser']];
+  for (const [re, name] of known) if (re.test(h)) return name;
+  return h.slice(0, 24) || 'direct';
+}
 function startVisitCounting() {
   try {
-    if (localStorage.getItem('gd-notrack') || navigator.webdriver || /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|embedly/i.test(navigator.userAgent)) return;
+    // never count local copies of the site (testing), only the real one
+    if (!/github\.io$/.test(location.hostname) || localStorage.getItem('gd-notrack') || navigator.webdriver || /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|embedly/i.test(navigator.userAgent)) return;
   } catch (e) { return; }
   const GAP = 30 * 60e3, TICK = 15e3;
   const rnd = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 20);
@@ -67,16 +113,37 @@ function startVisitCounting() {
   if (!vid) { vid = rnd(); localStorage.setItem('gd-vid', vid); }
   const load = () => { try { return JSON.parse(localStorage.getItem('gd-visit') || 'null'); } catch (e) { return null; } };
   const save = (x) => { try { localStorage.setItem('gd-visit', JSON.stringify(x)); } catch (e) {} };
+  // until the Firestore rule allows the extra fields, fall back to the basic record (checked again after a day)
+  const basicOnly = () => { const t = Number(localStorage.getItem('gd-vbasic') || 0); return t && Date.now() - t < 864e5; };
+  const post = (id, fields) => fetch(`${FS_ROOT}/visits?documentId=${id}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
   const send = (v) => {
-    if (v.n > 40 || v.sent === v.active) return;
-    const n = v.n++; v.sent = v.active; save(v);
-    const fields = { v: { stringValue: vid }, s: { stringValue: v.id }, t: { integerValue: String(v.start) }, d: { integerValue: String(Math.round(v.active)) },
+    const xs = JSON.stringify(v.x || null);
+    if (v.n > 40 || (v.sent === v.active && v.sx === xs)) return;
+    const n = v.n++; v.sent = v.active; v.sx = xs; save(v);
+    const base = { v: { stringValue: vid }, s: { stringValue: v.id }, t: { integerValue: String(v.start) }, d: { integerValue: String(Math.round(v.active)) },
       n: { integerValue: String(n) }, m: { booleanValue: matchMedia('(pointer: coarse)').matches }, nw: { booleanValue: !!v.nw } };
-    fetch(`${FS_ROOT}/visits?documentId=${v.id}-${n}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) }).catch(() => {});
+    const x = v.x || {};
+    const str = (s) => ({ stringValue: String(s || '') }), int = (k) => ({ integerValue: String(Math.max(0, Math.min(999, x[k] | 0))) });
+    const full = { ...base, r: str(x.r), l: str(x.l), tb: int('tb'), co: int('co'), se: int('se'), cv: str((x.cv || []).join(',')), lg: str(x.lg), z: str(x.z) };
+    if (basicOnly() || !v.x) { post(`${v.id}-${n}`, base).catch(() => {}); return; }
+    post(`${v.id}-${n}`, full).then((r) => {
+      if (r.status === 403 || r.status === 400) { try { localStorage.setItem('gd-vbasic', String(Date.now())); } catch (e) {} post(`${v.id}-${n}`, base).catch(() => {}); }
+    }).catch(() => {});
   };
-  const begin = (now, nw) => { const v = { id: rnd(), start: now, last: now, active: 0, n: 0, sent: -1, nw }; save(v); send(v); return v; };
+  const begin = (now, nw, early) => {
+    const h = location.hash.slice(1);
+    const land = /^c=/.test(h) ? 'creator' : (h.match(/^(rankings|uploads|compare|milestones|favourites)/) || [])[1] || 'creators';
+    let z = ''; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    const x = { r: visitSource(), l: land, tb: 0, co: 0, se: 0, cv: [], lg: (navigator.language || '').slice(0, 12), z: z.slice(0, 40) };
+    if (early) { x.tb = early.tb; x.co = early.co; x.se = early.se; x.cv = early.cv.slice(0, 8); }
+    x.tb |= VISIT_TABS[land] || 0;
+    const v = { id: rnd(), start: now, last: now, active: 0, n: 0, sent: -1, nw, x }; save(v); send(v); return v;
+  };
   let v = load();
-  if (!v || Date.now() - v.last > GAP) v = begin(Date.now(), firstEver);
+  if (!v || Date.now() - v.last > GAP) v = begin(Date.now(), firstEver, visitEarly);
+  else if (v.x) { for (const k of ['tb']) v.x[k] |= visitEarly[k]; v.x.co = Math.min(999, v.x.co + visitEarly.co); v.x.se = Math.min(999, v.x.se + visitEarly.se);
+    for (const id of visitEarly.cv) if (!v.x.cv.includes(id) && v.x.cv.length < 8) v.x.cv.push(id); save(v); }   // a reload in the same visit
+  visitOn = true;
   let lastInput = Date.now();
   const touch = () => { lastInput = Date.now(); };
   for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart']) addEventListener(ev, touch, { passive: true, capture: true });
@@ -85,7 +152,7 @@ function startVisitCounting() {
     const now = Date.now();
     if (document.visibilityState !== 'visible' || now - lastInput > 120e3) return;
     let cur = load();
-    if (!cur || now - cur.last > GAP) cur = begin(now, false);      // back after a long break with the tab still open
+    if (!cur || now - cur.last > GAP) cur = begin(now, false, { tb: VISIT_TABS[state.view] || 0, co: 0, se: 0, cv: [] });   // back after a long break with the tab still open
     cur.active += TICK / 1000; cur.last = now; save(cur);
     if (now - lastFlush > 5 * 60e3) { lastFlush = now; send(cur); }
   }, TICK);

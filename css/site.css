@@ -1228,3 +1228,16 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
   .tb-right { gap: 6px; }
 }
 .cr-stat .s b.flat { color: var(--muted); font-weight: 600; }
+
+/* Visitors window: detail lists (sources, pages, creators) need room for longer names */
+.vis-buckets .vis-b { grid-template-columns: minmax(92px, 42%) 1fr 44px; }
+.vis-b > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vis-b a { color: var(--text); text-decoration: none; }
+.vis-b a:hover { color: var(--accent); text-decoration: underline; }
+.vis-recent { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.vis-recent .vis-table th { position: sticky; top: 0; background: var(--surface-2); z-index: 1; }
+.vis-recent .vis-table td, .vis-recent .vis-table th { text-align: left; }
+.vis-recent .vis-wrap { white-space: normal; min-width: 120px; }
+.vis-recent a { color: var(--text); text-decoration: none; }
+.vis-recent a:hover { color: var(--accent); text-decoration: underline; }
+.vis-new { font-size: 10px; font-weight: 700; color: var(--green, #2ecc71); text-transform: uppercase; letter-spacing: .03em; }

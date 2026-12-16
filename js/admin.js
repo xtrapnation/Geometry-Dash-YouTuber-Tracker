@@ -294,6 +294,8 @@ function renderVisitors() {
   const bt = bucket(rangePeople, [[0, 59, 'under 1 min'], [60, 299, '1–5 min'], [300, 1799, '5–30 min'], [1800, 7199, '30 min–2 h'], [7200, 1e12, '2 h+']], (p) => p.sec);
   const bars = (rows) => { const m = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([l, n]) => `<div class="vis-b"><span>${l}</span><span class="track"><i style="width:${(n / m) * 100}%"></i></span><b>${n.toLocaleString()}</b></div>`).join(''); };
   const top = [...rangePeople].sort((a, b) => b.sec - a.sec).slice(0, 15);
+  const detail = visitDetailHtml(inRange.map(([, x]) => x), bars);
+  const recent = recentVisitsHtml(A);
   const d = (x) => new Date(x + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   body.innerHTML = `
     <div class="vis-bar"><div class="seg" id="vis-range">${[[30, '30 days'], [90, '90 days'], ['all', 'All time']].map(([r, l]) => `<button data-r="${r}" class="${vis.range === r ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -315,6 +317,8 @@ function renderVisitors() {
       <div><div class="vis-sec">Visits per person</div><div class="vis-buckets">${bars(bv)}</div></div>
       <div><div class="vis-sec">Time spent per person</div><div class="vis-buckets">${bars(bt)}</div></div>
     </div>
+    ${detail}
+    ${recent}
     <div class="vis-sec">Most active visitors<span>anonymous ids, no personal data</span></div>
     <table class="vis-table"><thead><tr><th>Visitor</th><th>Visits</th><th>Days active</th><th>Total time</th><th class="opt">Per visit</th><th class="opt">First seen</th><th>Last seen</th></tr></thead>
       <tbody>${top.map((p) => `<tr><td><code>#${esc(p.id.slice(0, 6))}</code></td><td>${p.visits}</td><td>${p.days}</td><td>${fmtTime(p.sec)}</td><td class="opt">${fmtTime(p.sec / Math.max(1, p.visits))}</td><td class="opt">${d(p.first)}</td><td>${d(p.last)}</td></tr>`).join('')}</tbody></table>`;
@@ -322,6 +326,71 @@ function renderVisitors() {
     { name: 'Visitors', color: 'var(--accent)', pts: inRange.map(([day, x]) => [dayMs(day), x.visitors]) },
     { name: 'Visits', color: 'var(--gold)', pts: inRange.map(([day, x]) => [dayMs(day), x.visits]) },
   ], fmtN, false, { zero: true });
+}
+
+// Where visitors come from, what they use and who they look at (visits recorded since this detail was added)
+const VIS_SRC = { direct: 'Direct / bookmark', google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo', yandex: 'Yandex', youtube: 'YouTube',
+  reddit: 'Reddit', discord: 'Discord', x: 'X / Twitter', github: 'GitHub', chatgpt: 'ChatGPT', perplexity: 'Perplexity', tiktok: 'TikTok',
+  facebook: 'Facebook', instagram: 'Instagram', gdbrowser: 'GDBrowser', 'creator page': 'A creator page on this site' };
+const VIS_LAND = { creators: 'Creators list', creator: 'A creator (shared link)', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare',
+  milestones: 'Milestones', favourites: 'Favourites' };
+const VIS_TABS = { creators: 'Creators', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare', milestones: 'Milestones', favourites: 'Favourites' };
+function visitDetailHtml(rows, bars) {
+  const sum = (k) => rows.reduce((a, d) => a + (d[k] || 0), 0);
+  const merge = (k) => { const m = {}; for (const d of rows) for (const [n, c] of Object.entries(d[k] || {})) m[n] = (m[n] || 0) + c; return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const visits = sum('detailed');
+  if (!visits) return `<div class="vis-sec">Where visitors come from</div><div class="rev-empty">Sources, pages, tabs, creators viewed, languages and regions are recorded for visits from now on (once the updated <b>visits</b> rule is published in Firebase). They show up here the morning after.</div>`;
+  const pct = (n) => Math.round((n / visits) * 100) + '%';
+  const list = (entries, label, max = 10) => { const r = entries.slice(0, max).map(([k, n]) => [label(k), n]); return r.length ? bars(r) : '<div class="empty-note">Nothing yet</div>'; };
+  let langName = (c) => c; try { const dn = new Intl.DisplayNames(undefined, { type: 'language' }); langName = (c) => { try { return dn.of(c) || c; } catch (e) { return c; } }; } catch (e) {}
+  const tzName = (z) => { const parts = z.split('/'); return parts.length > 1 ? `${parts[parts.length - 1].replace(/_/g, ' ')} (${parts[0]})` : z; };
+  const byId = new Map(state.creators.map((c) => [c.channelId, c]));
+  const cre = merge('cre').slice(0, 15);
+  const lens = [0, 1, 2, 3, 4].map((i) => rows.reduce((a, d) => a + (d.lengths?.[i] || 0), 0));
+  const tile = (l, v, sub) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  return `
+    <div class="vis-sec">What visitors do<span>${visits.toLocaleString()} visit${visits === 1 ? '' : 's'} with detail in this range</span></div>
+    <div class="vis-kpis">
+      ${tile('Creators opened', (sum('opened') / visits).toFixed(1), 'per visit')}
+      ${tile('Searches', (sum('searches') / visits).toFixed(1), 'per visit')}
+      ${tile('Left in <10 s', pct(lens[0]), 'of visits')}
+      ${tile('Stayed 5 min+', pct(lens[3] + lens[4]), 'of visits')}
+    </div>
+    <div class="vis-cols">
+      <div><div class="vis-sec">Where they come from</div><div class="vis-buckets">${list(merge('src'), (k) => esc(VIS_SRC[k] || k))}</div></div>
+      <div><div class="vis-sec">First page</div><div class="vis-buckets">${list(merge('land'), (k) => esc(VIS_LAND[k] || k))}</div></div>
+    </div>
+    <div class="vis-cols">
+      <div><div class="vis-sec">Tabs used<span>share of visits</span></div><div class="vis-buckets">${list(merge('tabs').map(([k, n]) => [k, n]), (k) => esc(VIS_TABS[k] || k)).replace(/<b>(\d[\d,]*)<\/b>/g, (m, n) => `<b>${pct(Number(n.replace(/,/g, '')))}</b>`)}</div></div>
+      <div><div class="vis-sec">Visit length</div><div class="vis-buckets">${bars([['under 10 s', lens[0]], ['10 s–1 min', lens[1]], ['1–5 min', lens[2]], ['5–30 min', lens[3]], ['30 min+', lens[4]]])}</div></div>
+    </div>
+    <div class="vis-sec">Most viewed creators<span>creator windows opened, once per visit</span></div>
+    <div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => { const c = byId.get(id); return [c ? `<a href="#c=${esc(id)}" data-vis-cr>${esc(c.name)}</a>` : `<code>${esc(id.slice(0, 10))}…</code>`, n]; })) : '<div class="empty-note">No creators opened yet</div>'}</div>
+    <div class="vis-cols">
+      <div><div class="vis-sec">Languages<span>browser setting</span></div><div class="vis-buckets">${list(merge('lang'), (k) => esc(langName(k)))}</div></div>
+      <div><div class="vis-sec">Regions<span>from the browser's time zone, no location</span></div><div class="vis-buckets">${list(merge('tz'), (k) => esc(tzName(k)))}</div></div>
+    </div>`;
+}
+
+// Every visit from the last 3 days (kept that long before being added into the totals), newest first.
+// Start time is exact; "active" is time the tab was in front and being used, so it isn't an exact leave time.
+function recentVisitsHtml(A) {
+  const rows = Object.values(A.raw || {}).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) return '';
+  const byId = new Map(state.creators.map((c) => [c.channelId, c]));
+  const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const tabs = (tb) => Object.entries(VISIT_TABS).filter(([, bit]) => tb & bit).map(([k]) => VIS_TABS[k]).join(', ');
+  const cres = (cv) => (cv || []).map((id) => byId.get(id)).filter(Boolean).map((c) => `<a href="#c=${esc(c.channelId)}" data-vis-cr>${esc(c.name)}</a>`).join(', ');
+  const tr = ([v, t, sec, mob, nw, x]) => `<tr><td>${when(t)}</td><td>${fmtTime(sec)}</td><td><code>#${esc(v.slice(0, 6))}</code>${nw ? ' <span class="vis-new">new</span>' : ''}</td>
+    <td class="opt">${mob ? 'Phone' : 'Desktop'}</td><td>${x ? esc(VIS_SRC[x.r] || x.r) : '–'}</td><td class="opt">${x ? esc(VIS_LAND[x.l] || x.l) : '–'}</td>
+    <td class="opt vis-wrap">${x ? esc(tabs(x.tb)) || '–' : '–'}</td><td class="vis-wrap">${x ? (x.co ? `${x.co}${x.cv?.length ? ': ' + cres(x.cv) : ''}` : '0') : '–'}</td><td class="opt">${x?.se ? x.se : x ? '0' : '–'}</td></tr>`;
+  const SHOW = 50;
+  return `
+    <div class="vis-sec">Recent visits<span>last 3 days · start time is exact, active time = tab in front and in use · your time</span></div>
+    <div class="vis-recent"><table class="vis-table"><thead><tr><th>Started</th><th>Active</th><th>Visitor</th><th class="opt">Device</th><th>From</th><th class="opt">First page</th><th class="opt">Tabs</th><th>Creators opened</th><th class="opt">Searches</th></tr></thead>
+      <tbody>${rows.slice(0, SHOW).map(tr).join('')}</tbody>
+      ${rows.length > SHOW ? `<tbody class="vis-more" hidden>${rows.slice(SHOW).map(tr).join('')}</tbody>` : ''}</table></div>
+    ${rows.length > SHOW ? `<button class="btn sm" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString()} visits</button>` : ''}`;
 }
 
 /* ═══════════════ ADMIN: EDIT ═══════════════ */
