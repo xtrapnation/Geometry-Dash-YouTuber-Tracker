@@ -4,6 +4,8 @@
 //   v  = anonymous visitor id (random, made in the browser, no personal data)
 //   s  = visit id   t = visit start (ms)   d = active seconds so far   n = how many times this visit reported
 //   m  = on a phone   nw = first visit ever from this browser
+//   (optional, newer visits) r = source (referring site's name or ?ref= tag)   l = first page   tb = tabs used (bits)
+//   co = creators opened   se = searches   cv = up to 8 opened channel ids   lg = browser language   z = time zone
 // A visit sends a record when it starts and again when the tab is hidden / closed (with the time so far),
 // so the last record of a visit has its full length.
 //
@@ -11,9 +13,11 @@
 // shown in the site's Visitors window), then deletes the records it read.
 //
 // tracker/analytics → field `json` (a string), holding:
-//   days:     { "YYYY-MM-DD": { visitors, visits, newVisitors, seconds, mobile, hours: [24 visits by Pacific hour] } }
+//   days:     { "YYYY-MM-DD": { visitors, visits, newVisitors, seconds, mobile, hours: [24 visits by Pacific hour],
+//               detailed: visits with the extra fields, opened, searches, lengths: [visits <10s, <1m, <5m, <30m, 30m+],
+//               src, land, tabs, cre, lang, tz: { name: visits } (each kept to its top entries) } }
 //   visitors: { id: [firstDay, lastDay, visits, seconds, daysActive] }   (finished visits only; dropped after 180 idle days)
-//   raw:      { visitId: [visitorId, start, seconds, mobile, new] }     (visits from the last 3 days, still settling)
+//   raw:      { visitId: [visitorId, start, seconds, mobile, new, extras|null] }  (visits from the last 3 days, still settling)
 //
 // Env: FIREBASE_SERVICE_ACCOUNT (required unless DRY_RUN=1), DRY_RUN=1 (read + tally, write/delete nothing)
 
@@ -37,6 +41,24 @@ async function getAccessToken(sa) {
   return (await r.json()).access_token;
 }
 const val = (v) => (!v ? null : 'integerValue' in v ? Number(v.integerValue) : 'stringValue' in v ? v.stringValue : 'booleanValue' in v ? v.booleanValue : 'doubleValue' in v ? Number(v.doubleValue) : null);
+
+// the extra fields of one record, merged with what earlier records of the same visit said
+const clip = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
+const num = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(999, Math.round(x))) : 0);
+function mergeExtras(old, f) {
+  if (!('r' in f) && !('tb' in f)) return old || null;                 // an older-style record
+  const cv = clip(val(f.cv), 200).split(',').filter((id) => /^UC[\w-]{22}$/.test(id));
+  return {
+    r: old?.r || clip(val(f.r), 24) || 'direct', l: old?.l || clip(val(f.l), 16) || 'creators',
+    tb: (old?.tb || 0) | num(val(f.tb)), co: Math.max(old?.co || 0, num(val(f.co))), se: Math.max(old?.se || 0, num(val(f.se))),
+    cv: [...new Set([...(old?.cv || []), ...cv])].slice(0, 8), lg: old?.lg || clip(val(f.lg), 12), z: old?.z || clip(val(f.z), 40),
+  };
+}
+const TOP = { src: 40, land: 12, tabs: 8, cre: 60, lang: 30, tz: 60 };
+const TAB_BITS = { creators: 1, rankings: 2, uploads: 4, compare: 8, milestones: 16, favourites: 32 };
+const bump = (m, k, n = 1) => { if (k) m[k] = (m[k] || 0) + n; };
+const trim = (m, n) => Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, n));
+const lengthBucket = (sec) => (sec < 10 ? 0 : sec < 60 ? 1 : sec < 300 ? 2 : sec < 1800 ? 3 : 4);
 
 async function main() {
   const now = Date.now();
@@ -66,7 +88,7 @@ async function main() {
       const v = val(f.v), s = val(f.s), t = val(f.t), sec = val(f.d);
       if (!v || !s || !t || t > now + 36e5 || t < now - 30 * DAY) continue;      // junk or very old
       const old = A.raw[s];
-      A.raw[s] = [v, old ? Math.min(old[1], t) : t, Math.max(old?.[2] || 0, Math.min(sec || 0, 6 * 3600)), !!val(f.m), !!val(f.nw) || !!old?.[4]];
+      A.raw[s] = [v, old ? Math.min(old[1], t) : t, Math.max(old?.[2] || 0, Math.min(sec || 0, 6 * 3600)), !!val(f.m), !!val(f.nw) || !!old?.[4], mergeExtras(old?.[5], f)];
     }
     pageToken = j.nextPageToken || '';
   } while (pageToken && names.length < 60000);
@@ -76,18 +98,31 @@ async function main() {
   // 3. daily totals, rebuilt from the unsettled visits. Days past the 3-day window are final; a late record
   //    for one of those is added on top instead of replacing it.
   const byDay = {};
-  for (const [v, t, sec, mob, nw] of Object.values(A.raw)) {
+  for (const [v, t, sec, mob, nw, x] of Object.values(A.raw)) {
     const day = pacificDay(t);
-    const d = byDay[day] || (byDay[day] = { ids: new Set(), visits: 0, newVisitors: new Set(), seconds: 0, mobile: 0, hours: Array(24).fill(0) });
+    const d = byDay[day] || (byDay[day] = { ids: new Set(), visits: 0, newVisitors: new Set(), seconds: 0, mobile: 0, hours: Array(24).fill(0),
+      detailed: 0, opened: 0, searches: 0, lengths: [0, 0, 0, 0, 0], src: {}, land: {}, tabs: {}, cre: {}, lang: {}, tz: {} });
     d.ids.add(v); d.visits++; d.seconds += sec; if (mob) d.mobile++; if (nw) d.newVisitors.add(v);
     d.hours[pacificHour(t)]++;
+    d.lengths[lengthBucket(sec)]++;
+    if (x) {                                       // visits from the newer site version carry more detail
+      d.detailed++; d.opened += x.co || 0; d.searches += x.se || 0;
+      bump(d.src, x.r || 'direct'); bump(d.land, x.l || 'creators'); bump(d.lang, x.lg); bump(d.tz, x.z);
+      for (const [name, bit] of Object.entries(TAB_BITS)) if (x.tb & bit) bump(d.tabs, name);
+      for (const id of x.cv || []) bump(d.cre, id);
+    }
   }
+  const MAPS = Object.keys(TOP), SUMS = ['visitors', 'visits', 'newVisitors', 'seconds', 'mobile', 'detailed', 'opened', 'searches'];
   for (const [day, d] of Object.entries(byDay)) {
-    const row = { visitors: d.ids.size, visits: d.visits, newVisitors: d.newVisitors.size, seconds: d.seconds, mobile: d.mobile, hours: d.hours };
+    const row = { visitors: d.ids.size, visits: d.visits, newVisitors: d.newVisitors.size, seconds: d.seconds, mobile: d.mobile, hours: d.hours,
+      detailed: d.detailed, opened: d.opened, searches: d.searches, lengths: d.lengths };
+    for (const k of MAPS) row[k] = trim(d[k], TOP[k]);
     const old = A.days[day];
     if (day < settleBefore && old && A.finalDays?.includes(day)) {
-      for (const k of ['visitors', 'visits', 'newVisitors', 'seconds', 'mobile']) old[k] += row[k];
+      for (const k of SUMS) old[k] = (old[k] || 0) + row[k];
       old.hours = old.hours.map((n, h) => n + row.hours[h]);
+      old.lengths = (old.lengths || [0, 0, 0, 0, 0]).map((n, i) => n + row.lengths[i]);
+      for (const k of MAPS) { const m = { ...(old[k] || {}) }; for (const [name, n] of Object.entries(row[k])) bump(m, name, n); old[k] = trim(m, TOP[k]); }
     } else A.days[day] = row;
   }
   A.finalDays = Object.keys(A.days).filter((d) => d < settleBefore).sort().slice(-5);   // recently finalised days

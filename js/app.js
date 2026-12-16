@@ -127,7 +127,7 @@ function wire() {
 
   // toolbar
   const onSearch = debounce(() => render(), 60);
-  $('#search').addEventListener('input', (e) => { state.q = e.target.value.trim(); onSearch(); });
+  $('#search').addEventListener('input', (e) => { state.q = e.target.value.trim(); onSearch(); trackSearch(state.q); });
   $('#type-seg').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     state.type = b.dataset.type;
@@ -397,7 +397,8 @@ function wire() {
   addEventListener('resize', debounce(() => { if ($('#dlg-creator').open) renderCreatorChart(); if (state.view === 'compare') renderCompareChart(); }, 150));
   updateFavBtn();
   $('#visitors-btn').addEventListener('click', openVisitors);
-  $('#vis-body').addEventListener('click', (e) => { const b = e.target.closest('#vis-range button'); if (!b) return; vis.range = b.dataset.r === 'all' ? 'all' : Number(b.dataset.r); renderVisitors(); });
+  $('#vis-body').addEventListener('click', (e) => { if (e.target.closest('[data-vis-cr]')) { $('#dlg-visitors').close(); return; }
+    if (e.target.closest('#vis-more-btn')) { $('#vis-body .vis-more').hidden = false; e.target.closest('#vis-more-btn').remove(); return; } const b = e.target.closest('#vis-range button'); if (!b) return; vis.range = b.dataset.r === 'all' ? 'all' : Number(b.dataset.r); renderVisitors(); });
   // suggest
   $('#suggest-btn').addEventListener('click', openSuggest);
   document.addEventListener('click', (e) => { const a = e.target.closest('[data-suggest]'); if (a) { e.preventDefault(); openSuggest(); } });
