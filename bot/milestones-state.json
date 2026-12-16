@@ -8163,13 +8163,18 @@
       "channelId": "UCn_9mH91rLWez9SZ6AdjfYg",
       "milestone": 2250000,
       "detectedAt": "2026-12-16T08:09:19.804Z",
-      "status": "queued"
+      "status": "notified",
+      "issue": "https://github.com/xtrapnation/Geometry-Dash-YouTuber-Tracker/issues/1",
+      "notifiedAt": "2026-12-16T08:10:37.874Z"
     },
     "UCf7WRObBwzI9SU85-0vJICQ:50000": {
       "channelId": "UCf7WRObBwzI9SU85-0vJICQ",
       "milestone": 50000,
       "detectedAt": "2026-12-16T08:09:19.804Z",
-      "status": "queued"
+      "status": "notified",
+      "issue": "https://github.com/xtrapnation/Geometry-Dash-YouTuber-Tracker/issues/2",
+      "notifiedAt": "2026-12-16T08:10:40.832Z"
     }
-  }
+  },
+  "pinged": {}
 }
