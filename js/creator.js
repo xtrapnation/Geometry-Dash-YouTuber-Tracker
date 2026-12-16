@@ -6,7 +6,7 @@
 const ups = { win: 1, kind: 'shorts' };
 const fmtDur = (s) => (s == null ? '' : s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 function openUploads() {
-  if (!$('#dlg-uploads').open) $('#dlg-uploads').showModal();
+  showView('uploads');
   renderUploads();
 }
 function renderUploads() {
@@ -15,7 +15,8 @@ function renderUploads() {
   const h = highlightsData;
   const at = h?.updatedAt ? Date.parse(h.updatedAt) : Date.now();
   const byCh = new Map(state.creators.filter((c) => c.channelId).map((c) => [c.channelId, c]));
-  const list = (h?.topUploads || []).filter((v) => byCh.has(v.c) && v.at >= at - ups.win * 864e5 && (v.dur <= 180) === (ups.kind === 'shorts')).sort((a, b) => b.views - a.views).slice(0, 10);
+  if (!h) { $('#up-list').innerHTML = `<div class="rev-empty">${highlightsLoaded ? 'Top uploads show up after the nightly update.' : 'Loading…'}</div>`; $('#up-note').textContent = ''; return; }
+  const list = (h.topUploads || []).filter((v) => byCh.has(v.c) && v.at >= at - ups.win * 864e5 && (v.dur <= 180) === (ups.kind === 'shorts')).sort((a, b) => b.views - a.views).slice(0, 10);
   $('#up-list').innerHTML = list.length ? list.map((v, i) => {
     const c = byCh.get(v.c);
     const url = `https://www.youtube.com/${ups.kind === 'shorts' ? 'shorts/' : 'watch?v='}${encodeURIComponent(v.v)}`;
@@ -259,10 +260,10 @@ const CMP_COLORS = ['var(--accent)', 'var(--gold)', 'var(--rose)', 'var(--green)
 const cmp = { list: [], metric: 'vd', range: '30' };
 function openCompare(keys = [], push = true) {
   cmp.list = [...new Set(keys)].map(findCreator).filter(Boolean).slice(0, 4);
-  const d = $('#dlg-compare');
-  if (!d.open) d.showModal();
+  showView('compare');
   renderCompare(push);
-  if (cmp.list.length < 4) setTimeout(() => $('#cmp-input').focus(), 50);
+  // a phone would pop its keyboard up over the page, so only focus with a mouse
+  if (cmp.list.length < 4 && matchMedia('(hover: hover)').matches) setTimeout(() => $('#cmp-input').focus(), 50);
 }
 function renderCompare(push = true) {
   $('#cmp-chips').innerHTML = cmp.list.map((c, i) => `<span class="cmp-chip"><i style="background:${CMP_COLORS[i]}"></i>${avatarHtml(c)}${esc(c.name)}<button type="button" data-rm="${i}" aria-label="Remove ${esc(c.name)}">✕</button></span>`).join('');
@@ -325,10 +326,47 @@ function compareSuggest() {
   box.classList.add('open');
 }
 
-/* ═══════════════ LINKS (#c=… / #compare=…) ═══════════════ */
-function setHash(h) { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); }
+/* ═══════════════ TABS AND LINKS (#rankings, #compare=…, #c=…) ═══════════════ */
+// Each tab has its own address (#rankings, #compare, #uploads, #favourites; Creators has none), so the back
+// button and shared links work. A creator (#c=…) opens in a window on top of whichever tab is showing.
+const VIEW_TITLES = { rankings: 'Rankings', uploads: 'Top uploads', favourites: 'Your favourites' };
+const viewTitle = () => (state.view === 'compare' ? (cmp.list.length ? `Compare ${cmp.list.map((c) => c.name).join(' vs ')}` : 'Compare creators') : VIEW_TITLES[state.view] || '');
+const viewHash = () => (state.view === 'creators' ? '' : state.view === 'compare' && cmp.list.length ? `compare=${cmp.list.map((c) => encodeURIComponent(creatorKey(c))).join(',')}` : state.view);
+const listView = () => state.view === 'creators' || state.view === 'favourites';
+function showView(v) {
+  const prev = state.view;
+  state.view = v;
+  document.body.dataset.view = v;
+  $$('#tabs a').forEach((a) => { const on = a.dataset.view === v; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('.page').forEach((p) => { p.hidden = p.id !== 'pg-' + v; });
+  // Favourites is the creator list showing only your starred creators
+  const fav = v === 'favourites';
+  if (state.favOnly !== fav) { state.favOnly = fav; render(); }
+  if (v !== prev) {
+    scrollTo(0, 0);
+    const t = $('#tabs a.on'), bar = $('#tabs .tabs-in');  // on a phone the tab row scrolls sideways
+    if (t && bar) bar.scrollLeft = Math.max(0, t.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2);
+  }
+  if (!$('#dlg-creator').open) setTitle(viewTitle());
+}
+// the history entry remembers its tab, so going back to a creator shows the tab it was opened from underneath
+function setHash(h) { history.replaceState({ view: state.view }, '', h ? '#' + h : location.pathname + location.search); }
+function openView(v, push = true) {
+  if (v === 'compare') openCompare(cmp.list.map(creatorKey), push);
+  else if (v === 'rankings') openRankings();
+  else if (v === 'uploads') openUploads();
+  else showView(v === 'favourites' ? v : 'creators');
+}
 function routeHash() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (h.startsWith('c=')) openCreator(h.slice(2), false);
-  else if (h.startsWith('compare')) openCompare(h.slice(8).split(',').filter(Boolean), false);
+  if (h.startsWith('c=')) {
+    const under = history.state?.view;
+    if (under && under !== state.view) openView(under, false);
+    openCreator(h.slice(2), false);
+    return;
+  }
+  if ($('#dlg-creator').open) $('#dlg-creator').close();  // e.g. the back button while a creator is open
+  if (h.startsWith('compare')) { const keys = h.slice(8).split(',').filter(Boolean); if (keys.length) cmp.list = keys.map(findCreator).filter(Boolean).slice(0, 4); openView('compare'); }
+  else openView(h);
+  if (!h && location.href.endsWith('#')) setHash('');
 }

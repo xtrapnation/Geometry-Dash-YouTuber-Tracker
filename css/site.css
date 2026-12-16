@@ -484,7 +484,6 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
 .cr-stat .s span + span::before { content: ' · '; }
 .chart-box { margin-top: 14px; }
 /* stats & rankings window */
-#dlg-rank { width: min(820px, calc(100vw - 32px)); }
 .rk-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .rk-asof { font-size: 12px; color: var(--muted); }
 .rk-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -673,7 +672,6 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
 }
 @media (min-width: 861px) and (max-width: 1350px) {
   .tb-lbl, .period-lbl { display: none; }
-  .fav-filter, #compare-btn { padding: 0 11px; }
 }
 
 /* narrow windows: the movers strip shows as many creators as fit with their names (touch phones swipe instead) */
@@ -780,11 +778,10 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
   .sort-pick .btn.icon { width: 40px; height: 40px; }
   .toolbar .seg { padding: 3px; }
   .toolbar .filters .seg button, .toolbar .filters .win-pick button { height: 34px; }
-  #compare-btn { height: 40px; padding: 0 14px; }
   .movers-head .seg button, #spot-tabs button { height: 32px; }
   .foot a, .foot button { display: inline-block; padding: 8px 0; }
-  dialog input, dialog select, dialog textarea { font-size: 16px; }
-  dialog .seg button { height: 36px; }
+  dialog input, dialog select, dialog textarea, .page input { font-size: 16px; }
+  dialog .seg button, .page .seg button { height: 36px; }
   /* chart controls fill the width, buttons share it equally */
   #cr-range, #cmp-range, #up-win, #up-kind { display: flex; width: 100%; }
   #cr-metric button, #cr-range button, #cmp-range button, #up-win button, #up-kind button { flex: 1; }
@@ -849,7 +846,6 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
 .fav:hover { background: var(--hover); color: var(--gold); }
 .fav.on { color: var(--gold); opacity: 1; }
 .tbl tbody tr:hover .fav, .fav:focus-visible { opacity: 1; }
-.fav-filter.on { border-color: color-mix(in srgb, var(--gold) 55%, var(--line-2)); color: var(--gold); background: color-mix(in srgb, var(--gold) 10%, var(--surface-2)); }
 .fav-n { margin-left: 6px; font-size: 11px; font-weight: 800; color: var(--gold); }
 .fav-n:empty { display: none; }
 .btn.fav-on { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, var(--line-2)); }
@@ -1020,3 +1016,42 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
   .kpi { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ═══════════════ TABS (Creators · Rankings · Compare · Top uploads · Favourites) ═══════════════ */
+/* the site's main navigation: bigger than the controls inside a page, with a clear underline for where you are */
+.tabs { border-top: 1px solid var(--line); }
+.tabs-in { max-width: var(--wrap); margin: 0 auto; padding: 0 12px; display: flex; gap: 4px; height: 48px; overflow-x: auto; scrollbar-width: none; }
+.tabs-in::-webkit-scrollbar { display: none; }
+.tabs a { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--muted); font-size: 14.5px; font-weight: 700; text-decoration: none; white-space: nowrap; transition: color .15s; }
+.tabs a:hover { color: var(--text); }
+.tabs a.on { color: var(--text); }
+.tabs .tab-ico { flex: none; opacity: .75; }
+.tabs a.on .tab-ico { color: var(--accent); opacity: 1; }
+.tabs a::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: transparent; transition: background .15s; }
+.tabs a:hover::after { background: var(--line-2); }
+.tabs a.on::after { background: var(--accent); }
+.tabs a:focus-visible { outline-offset: -4px; }
+.tabs .fav-n { margin-left: 0; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 99px; display: inline-grid; place-items: center; background: color-mix(in srgb, var(--gold) 16%, transparent); }
+.tabs .fav-n:empty { display: none; }
+/* only the open tab's parts show: the list (overview, toolbar, table) or one page */
+body:not([data-view="creators"]):not([data-view="favourites"]) .v-list { display: none !important; }
+body[data-view="favourites"] .overview { display: none; }
+body[data-view="favourites"] .table-card { margin-top: 14px; }
+/* a page: its title and one line about it, then the card with its controls and content */
+.page { margin: 26px 0 24px; }
+.page[hidden] { display: none; }
+.page-head { margin: 0 2px 14px; }
+.page-head h2 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.page-head p { margin-top: 4px; font-size: 13.5px; color: var(--muted); }
+.page > .card > .dlg-body { padding: 20px 22px; }
+@media (max-width: 560px) {
+  .tabs-in { padding: 0 6px; height: 46px; gap: 0; }
+  .tabs a { padding: 0 11px; font-size: 14px; gap: 6px; }
+  .tabs .tab-ico { display: none; }
+  .page { margin: 16px 0 16px; }
+  .page-head h2 { font-size: 21px; }
+  .page > .card { margin: 0 -8px; border-radius: 14px; }
+  .page > .card > .dlg-body { padding: 14px 18px; }
+}
+@media (min-width: 561px) and (max-width: 860px) { .tabs-in { padding: 0 4px; } }
+@media (min-width: 1100px) { #pg-rankings .rk-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

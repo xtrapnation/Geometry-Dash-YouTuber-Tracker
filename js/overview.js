@@ -39,7 +39,7 @@ function addedCount(days, list = false) {
 const rk = { win: 1, list: 'gains', kind: 'subs' };
 function openRankings() {
   rk.win = winKey();
-  if (!$('#dlg-rank').open) $('#dlg-rank').showModal();
+  showView('rankings');
   renderRankings();
 }
 function renderRankings() {
@@ -165,7 +165,6 @@ function spotItems() {
 function renderMovers() {
   if (!state.source) return; // keeps "Loading…" until the creator list is in
   if (state.source === 'none') { $('#movers-list').innerHTML = '<div class="mover-empty">Not available: the creator list didn\'t load.</div>'; return; }
-  $('#uploads-tab').hidden = !highlightsData?.topUploads?.length;
   const { sub, empty, html } = spotItems();
   $('#movers-seg').hidden = !['movers', 'fastest'].includes(state.spotTab);
   $('#movers-win').textContent = sub;
@@ -181,10 +180,10 @@ function renderUpdated() {
 }
 
 /* ═══════════════ HIGHLIGHTS ═══════════════ */
-let highlightsP = null, highlightsData = null;
+let highlightsP = null, highlightsData = null, highlightsLoaded = false;
 function loadHighlights() {
   return highlightsP || (highlightsP = fetch(CONFIG.highlightsUrl, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-    .then((d) => { highlightsData = d; renderMovers(); if (state.creators.length) renderKpis(); return d; }));
+    .then((d) => { highlightsData = d; highlightsLoaded = true; renderMovers(); if (state.creators.length) renderKpis(); if (state.view === 'uploads') renderUploads(); return d; }));
 }
 // YouTube shows subscriber counts to 3 significant figures, so a gain of one "step" can be rounding alone
 const subStep = (n) => 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 2);

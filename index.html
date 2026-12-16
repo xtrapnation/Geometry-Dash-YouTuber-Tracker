@@ -41,9 +41,9 @@
   // Apply the saved theme before first paint (no flash of the wrong theme)
   try { if (localStorage.getItem('gd-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
 </script>
-<link rel="stylesheet" href="css/site.css?v=1.5.1">
+<link rel="stylesheet" href="css/site.css?v=1.5.3">
 </head>
-<body>
+<body data-view="creators">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
@@ -101,6 +101,15 @@
       <button class="btn" id="auth-btn">Sign in</button>
     </div>
   </div>
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <div class="tabs-in">
+      <a href="#" data-view="creators" class="on" aria-current="page"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Creators</a>
+      <a href="#rankings" data-view="rankings"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>Rankings</a>
+      <a href="#compare" data-view="compare"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>Compare</a>
+      <a href="#uploads" data-view="uploads"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>Top uploads</a>
+      <a href="#favourites" data-view="favourites"><svg class="tab-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>Favourites<span class="fav-n" id="fav-n"></span></a>
+    </div>
+  </nav>
   <div class="fetch-bar" id="fetch-bar">
     <div class="wrap">
       <span class="msg" id="fetch-msg">Fetching…</span>
@@ -115,7 +124,7 @@
     <div class="notice" id="notice"></div>
 
     <!-- ═══════════════ OVERVIEW ═══════════════ -->
-    <section class="overview" aria-labelledby="h-overview">
+    <section class="overview v-list" aria-labelledby="h-overview">
       <h2 class="sr-only" id="h-overview">Geometry Dash YouTube totals and top movers</h2>
       <div class="kpis">
         <div class="card kpi" style="--c: var(--accent)">
@@ -141,8 +150,6 @@
           <div class="seg" role="tablist" id="spot-tabs">
             <button class="on" data-tab="movers" role="tab" aria-selected="true" title="Biggest gains">Movers</button>
             <button data-tab="fastest" role="tab" aria-selected="false" title="Biggest growth compared to their size">Fastest</button>
-            <button data-tab="uploads" id="uploads-tab" hidden title="Most viewed new videos">Top uploads ↗</button>
-            <button data-tab="rankings" title="Totals for the whole tracker and full top 10 rankings">Rankings ↗</button>
           </div>
           <div class="seg" role="tablist" id="movers-seg">
             <button class="on" data-kind="views" role="tab" aria-selected="true">Views</button>
@@ -156,7 +163,7 @@
   </div>
 
   <!-- ═══════════════ TOOLBAR ═══════════════ -->
-  <div class="toolbar" id="toolbar">
+  <div class="toolbar v-list" id="toolbar">
     <div class="wrap">
       <div class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -169,7 +176,6 @@
         <button data-type="regular">Longform</button>
         <button data-type="shorts">Shorts</button>
       </div>
-      <button class="field-btn fav-filter" id="fav-btn" type="button" aria-pressed="false" title="Show only your favourites (saved in this browser)">★<span class="tb-lbl">&nbsp;Favourites</span><span class="fav-n" id="fav-n"></span></button>
       <div class="msel" id="msel-upload" data-key="upload">
         <button class="field-btn" type="button"><span class="lbl">Upload status</span><svg class="caret" width="10" height="6" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
         <div class="msel-panel"></div>
@@ -210,9 +216,6 @@
       <span class="win-pick period" role="group" aria-label="Period for growth and recent uploads" title="Period for growth, recent uploads and top movers"><span class="period-lbl">Period</span><button data-win="1" class="on">24h</button><button data-win="7">7d</button><button data-win="28">28d</button></span>
       </div>
       <div class="tb-right">
-        <button class="btn sm show" id="compare-btn" type="button" title="Compare creators on one graph">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg><span class="tb-lbl">Compare</span>
-        </button>
         <span class="pop-wrap share-wrap">
           <button class="btn sm" id="share-btn" type="button" title="Share this view or download it as a spreadsheet" aria-haspopup="true" aria-expanded="false">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg><span class="tb-lbl">Share</span>
@@ -233,8 +236,8 @@
 
   <!-- ═══════════════ TABLE ═══════════════ -->
   <div class="wrap">
-    <div class="period-note" id="period-note" role="status" hidden></div>
-    <div class="card table-card">
+    <div class="period-note v-list" id="period-note" role="status" hidden></div>
+    <div class="card table-card v-list">
       <h2 class="sr-only" id="h-list">All tracked Geometry Dash YouTubers, ranked by subscribers</h2>
       <table class="tbl" id="tbl" aria-labelledby="h-list">
         <colgroup>
@@ -272,6 +275,56 @@
         <p class="empty-suggest">Can't find a creator? <a href="#" data-suggest>Suggest them</a> and they'll be checked tonight.</p>
       </div>
     </div>
+
+    <section class="page" id="pg-rankings" aria-labelledby="rk-title" hidden>
+      <div class="page-head"><h2 id="rk-title">Rankings</h2><p>Totals for the whole tracker, and who gained, grew or uploaded the most.</p></div>
+      <div class="card"><div class="dlg-body">
+    <div class="rk-bar">
+      <div class="seg" id="rk-win" role="group" aria-label="Period"><button data-w="1">24h</button><button data-w="7">7 days</button><button data-w="28">28 days</button></div>
+      <span class="rk-asof" id="rk-asof"></span>
+    </div>
+    <div class="rk-kpis" id="rk-kpis"></div>
+    <div class="cr-sec">Top 10</div>
+    <div class="rk-tabs" id="rk-tabs" role="tablist">
+      <button data-l="gains" class="on">Biggest gains</button><button data-l="pct">% growth</button><button data-l="small">Rising small</button>
+      <button data-l="declines">Declines</button><button data-l="uploads">Most uploads</button><button data-l="new">Newly added</button>
+    </div>
+    <div class="rk-sub"><span id="rk-desc"></span><div class="seg" id="rk-kind"><button data-k="subs" class="on">Subs</button><button data-k="views">Views</button></div></div>
+    <div class="rk-list" id="rk-list"></div>
+      </div></div>
+    </section>
+    <section class="page" id="pg-compare" aria-labelledby="cmp-title" hidden>
+      <div class="page-head"><h2 id="cmp-title">Compare creators</h2><p>Put up to 4 creators side by side on one graph.</p></div>
+      <div class="card"><div class="dlg-body">
+    <div class="cmp-pick">
+      <div class="cmp-chips" id="cmp-chips"></div>
+      <div class="cmp-search">
+        <input id="cmp-input" type="search" placeholder="Add a creator (up to 4)…" autocomplete="off" aria-label="Add a creator to compare">
+        <div class="cmp-sugg" id="cmp-sugg"></div>
+      </div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-bar">
+        <div class="seg" id="cmp-metric"><button class="on" data-m="vd">Views per day</button><button data-m="sd">Subs per day</button><button data-m="v">Total views</button><button data-m="s">Total subs</button></div>
+        <div class="seg range-seg" id="cmp-range" role="group" aria-label="Time range"><button data-r="7">7d</button><button class="on" data-r="30">30d</button><button data-r="90">90d</button><button data-r="180">6m</button><button data-r="365">1y</button><button data-r="all">All</button></div>
+      </div>
+      <div class="chart" id="cmp-chart"><div class="chart-msg">Pick two or more creators to compare.</div></div>
+      <div class="chart-key" id="cmp-key"></div>
+    </div>
+    <div class="cmp-table" id="cmp-table"></div>
+      </div></div>
+    </section>
+    <section class="page" id="pg-uploads" aria-labelledby="up-title" hidden>
+      <div class="page-head"><h2 id="up-title">Top uploads</h2><p>The most viewed new videos from tracked creators.</p></div>
+      <div class="card"><div class="dlg-body">
+    <div class="up-bar">
+      <div class="seg" id="up-win"><button class="on" data-w="1">Past 24 hours</button><button data-w="7">Past 7 days</button></div>
+      <div class="seg" id="up-kind"><button class="on" data-k="shorts">Shorts</button><button data-k="long">Longform</button></div>
+    </div>
+    <div id="up-list"></div>
+    <p class="hint" id="up-note"></p>
+      </div></div>
+    </section>
 
     <footer class="foot">
       <span>Made by <a href="https://www.youtube.com/channel/UCnGNaXrIYZHJa1S-uQmL01g" target="_blank" rel="noopener">xtrapnation</a> &amp; Claude</span>
@@ -380,57 +433,8 @@
   </div>
 </dialog>
 
-<dialog id="dlg-compare" class="wide" aria-labelledby="cmp-title">
-  <div class="dlg-head"><div class="dlg-title" id="cmp-title">Compare creators</div><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
-  <div class="dlg-body">
-    <div class="cmp-pick">
-      <div class="cmp-chips" id="cmp-chips"></div>
-      <div class="cmp-search">
-        <input id="cmp-input" type="search" placeholder="Add a creator (up to 4)…" autocomplete="off" aria-label="Add a creator to compare">
-        <div class="cmp-sugg" id="cmp-sugg"></div>
-      </div>
-    </div>
-    <div class="chart-box">
-      <div class="chart-bar">
-        <div class="seg" id="cmp-metric"><button class="on" data-m="vd">Views per day</button><button data-m="sd">Subs per day</button><button data-m="v">Total views</button><button data-m="s">Total subs</button></div>
-        <div class="seg range-seg" id="cmp-range" role="group" aria-label="Time range"><button data-r="7">7d</button><button class="on" data-r="30">30d</button><button data-r="90">90d</button><button data-r="180">6m</button><button data-r="365">1y</button><button data-r="all">All</button></div>
-      </div>
-      <div class="chart" id="cmp-chart"><div class="chart-msg">Pick two or more creators to compare.</div></div>
-      <div class="chart-key" id="cmp-key"></div>
-    </div>
-    <div class="cmp-table" id="cmp-table"></div>
-  </div>
-</dialog>
 
-<dialog id="dlg-uploads" class="wide" aria-labelledby="up-title">
-  <div class="dlg-head"><div class="dlg-title" id="up-title">Top uploads</div><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
-  <div class="dlg-body">
-    <div class="up-bar">
-      <div class="seg" id="up-win"><button class="on" data-w="1">Past 24 hours</button><button data-w="7">Past 7 days</button></div>
-      <div class="seg" id="up-kind"><button class="on" data-k="shorts">Shorts</button><button data-k="long">Longform</button></div>
-    </div>
-    <div id="up-list"></div>
-    <p class="hint" id="up-note"></p>
-  </div>
-</dialog>
 
-<dialog id="dlg-rank" class="wide" aria-labelledby="rk-title">
-  <div class="dlg-head"><div class="dlg-title" id="rk-title">Stats &amp; rankings</div><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
-  <div class="dlg-body">
-    <div class="rk-bar">
-      <div class="seg" id="rk-win" role="group" aria-label="Period"><button data-w="1">24h</button><button data-w="7">7 days</button><button data-w="28">28 days</button></div>
-      <span class="rk-asof" id="rk-asof"></span>
-    </div>
-    <div class="rk-kpis" id="rk-kpis"></div>
-    <div class="cr-sec">Rankings</div>
-    <div class="rk-tabs" id="rk-tabs" role="tablist">
-      <button data-l="gains" class="on">Biggest gains</button><button data-l="pct">% growth</button><button data-l="small">Rising small</button>
-      <button data-l="declines">Declines</button><button data-l="uploads">Most uploads</button><button data-l="new">Newly added</button>
-    </div>
-    <div class="rk-sub"><span id="rk-desc"></span><div class="seg" id="rk-kind"><button data-k="subs" class="on">Subs</button><button data-k="views">Views</button></div></div>
-    <div class="rk-list" id="rk-list"></div>
-  </div>
-</dialog>
 
 <dialog id="dlg-visitors" class="wide" aria-labelledby="vis-title">
   <div class="dlg-head"><div class="dlg-title" id="vis-title">Visitors</div><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
@@ -468,14 +472,14 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="tipbox" id="tipbox" role="tooltip"></div>
 
-<script src="js/core.js?v=1.5.1"></script>
-<script src="js/data.js?v=1.5.1"></script>
-<script src="js/overview.js?v=1.5.1"></script>
-<script src="js/list.js?v=1.5.1"></script>
-<script src="js/charts.js?v=1.5.1"></script>
-<script src="js/creator.js?v=1.5.1"></script>
-<script src="js/public.js?v=1.5.1"></script>
-<script src="js/admin.js?v=1.5.1"></script>
-<script src="js/app.js?v=1.5.1"></script>
+<script src="js/core.js?v=1.5.3"></script>
+<script src="js/data.js?v=1.5.3"></script>
+<script src="js/overview.js?v=1.5.3"></script>
+<script src="js/list.js?v=1.5.3"></script>
+<script src="js/charts.js?v=1.5.3"></script>
+<script src="js/creator.js?v=1.5.3"></script>
+<script src="js/public.js?v=1.5.3"></script>
+<script src="js/admin.js?v=1.5.3"></script>
+<script src="js/app.js?v=1.5.3"></script>
 </body>
 </html>
