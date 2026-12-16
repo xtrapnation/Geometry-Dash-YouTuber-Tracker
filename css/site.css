@@ -693,10 +693,6 @@ dialog.wide { width: min(900px, calc(100vw - 32px)); }
 
 /* ═══════════════ table polish ═══════════════ */
 @media (min-width: 861px) {
-  /* numbers line up on the right so digits and M/K suffixes are easy to compare down a column */
-  .tbl th.c-sub, .tbl th.c-views, .tbl th.c-vpv, .tbl th.c-uploads, .tbl th.c-recent, .tbl th.c-g1, .tbl th.c-g2,
-  .tbl td.c-sub, .tbl td.c-views, .tbl td.c-vpv, .tbl td.c-uploads, .tbl td.c-recent, .tbl td.c-g1, .tbl td.c-g2 { text-align: right; padding-right: 20px; }
-  .tbl th.c-upl, .tbl td.c-upl { text-align: left; padding-left: 26px; }
   /* faint stripes + a clear hover (accent edge, name lights up) */
   .tbl tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
   .tbl tbody tr[data-id] { cursor: pointer; }
@@ -1119,12 +1115,10 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 .tbl tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .pill.t-zero { --tc: var(--muted); background: transparent; font-weight: 600; }
 @media (min-width: 861px) {
-  /* numbers line up on the right; the sort underline marks the sorted column */
-  .tbl th.c-sub, .tbl th.c-views, .tbl th.c-vpv, .tbl th.c-uploads, .tbl th.c-recent, .tbl th.c-g1, .tbl th.c-g2 { text-align: right; }
-  .tbl td.c-sub, .tbl td.c-views, .tbl td.c-vpv, .tbl td.c-uploads, .tbl td.c-recent, .tbl td.c-g1, .tbl td.c-g2 { text-align: right; }
-  .tbl th.c-upl, .tbl td.c-upl { text-align: left; padding-left: 22px; }
+  /* every value sits centred under its column name; the sort underline marks the sorted column */
+  .tbl th.c-sub, .tbl th.c-views, .tbl th.c-vpv, .tbl th.c-uploads, .tbl th.c-recent, .tbl th.c-g1, .tbl th.c-g2, .tbl th.c-upl,
+  .tbl td.c-sub, .tbl td.c-views, .tbl td.c-vpv, .tbl td.c-uploads, .tbl td.c-recent, .tbl td.c-g1, .tbl td.c-g2, .tbl td.c-upl { text-align: center; padding-left: 12px; padding-right: 12px; }
   .tbl thead th.sorted { box-shadow: inset 0 -2px 0 var(--accent); }
-  .tbl th .arrow { width: auto; }
 }
 
 /* compact rows (desktop only: phones already show compact cards) */
