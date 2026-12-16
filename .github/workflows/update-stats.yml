@@ -62,7 +62,9 @@ jobs:
 
       - name: Queue subscriber milestones
         id: milestones
-        if: steps.gate.outputs.skip != 'true' && github.ref_name == github.event.repository.default_branch
+        # Scheduled runs carry no event payload (github.event.repository is empty) but always run on the
+        # default branch, so they're let through explicitly; manual runs still have to be on the default branch.
+        if: steps.gate.outputs.skip != 'true' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
         continue-on-error: true          # milestone errors must not block the tracker
         env:
           MILESTONE_OBSERVATIONS_PATH: ${{ runner.temp }}/milestone-observations.json
