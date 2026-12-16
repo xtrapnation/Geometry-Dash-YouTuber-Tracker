@@ -143,6 +143,14 @@ function startVisitCounting() {
   if (!v || Date.now() - v.last > GAP) v = begin(Date.now(), firstEver, visitEarly);
   else if (v.x) { for (const k of ['tb']) v.x[k] |= visitEarly[k]; v.x.co = Math.min(999, v.x.co + visitEarly.co); v.x.se = Math.min(999, v.x.se + visitEarly.se);
     for (const id of visitEarly.cv) if (!v.x.cv.includes(id) && v.x.cv.length < 8) v.x.cv.push(id); save(v); }   // a reload in the same visit
+  // the ?ref= tag has done its job: take it out of the address so a copied link doesn't carry it on
+  try {
+    const u = new URL(location.href);
+    if (u.searchParams.has('ref') || u.searchParams.has('utm_source')) {
+      for (const k of ['ref', 'utm_source', 'utm_medium', 'utm_campaign']) u.searchParams.delete(k);
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    }
+  } catch (e) {}
   visitOn = true;
   let lastInput = Date.now();
   const touch = () => { lastInput = Date.now(); };
