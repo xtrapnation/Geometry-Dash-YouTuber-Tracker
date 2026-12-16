@@ -148,6 +148,16 @@ async function main() {
   console.log(`Visits: ${records} records read, ${Object.keys(A.raw).length} recent visits, ${Object.keys(A.visitors).length} past visitors, `
     + `${today7.reduce((a, [, d]) => a + d.visits, 0)} visits in the last 7 days. Totals ${Math.round(json.length / 1024)} KB.`);
   if (json.length > 900000) console.log('Warning: the totals are getting close to Firestore\'s 1 MB limit.');
+  // a plain summary for the daily check (counts only, no ids): yesterday, last 7 days, and where visits came from
+  const y = pacificDay(now - DAY), wk = pacificDay(now - 7 * DAY), yd = A.days[y] || {};
+  const ids7 = new Set(Object.entries(A.visitors).filter(([, p]) => p[1] >= wk).map(([id]) => id));
+  for (const r of Object.values(A.raw)) if (pacificDay(r[1]) >= wk) ids7.add(r[0]);
+  const src = {}; let detailed = 0;
+  for (const [, d] of today7) { detailed += d.detailed || 0; for (const [k, n] of Object.entries(d.src || {})) src[k] = (src[k] || 0) + n; }
+  const srcTxt = Object.entries(src).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ') || 'none yet';
+  console.log(`Summary: yesterday (${y}) ${yd.visitors || 0} visitors, ${yd.visits || 0} visits, ${yd.newVisitors || 0} new. `
+    + `Last 7 days: ${ids7.size} different visitors, ${today7.reduce((a, [, d]) => a + d.visits, 0)} visits.`);
+  console.log(`Sources, last 7 days (${detailed} visits with detail): ${srcTxt}`);
   if (DRY_RUN) { console.log('DRY_RUN=1 — not saving, not deleting.'); return; }
 
   // 5. save (fails instead of overwriting if something else changed it meanwhile), then delete what was read
