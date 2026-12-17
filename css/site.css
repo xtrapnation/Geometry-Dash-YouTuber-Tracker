@@ -127,7 +127,7 @@ svg { flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; text-decoration: none; }
 .brand > div { min-width: 0; }
 h1.brand-title { font: inherit; font-size: 15.5px; font-weight: 800; line-height: 1.3; }
-.brand img { width: 38px; height: 38px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line-2), 0 6px 18px rgba(41,194,238,.18); }
+.brand img { width: 38px; height: 38px; border-radius: 50%; box-shadow: 0 4px 14px rgba(41,194,238,.22); }
 .brand-title { font-size: 15.5px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-title b { color: var(--accent); font-weight: 800; }
 .brand-title .short { display: none; }
