@@ -19,7 +19,8 @@ import path from 'node:path';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
-const YT_KEY = process.env.YT_API_KEY || 'AIzaSyA_Q9m0UHUYJCKD3oKA666CS3kvCfWWa0Q';
+const YT_KEY = process.env.YT_API_KEY;
+if (!YT_KEY) { console.error('YT_API_KEY is not set (add it as a GitHub secret).'); process.exit(1); }
 const YT = 'https://www.googleapis.com/youtube/v3';
 const OUT = process.env.CANDIDATES_PATH || 'backups/candidates.json';
 const DRY_RUN = process.env.DRY_RUN === '1';
