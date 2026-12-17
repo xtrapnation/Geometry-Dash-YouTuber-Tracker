@@ -18,7 +18,7 @@
 //
 // Env vars:
 //   FIREBASE_SERVICE_ACCOUNT  service-account JSON (required unless DRY_RUN=1)
-//   YT_API_KEY                YouTube Data API key (falls back to the site's key)
+//   YT_API_KEY                YouTube Data API key (GitHub secret, required)
 //   FS_PROJECT                Firestore project id   (default gd-yt-tracker)
 //   FS_DOC                    document path           (default tracker/data)
 //   BACKUP_PATH               where to write a JSON copy of the result (optional)
@@ -32,7 +32,8 @@ import { execSync } from 'node:child_process';
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const DOC = process.env.FS_DOC || 'tracker/data';
 const FS_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/${DOC}`;
-const YT_KEY = process.env.YT_API_KEY || 'AIzaSyA_Q9m0UHUYJCKD3oKA666CS3kvCfWWa0Q';
+const YT_KEY = process.env.YT_API_KEY;
+if (!YT_KEY) { console.error('YT_API_KEY is not set (add it as a GitHub secret).'); process.exit(1); }
 const YT = 'https://www.googleapis.com/youtube/v3';
 const DRY_RUN = process.env.DRY_RUN === '1';
 const MIN_CREATORS = 50; // refuse to touch a doc that looks empty/corrupted

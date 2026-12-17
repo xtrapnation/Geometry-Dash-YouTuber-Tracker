@@ -19,10 +19,24 @@ const CONFIG = {
   themeKey: 'gd-theme',
   clientId: '435236222119-ngk4j1an812ell5cee5tcf1o7r97nf20.apps.googleusercontent.com',
   owners: ['101152331708242621748'],
-  ytKey: 'AIzaSyA_Q9m0UHUYJCKD3oKA666CS3kvCfWWa0Q',
   siteUrl: 'https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/',  // ⚙️ shared links always point here (not localhost)
   historyStart: '2026-11-26',                // first day of daily history (Pacific) → when 7d / 28d growth become available
 };
+// The YouTube key for the admin tools lives only in the owner's own browser, never in the code.
+const YT_KEY_STORE = 'gd-tracker-ytkey';
+function ytKey() {
+  let k = localStorage.getItem(YT_KEY_STORE);
+  if (!k) {
+    k = (prompt('Paste your YouTube API key for the admin tools.\nIt is saved only in this browser.') || '').trim();
+    if (!k) throw new Error('No YouTube API key set');
+    localStorage.setItem(YT_KEY_STORE, k);
+  }
+  return k;
+}
+// A rejected key is forgotten so the next try asks again.
+function ytKeyCheck(msg) {
+  if (/api key|API_KEY|referer/i.test(msg || '')) localStorage.removeItem(YT_KEY_STORE);
+}
 const FS_ROOT = `https://firestore.googleapis.com/v1/projects/${CONFIG.project}/databases/(default)/documents`;
 const FS_URL = `${FS_ROOT}/${CONFIG.doc}`;
 const YT = 'https://www.googleapis.com/youtube/v3';

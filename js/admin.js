@@ -477,9 +477,9 @@ function parseUrl(url) {
   return mc ? { channelId: mc[1] } : null;
 }
 async function ytGet(path) {
-  const res = await fetch(`${YT}/${path}&key=${CONFIG.ytKey}`);
+  const res = await fetch(`${YT}/${path}&key=${ytKey()}`);
   const j = await res.json();
-  if (j.error) throw new Error(j.error.message);
+  if (j.error) { ytKeyCheck(j.error.message); throw new Error(j.error.message); }
   return j;
 }
 async function channelIdFor(c) {
@@ -514,10 +514,11 @@ async function recentUploads(channelId, now) {
   const times = [];
   let pageToken = '', capped = false;
   for (let page = 0; page < RECENT_PAGES; page++) {
-    const res = await fetch(`${YT}/playlistItems?part=contentDetails&maxResults=50&playlistId=UU${channelId.slice(2)}${pageToken ? '&pageToken=' + pageToken : ''}&key=${CONFIG.ytKey}`);
+    const res = await fetch(`${YT}/playlistItems?part=contentDetails&maxResults=50&playlistId=UU${channelId.slice(2)}${pageToken ? '&pageToken=' + pageToken : ''}&key=${ytKey()}`);
     const j = await res.json();
     if (j.error) {
       if (res.status === 404) break;            // channel has no uploads playlist (no videos)
+      ytKeyCheck(j.error.message);
       throw new Error(j.error.message);
     }
     const items = j.items || [];
