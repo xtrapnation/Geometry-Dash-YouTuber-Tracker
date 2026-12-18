@@ -269,7 +269,27 @@ async function openVisitors() {
       }
     }
   } catch (e) { $('#vis-body').innerHTML = `<div class="rev-empty">Couldn't load the visitor numbers: ${esc(e.message)}</div>`; return; }
+  vis.live = null;
   renderVisitors();
+  loadLiveVisits().then(() => { if ($('#dlg-visitors').open) renderVisitors(); }).catch(() => {});
+}
+// Visit records not added up yet (the count runs every 30 minutes). Each open tab sends one when the visit
+// starts and every 5 minutes while it's in use, so a record from the last 6 minutes means someone is on the site.
+async function loadLiveVisits() {
+  const docs = []; let pageToken = '';
+  do {
+    const r = await ownerFetch(`${FS_ROOT}/visits?pageSize=300&mask.fieldPaths=v&mask.fieldPaths=s${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
+    if (!r.ok) return;
+    const j = await r.json();
+    docs.push(...(j.documents || []));
+    pageToken = j.nextPageToken || '';
+  } while (pageToken && docs.length < 3000);
+  const excl = vis.excl || new Set(), now = Date.now();
+  const mine = docs.filter((d) => !excl.has(d.fields?.v?.stringValue));
+  vis.live = {
+    now: new Set(mine.filter((d) => now - Date.parse(d.createTime) < 6 * 60e3).map((d) => d.fields.v.stringValue)).size,
+    pending: new Set(mine.map((d) => d.fields?.s?.stringValue)).size,
+  };
 }
 // hours are stored in Pacific time; show them in the viewer's own time
 function pacificToLocalShift() {
@@ -330,7 +350,7 @@ function renderVisitors() {
   const rangeTxt = vis.range === 'all' ? 'all time' : 'last ' + vis.range + ' days';
   body.innerHTML = `
     <div class="vis-bar"><div class="seg" id="vis-range">${[[30, '30 days'], [90, '90 days'], ['all', 'All time']].map(([r, l]) => `<button data-r="${r}" class="${vis.range === r ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <span>Updated ${timeAgo(A.updatedAt)} · totals are added up every night</span></div>
+      <span class="vis-live">${vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i></i>${vis.live.now.toLocaleString()} on the site now</b>${vis.live.pending ? ` · ${vis.live.pending.toLocaleString()} visit${vis.live.pending === 1 ? '' : 's'} not added up yet` : ''} · ` : ''}Updated ${timeAgo(A.updatedAt)} · added up every 30 minutes</span></div>
     ${visGroup('Overview', '', `
       <div class="vis-kpis">
         ${tile('Yesterday', (todayRow?.visitors ?? 0).toLocaleString(), `visitors · ${(todayRow?.visits ?? 0).toLocaleString()} visits`)}
