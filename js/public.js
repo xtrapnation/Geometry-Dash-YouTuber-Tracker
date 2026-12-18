@@ -103,6 +103,13 @@ function visitSource() {
 }
 function startVisitCounting() {
   try {
+    // ?me on any link turns counting off for good on that device (for the owner's phone and other browsers)
+    const q = new URLSearchParams(location.search);
+    if (q.has('me')) {
+      localStorage.setItem('gd-notrack', '1');
+      q.delete('me'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+      setTimeout(() => toast("This device won't be counted in the visitor numbers any more."), 800);
+    }
     // never count local copies of the site (testing), only the real one
     if (!/github\.io$/.test(location.hostname) || localStorage.getItem('gd-notrack') || navigator.webdriver || /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|embedly/i.test(navigator.userAgent)) return;
   } catch (e) { return; }
@@ -118,7 +125,7 @@ function startVisitCounting() {
   const post = (id, fields) => fetch(`${FS_ROOT}/visits?documentId=${id}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
   const send = (v) => {
     const xs = JSON.stringify(v.x || null);
-    if (v.n > 40 || (v.sent === v.active && v.sx === xs)) return;
+    if (v.n > 40 || (v.sent === v.active && v.sx === xs) || localStorage.getItem('gd-notrack')) return;
     const n = v.n++; v.sent = v.active; v.sx = xs; save(v);
     const base = { v: { stringValue: vid }, s: { stringValue: v.id }, t: { integerValue: String(v.start) }, d: { integerValue: String(Math.round(v.active)) },
       n: { integerValue: String(n) }, m: { booleanValue: matchMedia('(pointer: coarse)').matches }, nw: { booleanValue: !!v.nw } };

@@ -1235,3 +1235,53 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 .vis-recent a { color: var(--text); text-decoration: none; }
 .vis-recent a:hover { color: var(--accent); text-decoration: underline; }
 .vis-new { font-size: 10px; font-weight: 700; color: var(--green, #2ecc71); text-transform: uppercase; letter-spacing: .03em; }
+
+/* ═══════════════ v1.6 SPACING PASS: more room between sections, nothing cut off ═══════════════ */
+/* header: the tagline only shows when there's room for all of it */
+@media (max-width: 1400px) { .brand-sub { display: none; } }
+.hdr-actions { gap: 10px; }
+/* overview: clear gaps between the totals, the movers strip and the list below */
+.overview { gap: 16px; margin: 28px 0 24px; }
+.kpis { gap: 16px; }
+.kpi { padding: 16px 20px; column-gap: 14px; row-gap: 2px; }
+.kpi-label { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
+.kpi-val { font-size: 22px; }
+.kpi-sub { white-space: normal; overflow: visible; line-height: 1.35; }
+.movers { padding: 12px 18px 12px 20px; gap: 18px; }
+.movers .mover { gap: 8px; }
+/* toolbar: a bit more air, and a thin divider before the table tools on the right */
+.toolbar .wrap { gap: 12px; padding-top: 16px; padding-bottom: 16px; }
+.tbl thead th { height: 48px; }
+/* section pages (Rankings, Top uploads, Compare, Milestones, Favourites) */
+.rk-kpis { gap: 12px; }
+.rk-kpis .cr-stat { padding: 14px 16px; }
+.rk-bar { margin-bottom: 18px; }
+.rk-tabs { gap: 8px; margin: 6px 0 16px; }
+.foot { padding: 20px 0 48px; }
+/* creator window: separate the blocks instead of stacking them tight */
+dialog.wide .dlg-body { padding: 22px 28px 28px; }
+.cr-actions { margin: 0 0 22px; gap: 10px; }
+.cr-stats { gap: 12px; }
+.cr-stat { padding: 12px 16px; }
+.cr-stat .v { margin-top: 4px; }
+.cr-stat .s { margin-top: 2px; }
+.cr-sec { margin: 30px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.cr-growth th, .cr-growth td { padding: 11px 14px; }
+.cr-rankline { margin-top: 12px; }
+.cr-weeks { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--line); }
+.cr-weeks-head { margin-bottom: 10px; }
+.up-row { padding: 12px 0; gap: 6px 14px; }
+/* visitors window */
+.vis-note { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.vis-note code { color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .overview { gap: 12px; margin: 18px 0 16px; }
+  .kpis { gap: 10px; }
+  .kpi { padding: 12px 14px; }
+  .kpi-val { font-size: 19px; }
+  .toolbar .wrap { gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+  dialog.wide .dlg-body { padding: 18px 18px 22px; }
+  .cr-stats { gap: 8px; }
+  .cr-sec { margin: 22px 0 10px; padding-top: 14px; }
+  .cr-weeks { margin-top: 22px; padding-top: 14px; }
+}

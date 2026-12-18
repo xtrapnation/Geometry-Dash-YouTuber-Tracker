@@ -69,10 +69,13 @@ async function main() {
   // 1. the totals so far
   const cur = await fetch(`${ROOT}/tracker/analytics`, { headers });
   let A = { days: {}, visitors: {}, raw: {} }, updateTime = null;
+  // the owner's own browsers (field `exclude`, added by the site when the owner signs in): their visits aren't counted
+  const exclude = new Set();
   if (cur.ok) {
     const doc = await cur.json();
     updateTime = doc.updateTime;
     try { A = { ...A, ...JSON.parse(doc.fields?.json?.stringValue || '{}') }; } catch { /* start over */ }
+    for (const x of doc.fields?.exclude?.arrayValue?.values || []) if (x.stringValue) exclude.add(x.stringValue);
   } else if (cur.status !== 404) throw new Error('read analytics: HTTP ' + cur.status);
 
   // 2. every visit record since last night
@@ -86,18 +89,27 @@ async function main() {
       names.push(d.name); records++;
       const f = d.fields || {};
       const v = val(f.v), s = val(f.s), t = val(f.t), sec = val(f.d);
-      if (!v || !s || !t || t > now + 36e5 || t < now - 30 * DAY) continue;      // junk or very old
+      if (!v || !s || !t || t > now + 36e5 || t < now - 30 * DAY || exclude.has(v)) continue;      // junk, very old, or the owner
       const old = A.raw[s];
       A.raw[s] = [v, old ? Math.min(old[1], t) : t, Math.max(old?.[2] || 0, Math.min(sec || 0, 6 * 3600)), !!val(f.m), !!val(f.nw) || !!old?.[4], mergeExtras(old?.[5], f)];
     }
     pageToken = j.nextPageToken || '';
   } while (pageToken && names.length < 60000);
 
+  // drop the owner's visits counted before they were excluded (days still settling are rebuilt below without them)
+  let dropped = 0; const droppedDays = new Set();
+  for (const [sid, r] of Object.entries(A.raw)) if (exclude.has(r[0])) { delete A.raw[sid]; dropped++; droppedDays.add(pacificDay(r[1])); }
+  for (const v of Object.keys(A.visitors)) if (exclude.has(v)) delete A.visitors[v];
+  if (exclude.size) console.log(`Owner: ${exclude.size} browser(s) left out${dropped ? `, ${dropped} earlier visit(s) removed` : ''}.`);
+
   const today = pacificDay(now);
   const settleBefore = pacificDay(now - 3 * DAY);
   // 3. daily totals, rebuilt from the unsettled visits. Days past the 3-day window are final; a late record
   //    for one of those is added on top instead of replacing it.
   const byDay = {};
+  const emptyDay = () => ({ ids: new Set(), visits: 0, newVisitors: new Set(), seconds: 0, mobile: 0, hours: Array(24).fill(0),
+      detailed: 0, opened: 0, searches: 0, lengths: [0, 0, 0, 0, 0], src: {}, land: {}, tabs: {}, cre: {}, lang: {}, tz: {} });
+  for (const day of droppedDays) if (day >= settleBefore) byDay[day] = emptyDay();   // a day that only had the owner's visits
   for (const [v, t, sec, mob, nw, x] of Object.values(A.raw)) {
     const day = pacificDay(t);
     const d = byDay[day] || (byDay[day] = { ids: new Set(), visits: 0, newVisitors: new Set(), seconds: 0, mobile: 0, hours: Array(24).fill(0),
