@@ -8,7 +8,24 @@ function setAdmin(on) {
   document.body.classList.toggle('is-admin', on);
   const b = $('#auth-btn');
   b.textContent = on ? 'Sign out' : 'Sign in';
-  if (on) { refreshReviewBadge().catch(() => {}); try { localStorage.setItem('gd-notrack', '1'); } catch (e) {} }
+  if (on) { refreshReviewBadge().catch(() => {}); try { localStorage.setItem('gd-notrack', '1'); } catch (e) {} excludeThisBrowser().catch(() => {}); }
+}
+// Signing in stops this browser being counted from then on. This also puts the browser's anonymous id on the
+// `exclude` list in tracker/analytics, so the nightly tally drops the visits it made before you signed in
+// (from the last 3 days, which are still being settled) and leaves it out of the visitor lists.
+async function excludeThisBrowser() {
+  const vid = localStorage.getItem('gd-vid');
+  if (!vid || localStorage.getItem('gd-excl') === vid) return;
+  const url = `${FS_ROOT}/tracker/analytics`;
+  const r = await ownerFetch(`${url}?mask.fieldPaths=exclude`);
+  if (!r.ok && r.status !== 404) return;
+  const cur = r.ok ? ((await r.json()).fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue).filter(Boolean) : [];
+  if (!cur.includes(vid)) {
+    const list = [...cur, vid].slice(-50).map((x) => ({ stringValue: x }));
+    const w = await ownerFetch(`${url}?updateMask.fieldPaths=exclude`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { exclude: { arrayValue: { values: list } } } }) });
+    if (!w.ok) return;
+  }
+  localStorage.setItem('gd-excl', vid);
 }
 // Google's sign-in script (~90 KB) is only needed by the owner, so it loads after the page is ready.
 let gsiP = null;
@@ -241,7 +258,16 @@ async function openVisitors() {
     const r = await ownerFetch(`${FS_ROOT}/tracker/analytics`);
     if (r.status === 404) { vis.A = null; }
     else if (!r.ok) throw new Error('HTTP ' + r.status);
-    else vis.A = JSON.parse((await r.json()).fields?.json?.stringValue || 'null');
+    else {
+      const doc = await r.json();
+      vis.A = JSON.parse(doc.fields?.json?.stringValue || 'null');
+      vis.excl = new Set((doc.fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue));
+      const mine = localStorage.getItem('gd-vid'); if (mine) vis.excl.add(mine);
+      if (vis.A) {     // hide your own browsers now, without waiting for the nightly tally
+        for (const k of Object.keys(vis.A.visitors || {})) if (vis.excl.has(k)) delete vis.A.visitors[k];
+        for (const [k, x] of Object.entries(vis.A.raw || {})) if (vis.excl.has(x[0])) delete vis.A.raw[k];
+      }
+    }
   } catch (e) { $('#vis-body').innerHTML = `<div class="rev-empty">Couldn't load the visitor numbers: ${esc(e.message)}</div>`; return; }
   renderVisitors();
 }
@@ -300,6 +326,8 @@ function renderVisitors() {
   body.innerHTML = `
     <div class="vis-bar"><div class="seg" id="vis-range">${[[30, '30 days'], [90, '90 days'], ['all', 'All time']].map(([r, l]) => `<button data-r="${r}" class="${vis.range === r ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span>Updated ${timeAgo(A.updatedAt)} · totals are added up every night</span></div>
+    <div class="vis-note">Your own visits aren't counted: any browser you sign in on is left out, including its visits from before you signed in.
+      On a phone or browser where you don't sign in, open the site once with <code>?me</code> at the end, e.g. <code>${esc(location.origin + location.pathname)}?me</code>${vis.excl?.size ? ` · ${vis.excl.size} of your browser${vis.excl.size === 1 ? '' : 's'} left out` : ''}.</div>
     <div class="vis-kpis">
       ${tile('Yesterday', (todayRow?.visitors ?? 0).toLocaleString(), `visitors · ${(todayRow?.visits ?? 0).toLocaleString()} visits`)}
       ${tile('7 days', activeSince(7).toLocaleString(), 'different visitors')}
