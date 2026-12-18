@@ -278,6 +278,9 @@ function pacificToLocalShift() {
   const loc = new Date(now.toLocaleString('en-US'));
   return Math.round((loc - pac) / 36e5);
 }
+// Visitors window layout: groups (big heading) hold cards (one chart or list each, with their own title)
+const visGroup = (title, sub, inner) => `<section class="vis-group"><h3 class="vis-gh">${title}${sub ? `<span>${sub}</span>` : ''}</h3>${inner}</section>`;
+const visCard = (title, sub, inner, cls = '') => `<div class="vis-card ${cls}"><div class="vis-ch"><h4>${title}</h4>${sub ? `<span>${sub}</span>` : ''}</div>${inner}</div>`;
 function renderVisitors() {
   const A = vis.A, body = $('#vis-body');
   if (!A || !Object.keys(A.days || {}).length) {
@@ -323,33 +326,36 @@ function renderVisitors() {
   const detail = visitDetailHtml(inRange.map(([, x]) => x), bars);
   const recent = recentVisitsHtml(A);
   const d = (x) => new Date(x + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const legend = `<i class="dot" style="background:var(--accent)"></i>Visitors <i class="dot" style="background:var(--gold)"></i>Visits`;
+  const rangeTxt = vis.range === 'all' ? 'all time' : 'last ' + vis.range + ' days';
   body.innerHTML = `
     <div class="vis-bar"><div class="seg" id="vis-range">${[[30, '30 days'], [90, '90 days'], ['all', 'All time']].map(([r, l]) => `<button data-r="${r}" class="${vis.range === r ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span>Updated ${timeAgo(A.updatedAt)} · totals are added up every night</span></div>
-    <div class="vis-note">Your own visits aren't counted: any browser you sign in on is left out, including its visits from before you signed in.
-      On a phone or browser where you don't sign in, open the site once with <code>?me</code> at the end, e.g. <code>${esc(location.origin + location.pathname)}?me</code>${vis.excl?.size ? ` · ${vis.excl.size} of your browser${vis.excl.size === 1 ? '' : 's'} left out` : ''}.</div>
-    <div class="vis-kpis">
-      ${tile('Yesterday', (todayRow?.visitors ?? 0).toLocaleString(), `visitors · ${(todayRow?.visits ?? 0).toLocaleString()} visits`)}
-      ${tile('7 days', activeSince(7).toLocaleString(), 'different visitors')}
-      ${tile('30 days', activeSince(30).toLocaleString(), 'different visitors')}
-      ${tile('Visits, 7d', visits7.toLocaleString(), `${(visits7 / Math.max(1, activeSince(7))).toFixed(1)} per visitor`)}
-      ${tile('Avg visit', fmtTime(visits7 ? sec7 / visits7 : 0), 'active time, 7 days')}
-      ${tile('Came back', Math.round(returning * 100) + '%', 'of this week\'s visitors')}
-    </div>
-    <div class="vis-sec">Activity per day<span><i class="dot" style="background:var(--accent)"></i>Visitors (different people) &nbsp; <i class="dot" style="background:var(--gold)"></i>Visits (separate sessions)</span></div>
-    <div class="chart" id="vis-chart" style="height:220px"></div>
-    <div class="vis-sec">When people visit<span>your time · ${vis.range === 'all' ? 'all time' : 'last ' + vis.range + ' days'}</span></div>
-    <div class="vis-hours">${hours.map((n, h) => `<span title="${hLabel(h)}: ${n.toLocaleString()} visit${n === 1 ? '' : 's'}"><i style="height:${Math.max(2, (n / hMax) * 100)}%"></i></span>`).join('')}</div>
-    <div class="vis-hax"><span>${hLabel(0)}</span><span>${hLabel(6)}</span><span>${hLabel(12)}</span><span>${hLabel(18)}</span><span>${hLabel(23)}</span></div>
-    <div class="vis-cols">
-      <div><div class="vis-sec">Visits per person</div><div class="vis-buckets">${bars(bv)}</div></div>
-      <div><div class="vis-sec">Time spent per person</div><div class="vis-buckets">${bars(bt)}</div></div>
-    </div>
+    ${visGroup('Overview', '', `
+      <div class="vis-kpis">
+        ${tile('Yesterday', (todayRow?.visitors ?? 0).toLocaleString(), `visitors · ${(todayRow?.visits ?? 0).toLocaleString()} visits`)}
+        ${tile('Last 7 days', activeSince(7).toLocaleString(), 'different visitors')}
+        ${tile('Last 30 days', activeSince(30).toLocaleString(), 'different visitors')}
+        ${tile('Visits, 7 days', visits7.toLocaleString(), `${(visits7 / Math.max(1, activeSince(7))).toFixed(1)} per visitor`)}
+        ${tile('Average visit', fmtTime(visits7 ? sec7 / visits7 : 0), 'active time, 7 days')}
+        ${tile('Came back', Math.round(returning * 100) + '%', 'of this week\'s visitors')}
+      </div>
+      ${visCard('Activity per day', legend, '<div class="chart" id="vis-chart" style="height:240px"></div>')}`)}
+    ${visGroup('When and how much', rangeTxt, `
+      ${visCard('Time of day', 'visits per hour, your time', `
+        <div class="vis-hours">${hours.map((n, h) => `<span title="${hLabel(h)}: ${n.toLocaleString()} visit${n === 1 ? '' : 's'}"><i style="height:${Math.max(2, (n / hMax) * 100)}%"></i></span>`).join('')}</div>
+        <div class="vis-hax"><span>${hLabel(0)}</span><span>${hLabel(6)}</span><span>${hLabel(12)}</span><span>${hLabel(18)}</span><span>${hLabel(23)}</span></div>`)}
+      <div class="vis-cols">
+        ${visCard('Visits per person', '', `<div class="vis-buckets">${bars(bv)}</div>`)}
+        ${visCard('Time spent per person', '', `<div class="vis-buckets">${bars(bt)}</div>`)}
+      </div>`)}
     ${detail}
-    ${recent}
-    <div class="vis-sec">Most active visitors<span>anonymous ids, no personal data</span></div>
-    <table class="vis-table"><thead><tr><th>Visitor</th><th>Visits</th><th>Days active</th><th>Total time</th><th class="opt">Per visit</th><th class="opt">First seen</th><th>Last seen</th></tr></thead>
-      <tbody>${top.map((p) => `<tr><td><code>#${esc(p.id.slice(0, 6))}</code></td><td>${p.visits}</td><td>${p.days}</td><td>${fmtTime(p.sec)}</td><td class="opt">${fmtTime(p.sec / Math.max(1, p.visits))}</td><td class="opt">${d(p.first)}</td><td>${d(p.last)}</td></tr>`).join('')}</tbody></table>`;
+    ${visGroup('Visitors', 'anonymous ids, no personal data', `
+      ${recent}
+      ${visCard('Most active visitors', 'by total time', `<div class="vis-tblwrap"><table class="vis-table"><thead><tr><th>Visitor</th><th>Visits</th><th>Days active</th><th>Total time</th><th class="opt">Per visit</th><th class="opt">First seen</th><th>Last seen</th></tr></thead>
+        <tbody>${top.map((p) => `<tr><td><code>#${esc(p.id.slice(0, 6))}</code></td><td>${p.visits}</td><td>${p.days}</td><td>${fmtTime(p.sec)}</td><td class="opt">${fmtTime(p.sec / Math.max(1, p.visits))}</td><td class="opt">${d(p.first)}</td><td>${d(p.last)}</td></tr>`).join('')}</tbody></table></div>`)}`)}
+    <div class="vis-note"><b>Your own visits aren't counted.</b> Any browser you sign in on is left out, including its visits from before you signed in.
+      On a phone or browser where you don't sign in, open the site once with <code>?me</code> at the end: <code>${esc(location.origin + location.pathname)}?me</code>${vis.excl?.size ? `<br>${vis.excl.size} of your browser${vis.excl.size === 1 ? ' is' : 's are'} left out.` : ''}</div>`;
   drawChart($('#vis-chart'), [
     { name: 'Visitors', color: 'var(--accent)', pts: inRange.map(([day, x]) => [dayMs(day), x.visitors]) },
     { name: 'Visits', color: 'var(--gold)', pts: inRange.map(([day, x]) => [dayMs(day), x.visits]) },
@@ -367,7 +373,7 @@ function visitDetailHtml(rows, bars) {
   const sum = (k) => rows.reduce((a, d) => a + (d[k] || 0), 0);
   const merge = (k) => { const m = {}; for (const d of rows) for (const [n, c] of Object.entries(d[k] || {})) m[n] = (m[n] || 0) + c; return Object.entries(m).sort((a, b) => b[1] - a[1]); };
   const visits = sum('detailed');
-  if (!visits) return `<div class="vis-sec">Where visitors come from</div><div class="rev-empty">Sources, pages, tabs, creators viewed, languages and regions are recorded for visits from now on (once the updated <b>visits</b> rule is published in Firebase). They show up here the morning after.</div>`;
+  if (!visits) return `${visGroup('Traffic', '', '')}<div class="rev-empty">Sources, pages, tabs, creators viewed, languages and regions are recorded for visits from now on (once the updated <b>visits</b> rule is published in Firebase). They show up here the morning after.</div>`;
   const pct = (n) => Math.round((n / visits) * 100) + '%';
   const list = (entries, label, max = 10) => { const r = entries.slice(0, max).map(([k, n]) => [label(k), n]); return r.length ? bars(r) : '<div class="empty-note">Nothing yet</div>'; };
   let langName = (c) => c; try { const dn = new Intl.DisplayNames(undefined, { type: 'language' }); langName = (c) => { try { return dn.of(c) || c; } catch (e) { return c; } }; } catch (e) {}
@@ -376,28 +382,30 @@ function visitDetailHtml(rows, bars) {
   const cre = merge('cre').slice(0, 15);
   const lens = [0, 1, 2, 3, 4].map((i) => rows.reduce((a, d) => a + (d.lengths?.[i] || 0), 0));
   const tile = (l, v, sub) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const card = (t, sub, inner) => visCard(t, sub, `<div class="vis-buckets">${inner}</div>`);
   return `
-    <div class="vis-sec">What visitors do<span>${visits.toLocaleString()} visit${visits === 1 ? '' : 's'} with detail in this range</span></div>
-    <div class="vis-kpis">
-      ${tile('Creators opened', (sum('opened') / visits).toFixed(1), 'per visit')}
-      ${tile('Searches', (sum('searches') / visits).toFixed(1), 'per visit')}
-      ${tile('Left in <10 s', pct(lens[0]), 'of visits')}
-      ${tile('Stayed 5 min+', pct(lens[3] + lens[4]), 'of visits')}
-    </div>
-    <div class="vis-cols">
-      <div><div class="vis-sec">Where they come from</div><div class="vis-buckets">${list(merge('src'), (k) => esc(VIS_SRC[k] || k))}</div></div>
-      <div><div class="vis-sec">First page</div><div class="vis-buckets">${list(merge('land'), (k) => esc(VIS_LAND[k] || k))}</div></div>
-    </div>
-    <div class="vis-cols">
-      <div><div class="vis-sec">Tabs used<span>share of visits</span></div><div class="vis-buckets">${list(merge('tabs').map(([k, n]) => [k, n]), (k) => esc(VIS_TABS[k] || k)).replace(/<b>(\d[\d,]*)<\/b>/g, (m, n) => `<b>${pct(Number(n.replace(/,/g, '')))}</b>`)}</div></div>
-      <div><div class="vis-sec">Visit length</div><div class="vis-buckets">${bars([['under 10 s', lens[0]], ['10 s–1 min', lens[1]], ['1–5 min', lens[2]], ['5–30 min', lens[3]], ['30 min+', lens[4]]])}</div></div>
-    </div>
-    <div class="vis-sec">Most viewed creators<span>creator windows opened, once per visit</span></div>
-    <div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => { const c = byId.get(id); return [c ? `<a href="#c=${esc(id)}" data-vis-cr>${esc(c.name)}</a>` : `<code>${esc(id.slice(0, 10))}…</code>`, n]; })) : '<div class="empty-note">No creators opened yet</div>'}</div>
-    <div class="vis-cols">
-      <div><div class="vis-sec">Languages<span>browser setting</span></div><div class="vis-buckets">${list(merge('lang'), (k) => esc(langName(k)))}</div></div>
-      <div><div class="vis-sec">Regions<span>from the browser's time zone, no location</span></div><div class="vis-buckets">${list(merge('tz'), (k) => esc(tzName(k)))}</div></div>
-    </div>`;
+    ${visGroup('Traffic', `${visits.toLocaleString()} visit${visits === 1 ? '' : 's'} with detail in this range`, `
+      <div class="vis-cols">
+        ${card('Where they come from', 'referring site or ?ref= tag', list(merge('src'), (k) => esc(VIS_SRC[k] || k)))}
+        ${card('First page', 'where the visit started', list(merge('land'), (k) => esc(VIS_LAND[k] || k)))}
+      </div>`)}
+    ${visGroup('What visitors do', '', `
+      <div class="vis-kpis four">
+        ${tile('Creators opened', (sum('opened') / visits).toFixed(1), 'per visit')}
+        ${tile('Searches', (sum('searches') / visits).toFixed(1), 'per visit')}
+        ${tile('Left in under 10 s', pct(lens[0]), 'of visits')}
+        ${tile('Stayed 5 min+', pct(lens[3] + lens[4]), 'of visits')}
+      </div>
+      <div class="vis-cols">
+        ${card('Tabs used', 'share of visits', list(merge('tabs').map(([k, n]) => [k, n]), (k) => esc(VIS_TABS[k] || k)).replace(/<b>(\d[\d,]*)<\/b>/g, (m, n) => `<b>${pct(Number(n.replace(/,/g, '')))}</b>`))}
+        ${card('Visit length', '', bars([['under 10 s', lens[0]], ['10 s–1 min', lens[1]], ['1–5 min', lens[2]], ['5–30 min', lens[3]], ['30 min+', lens[4]]]))}
+      </div>
+      ${visCard('Most viewed creators', 'creator windows opened, once per visit', `<div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => { const c = byId.get(id); return [c ? `<a href="#c=${esc(id)}" data-vis-cr>${esc(c.name)}</a>` : `<code>${esc(id.slice(0, 10))}…</code>`, n]; })) : '<div class="empty-note">No creators opened yet</div>'}</div>`)}`)}
+    ${visGroup('Audience', '', `
+      <div class="vis-cols">
+        ${card('Languages', 'browser setting', list(merge('lang'), (k) => esc(langName(k))))}
+        ${card('Regions', 'from the time zone, no location', list(merge('tz'), (k) => esc(tzName(k))))}
+      </div>`)}`;
 }
 
 // Every visit from the last 3 days (kept that long before being added into the totals), newest first.
@@ -414,11 +422,11 @@ function recentVisitsHtml(A) {
     <td class="opt vis-wrap">${x ? esc(tabs(x.tb)) || '–' : '–'}</td><td class="vis-wrap">${x ? (x.co ? `${x.co}${x.cv?.length ? ': ' + cres(x.cv) : ''}` : '0') : '–'}</td><td class="opt">${x?.se ? x.se : x ? '0' : '–'}</td></tr>`;
   const SHOW = 50;
   return `
-    <div class="vis-sec">Recent visits<span>last 3 days · start time is exact, active time = tab in front and in use · your time</span></div>
+    <div class="vis-card"><div class="vis-ch"><h4>Recent visits</h4><span>last 3 days · your time · active = tab in front and in use</span></div>
     <div class="vis-recent"><table class="vis-table"><thead><tr><th>Started</th><th>Active</th><th>Visitor</th><th class="opt">Device</th><th>From</th><th class="opt">First page</th><th class="opt">Tabs</th><th>Creators opened</th><th class="opt">Searches</th></tr></thead>
       <tbody>${rows.slice(0, SHOW).map(tr).join('')}</tbody>
       ${rows.length > SHOW ? `<tbody class="vis-more" hidden>${rows.slice(SHOW).map(tr).join('')}</tbody>` : ''}</table></div>
-    ${rows.length > SHOW ? `<button class="btn sm" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString()} visits</button>` : ''}`;
+    ${rows.length > SHOW ? `<button class="btn sm" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString()} visits</button>` : ''}</div>`;
 }
 
 /* ═══════════════ ADMIN: EDIT ═══════════════ */
