@@ -176,7 +176,12 @@ async function main() {
   const qs = new URLSearchParams({ 'updateMask.fieldPaths': 'json' });
   if (updateTime) qs.append('currentDocument.updateTime', updateTime); else qs.append('currentDocument.exists', 'false');
   const w = await fetch(`${ROOT}/tracker/analytics?${qs}`, { method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { json: { stringValue: json } } }) });
-  if (!w.ok) throw new Error('save analytics: HTTP ' + w.status + ' ' + (await w.text()).slice(0, 200));
+  if (!w.ok) {
+    const msg = (await w.text()).slice(0, 200);
+    // another run (nightly / every-30-minutes) saved in between: keep the records, the next run counts them
+    if (w.status === 409 || /FAILED_PRECONDITION|ABORTED/.test(msg)) { console.log('Totals changed meanwhile (another run). Nothing deleted; the next run counts these visits.'); return; }
+    throw new Error('save analytics: HTTP ' + w.status + ' ' + msg);
+  }
   let deleted = 0;
   for (let i = 0; i < names.length; i += 20) {
     await Promise.all(names.slice(i, i + 20).map((n) => fetch(`https://firestore.googleapis.com/v1/${n}`, { method: 'DELETE', headers }).then((r) => r.ok && deleted++).catch(() => {})));

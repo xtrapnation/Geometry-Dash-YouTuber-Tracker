@@ -1323,3 +1323,6 @@ dialog.wide .dlg-body { padding: 22px 28px 28px; }
   .vis-kpis, .vis-kpis.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .vis-card { padding: 14px; }
 }
+.vis-live b { font-weight: 700; color: var(--text-2); }
+.vis-live b i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 0; }
+.vis-live b.on i { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
