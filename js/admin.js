@@ -278,7 +278,7 @@ async function openVisitors() {
 async function loadLiveVisits() {
   const docs = []; let pageToken = '';
   do {
-    const r = await ownerFetch(`${FS_ROOT}/visits?pageSize=300&mask.fieldPaths=v&mask.fieldPaths=s${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
+    const r = await ownerFetch(`${FS_ROOT}/visits?pageSize=300&mask.fieldPaths=v&mask.fieldPaths=s&mask.fieldPaths=t&mask.fieldPaths=nw${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
     if (!r.ok) return;
     const j = await r.json();
     docs.push(...(j.documents || []));
@@ -289,7 +289,14 @@ async function loadLiveVisits() {
   vis.live = {
     now: new Set(mine.filter((d) => now - Date.parse(d.createTime) < 6 * 60e3).map((d) => d.fields.v.stringValue)).size,
     pending: new Set(mine.map((d) => d.fields?.s?.stringValue)).size,
+    visits: {},       // visitId -> [visitor, start, new], for visits not added up yet
   };
+  for (const d of mine) {
+    const f = d.fields || {}, sid = f.s?.stringValue, t = Number(f.t?.integerValue);
+    if (!sid || !t) continue;
+    const o = vis.live.visits[sid];
+    vis.live.visits[sid] = [f.v.stringValue, o ? Math.min(o[1], t) : t, !!f.nw?.booleanValue || !!o?.[2]];
+  }
 }
 // hours are stored in Pacific time; show them in the viewer's own time
 function pacificToLocalShift() {
@@ -298,6 +305,106 @@ function pacificToLocalShift() {
   const loc = new Date(now.toLocaleString('en-US'));
   return Math.round((loc - pac) / 36e5);
 }
+// ── Hour by hour: one day at a time (your time), or the typical day over the chosen range ──
+const pacificHourOf = (t) => Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' }));
+// [visits, visitors, new visitors] for the hour starting at hs, or null if there's no record of it
+function visHour(A, hs, visits) {
+  const settleBefore = pacificDay(Date.parse(A.updatedAt || Date.now()) - 3 * 864e5);
+  if (pacificDay(hs) >= settleBefore) {           // still settling: count from each visit (exact, includes visits not added up yet)
+    const he = hs + 36e5, p = new Set(), w = new Set(); let n = 0;
+    for (const [v, t, nw] of visits) if (t >= hs && t < he) { n++; p.add(v); if (nw) w.add(v); }
+    return [n, p.size, w.size];
+  }
+  const h = A.hourly?.[Math.floor(hs / 36e5)];
+  if (h) return h;
+  const d = A.days?.[pacificDay(hs)];             // older than the hourly record: visits only, from the day totals
+  if (d?.hours) return [d.hours[pacificHourOf(hs)] || 0, null, null];
+  return null;
+}
+function visDayStart(back) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime(); }
+function visHourlyHtml(A, typical) {
+  const day = vis.day ?? 0, now = Date.now();
+  const btns = [...Array(7).keys()].map((b) => [b, b === 0 ? 'Today' : b === 1 ? 'Yesterday' : new Date(visDayStart(b)).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })]);
+  btns.push(['typ', 'Typical day']);
+  const seg = `<div class="seg" id="vis-days">${btns.map(([b, l]) => `<button data-d="${b}" class="${String(day) === String(b) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  let rows, title, sub, dayPeople = null;
+  if (day === 'typ') {
+    rows = typical.map((n) => ({ v: n, p: null, w: null, fut: false }));
+    title = 'Typical day'; sub = `all visits per hour, ${vis.range === 'all' ? 'all time' : 'last ' + vis.range + ' days'} added together · your time`;
+  } else {
+    const start = visDayStart(day);
+    const all = new Map(Object.entries(A.raw || {}).map(([sid, r]) => [sid, [r[0], r[1], r[4]]]));
+    for (const [sid, r] of Object.entries(vis.live?.visits || {})) if (!all.has(sid)) all.set(sid, r);
+    const visits = [...all.values()];
+    rows = [...Array(24).keys()].map((i) => {
+      const hs = start + i * 36e5;            // (a daylight-saving day is off by an hour; good enough here)
+      if (hs > now) return { fut: true };
+      const h = visHour(A, hs, visits);
+      return h ? { v: h[0], p: h[1], w: h[2], now: now < hs + 36e5 } : { none: true };
+    });
+    // different visitors over the whole day: exact when every hour of it is still made of single visits
+    const settleBefore = pacificDay(Date.parse(A.updatedAt || now) - 3 * 864e5);
+    if (pacificDay(start) >= settleBefore) dayPeople = new Set(visits.filter(([, t]) => t >= start && t < start + 864e5).map(([v]) => v)).size;
+    const d = new Date(start);
+    title = day === 0 ? 'Today' : day === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long' });
+    sub = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + ' · your time';
+  }
+  const known = rows.filter((r) => r.v != null);
+  const tot = (k) => known.reduce((a, r) => a + (r[k] || 0), 0);
+  const hasP = known.some((r) => r.p != null);
+  const max = Math.max(4, ...known.map((r) => r.v));
+  const step = max <= 8 ? 2 : max <= 20 ? 5 : max <= 50 ? 10 : Math.ceil(max / 5 / 10) * 10;
+  const top = Math.ceil(max / step) * step;
+  const W = 1000, H = 300, x = (i) => ((i + 0.5) / 24) * W, y = (n) => H - (n / top) * H;
+  // one path per run of known hours (gaps where there's no record)
+  const runs = (key) => { const out = []; let cur = []; rows.forEach((r, i) => { if (r[key] != null) cur.push([x(i), y(r[key])]); else if (cur.length) { out.push(cur); cur = []; } }); if (cur.length) out.push(cur); return out; };
+  const line = (pts) => 'M' + pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join('L');
+  const area = (pts) => `${line(pts)}L${pts[pts.length - 1][0].toFixed(1)},${H}L${pts[0][0].toFixed(1)},${H}Z`;
+  const firstFut = rows.findIndex((r) => r.fut);
+  const futX = firstFut < 0 ? null : (firstFut / 24) * W;
+  const hl = (h) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
+  const grid = [...Array(top / step + 1).keys()].map((k) => k * step);
+  const svg = `<svg class="vh-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      ${grid.map((g) => `<line x1="0" x2="${W}" y1="${y(g)}" y2="${y(g)}" class="vh-grid"/>`).join('')}
+      ${futX != null ? `<rect x="${futX}" y="0" width="${W - futX}" height="${H}" class="vh-fut"/>` : ''}
+      ${runs('v').map((r) => `<path d="${area(r)}" class="vh-area"/><path d="${line(r)}" class="vh-line v"/>`).join('')}
+      ${hasP ? runs('p').map((r) => `<path d="${line(r)}" class="vh-line p"/>`).join('') : ''}
+      ${hasP ? runs('w').map((r) => `<path d="${line(r)}" class="vh-line w"/>`).join('') : ''}
+    </svg>`;
+  const dots = rows.map((r, i) => r.v == null ? '' : `<i class="vh-dot${r.now ? ' now' : ''}" style="left:${(x(i) / W) * 100}%;top:${(y(r.v) / H) * 100}%"></i>`).join('');
+  const cols = rows.map((r, i) => {
+    const tip = r.fut ? `${hl(i)}: hasn't happened yet` : r.none ? `${hl(i)}: no record` : `${hl(i)}${r.now ? ' (so far)' : ''}: ${r.v} visit${r.v === 1 ? '' : 's'}${r.p != null ? ` · ${r.p} visitor${r.p === 1 ? '' : 's'} · ${r.w} new` : ''}`;
+    return `<span title="${tip}"></span>`;
+  }).join('');
+  const busiest = known.length ? rows.reduce((b, r, i) => (r.v != null && r.v > (rows[b]?.v ?? -1) ? i : b), 0) : -1;
+  const legend = `<span class="vh-leg"><i class="v"></i>Visits${hasP ? '<i class="p"></i>Visitors<i class="w"></i>New visitors' : ''}</span>`;
+  const sum = known.length
+    ? `<div class="vh-sum"><div><b>${tot('v').toLocaleString()}</b><span>visits</span></div>${dayPeople != null ? `<div><b>${dayPeople.toLocaleString()}</b><span>different visitors</span></div>` : ''}${hasP && day !== 'typ' ? `<div><b>${tot('w').toLocaleString()}</b><span>new visitors</span></div>` : ''}${known.some((r) => r.v) ? `<div><b>${hl(busiest)}</b><span>busiest hour</span></div>` : ''}</div>`
+    : '';
+  return visCard(title, sub, `
+    <div class="vh-top">${seg}${legend}</div>
+    ${sum}
+    <div class="vh-chart">
+      <div class="vh-y">${grid.slice().reverse().map((g) => `<span>${g}</span>`).join('')}</div>
+      <div class="vh-plot">${svg}${dots}${futX != null ? `<div class="vh-futlbl" style="left:${(futX / W) * 100}%">later today</div>` : ''}<div class="vh-cols">${cols}</div>
+        ${!known.length ? '<div class="vh-empty">No visits recorded for this day</div>' : ''}</div>
+    </div>
+    <div class="vh-x">${[0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<span style="left:${(x(h) / W) * 100}%">${hl(h)}</span>`).join('')}</div>`);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#vis-days button'); if (!b || !vis.A) return;
+  vis.day = b.dataset.d === 'typ' ? 'typ' : Number(b.dataset.d);
+  $('#vis-hourly').innerHTML = visHourlyHtml(vis.A, vis.typical);
+});
+// while the window is open, refresh "on the site now" and today's hours every minute
+setInterval(() => {
+  if (!$('#dlg-visitors')?.open || !vis.A || !state.isOwner || document.visibilityState !== 'visible') return;
+  loadLiveVisits().then(() => {
+    const el = $('#vis-live'); if (el) el.innerHTML = visLiveHtml();
+    if ((vis.day ?? 0) === 0 && $('#vis-hourly')) $('#vis-hourly').innerHTML = visHourlyHtml(vis.A, vis.typical);
+  }).catch(() => {});
+}, 60e3);
+const visLiveHtml = () => (vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i></i>${vis.live.now.toLocaleString()} on the site now</b>${vis.live.pending ? ` · ${vis.live.pending.toLocaleString()} visit${vis.live.pending === 1 ? '' : 's'} not added up yet` : ''} · ` : '') + `Updated ${timeAgo(vis.A.updatedAt)} · added up every 30 minutes`;
 // Visitors window layout: groups (big heading) hold cards (one chart or list each, with their own title)
 const visGroup = (title, sub, inner) => `<section class="vis-group"><h3 class="vis-gh">${title}${sub ? `<span>${sub}</span>` : ''}</h3>${inner}</section>`;
 const visCard = (title, sub, inner, cls = '') => `<div class="vis-card ${cls}"><div class="vis-ch"><h4>${title}</h4>${sub ? `<span>${sub}</span>` : ''}</div>${inner}</div>`;
@@ -350,7 +457,7 @@ function renderVisitors() {
   const rangeTxt = vis.range === 'all' ? 'all time' : 'last ' + vis.range + ' days';
   body.innerHTML = `
     <div class="vis-bar"><div class="seg" id="vis-range">${[[30, '30 days'], [90, '90 days'], ['all', 'All time']].map(([r, l]) => `<button data-r="${r}" class="${vis.range === r ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <span class="vis-live">${vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i></i>${vis.live.now.toLocaleString()} on the site now</b>${vis.live.pending ? ` · ${vis.live.pending.toLocaleString()} visit${vis.live.pending === 1 ? '' : 's'} not added up yet` : ''} · ` : ''}Updated ${timeAgo(A.updatedAt)} · added up every 30 minutes</span></div>
+      <span class="vis-live" id="vis-live">${visLiveHtml()}</span></div>
     ${visGroup('Overview', '', `
       <div class="vis-kpis">
         ${tile('Yesterday', (todayRow?.visitors ?? 0).toLocaleString(), `visitors · ${(todayRow?.visits ?? 0).toLocaleString()} visits`)}
@@ -362,9 +469,7 @@ function renderVisitors() {
       </div>
       ${visCard('Activity per day', legend, '<div class="chart" id="vis-chart" style="height:240px"></div>')}`)}
     ${visGroup('When and how much', rangeTxt, `
-      ${visCard('Time of day', 'visits per hour, your time', `
-        <div class="vis-hours">${hours.map((n, h) => `<span title="${hLabel(h)}: ${n.toLocaleString()} visit${n === 1 ? '' : 's'}"><i style="height:${Math.max(2, (n / hMax) * 100)}%"></i></span>`).join('')}</div>
-        <div class="vis-hax"><span>${hLabel(0)}</span><span>${hLabel(6)}</span><span>${hLabel(12)}</span><span>${hLabel(18)}</span><span>${hLabel(23)}</span></div>`)}
+      <div id="vis-hourly">${visHourlyHtml(A, (vis.typical = hours))}</div>
       <div class="vis-cols">
         ${visCard('Visits per person', '', `<div class="vis-buckets">${bars(bv)}</div>`)}
         ${visCard('Time spent per person', '', `<div class="vis-buckets">${bars(bt)}</div>`)}

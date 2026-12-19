@@ -17,6 +17,7 @@
 //               detailed: visits with the extra fields, opened, searches, lengths: [visits <10s, <1m, <5m, <30m, 30m+],
 //               src, land, tabs, cre, lang, tz: { name: visits } (each kept to its top entries) } }
 //   visitors: { id: [firstDay, lastDay, visits, seconds, daysActive] }   (finished visits only; dropped after 180 idle days)
+//   hourly:   { hourIndex: [visits, visitors, new visitors] }  (exact hours, last 8 days)
 //   raw:      { visitId: [visitorId, start, seconds, mobile, new, extras|null] }  (visits from the last 3 days, still settling)
 //
 // Env: FIREBASE_SERVICE_ACCOUNT (required unless DRY_RUN=1), DRY_RUN=1 (read + tally, write/delete nothing)
@@ -137,6 +138,21 @@ async function main() {
       for (const k of MAPS) { const m = { ...(old[k] || {}) }; for (const [name, n] of Object.entries(row[k])) bump(m, name, n); old[k] = trim(m, TOP[k]); }
     } else A.days[day] = row;
   }
+  // exact hours (by real time, not Pacific day) for the Visitors window's day-by-day chart, last 8 days:
+  //   hourly: { hourIndex (= ms / 3600000): [visits, different visitors, new visitors] }
+  // Hours of days still settling are rebuilt from the visits above; older hours are final and kept.
+  A.hourly = A.hourly || {};
+  for (const k of Object.keys(A.hourly)) if (pacificDay(Number(k) * 36e5) >= settleBefore) delete A.hourly[k];
+  const hb = {};
+  for (const [v, t, , , nw] of Object.values(A.raw)) {
+    if (pacificDay(t) < settleBefore) continue;
+    const k = Math.floor(t / 36e5);
+    const h = hb[k] || (hb[k] = { n: 0, p: new Set(), w: new Set() });
+    h.n++; h.p.add(v); if (nw) h.w.add(v);
+  }
+  for (const [k, h] of Object.entries(hb)) A.hourly[k] = [h.n, h.p.size, h.w.size];
+  const keepHour = Math.floor((now - 8 * DAY) / 36e5);
+  for (const k of Object.keys(A.hourly)) if (Number(k) < keepHour) delete A.hourly[k];
   A.finalDays = Object.keys(A.days).filter((d) => d < settleBefore).sort().slice(-5);   // recently finalised days
   // 4. visits older than 3 days are settled: add them to the per-visitor totals
   const settle = Object.entries(A.raw).filter(([, r]) => pacificDay(r[1]) < settleBefore).sort((a, b) => a[1][1] - b[1][1]);
