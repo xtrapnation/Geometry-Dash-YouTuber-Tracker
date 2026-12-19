@@ -97,14 +97,23 @@ async function channelFromUrl(url) {
 const GD = new RegExp([
   'geometry\\s*-?\\s*dash', 'geometrydash', 'geo\\s?dash', '#gd\\b', '\\bgd\\b', '\\bgmd\\b', 'gdps', 'robtop', '\\bgdl\\b', 'pointercrate', 'demonlist',
   '(extreme|insane|hard|medium|easy|platformer|legendary|mythic)\\s+demons?', '\\bdemons?\\b.*\\b100\\s?%', '\\b\\d{1,3}\\s?%.*\\b(demon|verified|verification|level)', 'new hardest',
-  'bloodbath', 'tartarus', 'acheron', 'sakupen', 'slaughterhouse', 'kenos', 'zodiac', 'silent clubstep', 'nine circles', 'cataclysm', 'avernus', 'abyss of darkness', 'tidal wave', 'thinking space', 'grief', 'flamewall', 'deimos', 'boobawamba',
+  'grief', 'avernus', 'deadlocked', 'bloodbath', 'tartarus', 'acheron', 'sakupen', 'slaughterhouse', 'kenos', 'zodiac', 'silent clubstep', 'nine circles', 'cataclysm', 'avernus', 'abyss of darkness', 'tidal wave', 'thinking space', 'grief', 'flamewall', 'deimos', 'boobawamba',
   'stereo madness', 'back on track', 'polargeist', 'dry out', 'base after base', 'cant let go', 'xstep', 'x-step', 'clutterfunk', 'theory of everything', 'electroman', 'clubstep', 'electrodynamix', 'hexagon force', 'blast processing', 'geometrical dominator', 'deadlocked', 'fingerdash', 'dash\\b.*\\b2\\.2', 'fire in the hole', 'lobotomy',
   'meltdown', 'subzero', 'world\\s?toe?', 'gd world', 'gd lite', '\\b2\\.2\\d?\\b', '\\b2\\.11\\b', '\\b2\\.3\\b', 'vault (code|of secrets)', 'chamber of time', 'wraith', 'gauntlet', 'famidash', 'top ?1\\b', 'niveles? imposibles?', 'hardest levels?', 'dashers?', 'scatman', 'verity\\b', '\\bcubes?\\b', '\\bicons?\\b', '\\bcoins?\\b', '\\bspikes?\\b',
   'zoink', 'doggie', 'npesta', 'wpopoff', 'vortrox', 'cuatrocientos', 'spu7nix', 'viprin', 'michigun', 'sea1997', 'serponge', 'knobbelboy', 'dorami',
   'wave spam', 'spam challenge', 'swing ?copter', 'icon kit', 'user coins?', 'secret coin', 'level editor', 'layout', 'verif', '\\bdeco(ration)?\\b', 'megahack', 'geode', 'mega hack', 'cbf\\b', 'click between frames',
   'дэш|геометри|геометрі|ジオメトリ|지오메트리|지메|지대|demonio', 'nivel(es)? (extremo|imposible|demon)', 'niveau', 'poziom',
 ].join('|'), 'i');
-const GD_STRONG = /\b(vs\.?|versus)\b.{0,30}\b(spikes?|waves?|ufo|spider|orbs?|slopes?|jump ?pads?|portals?|sawblades?|swing ?copter)\b|\bdashers?\b|geometry\s*-?\s*dash|geometrydash|#gd\b|\bgd\b|\bgmd\b|gdps|robtop|demonlist|pointercrate|(extreme|insane|hard|medium|easy|platformer) demon|дэш|геометри|ジオメトリ|지오메트리|지메/i;
+const GD_STRONG = new RegExp([
+  '\\b(vs\\.?|versus)\\b.{0,30}\\b(spikes?|waves?|ufo|spider|orbs?|slopes?|jump ?pads?|portals?|sawblades?|swing ?copter)\\b', '\\bdashers?\\b',
+  'geometry\\s*-?\\s*dash', 'geometrydash', '#gd\\b', '\\bgd\\b', '\\bgmd\\b', 'gdps', 'robtop', 'demonlist', 'pointercrate',
+  // what GD titles look like even without the game's name: completions, runs, list placements, verifications, parts in megacollabs, "Level by Creator"
+  '\\bdemons?\\b', '\\bverif(y|ied|ying|ication)', '\\b\\d{1,3}\\s?%', '\\b\\d{1,2}\\s?-\\s?100\\b', '\\bfluke', '\\btop\\s?#?\\d{1,4}\\b', '\\bwaves?\\b',
+  '\\b(new|next|second|third) hardest\\b', 'showcase', '\\bmy (\\d+(st|nd|rd|th) )?part in\\b', '\\b(by|por|par|von)\\s+@?[\\w.-]{2,}(\\s+(and|&)\\s+(more|others|[\\w.-]+))?',
+  'zoink', 'doggie', 'conix', 'npesta', 'wpopoff', 'vortrox', 'cuatrocientos', 'spu7nix', 'viprin', 'michigun',
+  'bloodbath', 'tartarus', 'acheron', 'sakupen', 'slaughterhouse', 'silent clubstep', 'cataclysm', 'flamewall', 'aeternus', 'thinking space', 'tidal wave',
+  'дэш|геометри|(^|[^а-яё])гд([^а-яё]|$)|хардест|демон|ジオメトリ|지오메트리|지메',
+].join('|'), 'i');
 const LANG_NAMES = { en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French', de: 'German', it: 'Italian', pl: 'Polish', ru: 'Russian', uk: 'Ukrainian', ko: 'Korean', ja: 'Japanese', vi: 'Vietnamese', id: 'Indonesian', tr: 'Turkish', nl: 'Dutch', cs: 'Czech', th: 'Thai', ar: 'Arabic', zh: 'Chinese', fil: 'Filipino', tl: 'Filipino', hi: 'Hindi', ro: 'Romanian', hu: 'Hungarian', fi: 'Finnish', iw: 'Hebrew', he: 'Hebrew' };
 function titleLang(texts) {
   const s = texts.join(' \n ');
