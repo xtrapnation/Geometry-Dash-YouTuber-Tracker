@@ -113,7 +113,7 @@ function startVisitCounting() {
     // never count local copies of the site (testing), only the real one
     if (!/github\.io$/.test(location.hostname) || localStorage.getItem('gd-notrack') || navigator.webdriver || /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|embedly/i.test(navigator.userAgent)) return;
   } catch (e) { return; }
-  const GAP = 30 * 60e3, TICK = 15e3;
+  const GAP = 30 * 60e3, TICK = 5e3;
   const rnd = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 20);
   let vid = localStorage.getItem('gd-vid');
   const firstEver = !vid;
@@ -125,8 +125,8 @@ function startVisitCounting() {
   const post = (id, fields) => fetch(`${FS_ROOT}/visits?documentId=${id}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
   const send = (v) => {
     const xs = JSON.stringify(v.x || null);
-    if (v.n > 40 || (v.sent === v.active && v.sx === xs) || localStorage.getItem('gd-notrack')) return;
-    const n = v.n++; v.sent = v.active; v.sx = xs; save(v);
+    if (v.n > 40 || (v.sent === Math.round(v.active) && v.sx === xs) || localStorage.getItem('gd-notrack')) return;
+    const n = v.n++; v.sent = Math.round(v.active); v.sx = xs; save(v);
     const base = { v: { stringValue: vid }, s: { stringValue: v.id }, t: { integerValue: String(v.start) }, d: { integerValue: String(Math.round(v.active)) },
       n: { integerValue: String(n) }, m: { booleanValue: matchMedia('(pointer: coarse)').matches }, nw: { booleanValue: !!v.nw } };
     const x = v.x || {};
@@ -162,16 +162,29 @@ function startVisitCounting() {
   let lastInput = Date.now();
   const touch = () => { lastInput = Date.now(); };
   for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart']) addEventListener(ev, touch, { passive: true, capture: true });
-  let lastFlush = Date.now();
+  // Active time is measured exactly (not in whole ticks): from `mark` to now while the tab is in front,
+  // stopping 2 minutes after the last input. Leaving the page adds the part since the last tick.
+  let lastFlush = Date.now(), mark = document.visibilityState === 'visible' ? Date.now() : 0;
+  const accrue = (now) => {
+    if (!mark) return load();
+    const until = Math.min(now, lastInput + 120e3);
+    let cur = load();
+    if (until > mark) {
+      if (!cur || now - cur.last > GAP) cur = begin(now, false, { tb: VISIT_TABS[state.view] || 0, co: 0, se: 0, cv: [] });   // back after a long break with the tab still open
+      cur.active += (until - mark) / 1000; cur.last = now; save(cur);
+    }
+    mark = now;
+    return cur;
+  };
   setInterval(() => {
     const now = Date.now();
-    if (document.visibilityState !== 'visible' || now - lastInput > 120e3) return;
-    let cur = load();
-    if (!cur || now - cur.last > GAP) cur = begin(now, false, { tb: VISIT_TABS[state.view] || 0, co: 0, se: 0, cv: [] });   // back after a long break with the tab still open
-    cur.active += TICK / 1000; cur.last = now; save(cur);
-    if (now - lastFlush > 5 * 60e3) { lastFlush = now; send(cur); }
+    if (document.visibilityState !== 'visible') return;
+    const cur = accrue(now);
+    if (cur && now - lastFlush > 5 * 60e3) { lastFlush = now; send(cur); }
   }, TICK);
-  const flush = () => { const cur = load(); if (cur) send(cur); };
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
-  addEventListener('pagehide', flush);
+  const flush = () => { const cur = accrue(Date.now()); if (cur) send(cur); };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { flush(); mark = 0; } else { touch(); mark = Date.now(); }
+  });
+  addEventListener('pagehide', () => { flush(); mark = 0; });
 }
