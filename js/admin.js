@@ -77,7 +77,15 @@ function requireOwner() {
 /* ═══════════════ ADMIN: REVIEW (new channels + automatic changes) ═══════════════ */
 const rev = { cands: [], pending: [], changes: [], dismissed: new Set(), drift: [] };
 const ownerFetch = (url, opt = {}) => fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + state.token } });
-async function loadReviewData() {
+// one request at a time, and reuse the result for 30 seconds (opening the panel again shows it at once)
+let revLoadedAt = 0, revInFlight = null;
+function loadReviewData(force = false) {
+  if (!force && revInFlight) return revInFlight;
+  if (!force && revLoadedAt && Date.now() - revLoadedAt < 30e3) return Promise.resolve(rev);
+  revInFlight = fetchReviewData().then((r) => { revLoadedAt = Date.now(); return r; }).finally(() => { revInFlight = null; });
+  return revInFlight;
+}
+async function fetchReviewData() {
   const pub = (u, empty) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : empty)).catch(() => empty);
   const [cands, changes, drift, dis, pend] = await Promise.all([
     pub(CONFIG.candidatesUrl, { candidates: [] }),
@@ -102,11 +110,13 @@ async function refreshReviewBadge() {
 const reviewCount = () => rev.cands.length + rev.pending.length + rev.drift.length + state.creators.filter(isGone).length;
 async function openReview() {
   if (!requireOwner()) return;
-  $('#rev-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
   $('#rev-msg').textContent = '';
   $('#dlg-review').showModal();
+  // show what we already have straight away, then bring it up to date
+  if (revLoadedAt) renderReview();
+  else $('#rev-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
   await loadReviewData();
-  renderReview();
+  if ($('#dlg-review').open) renderReview();
 }
 const uplSelect = (v) => `<select data-f="uploading" aria-label="Upload status"><option value="auto"${v === 'auto' ? ' selected' : ''}>Automatic</option>${['yes', 'rare', 'no'].map((k) => `<option value="${k}">${UPLOAD[k]}</option>`).join('')}</select>`;
 function renderReview() {
@@ -250,27 +260,33 @@ async function deleteSuggestion(name) {
 /* ═══════════════ ADMIN: VISITORS WINDOW ═══════════════ */
 const vis = { A: null, range: 30 };
 const fmtTime = (sec) => { sec = Math.round(sec || 0); if (sec < 60) return sec + 's'; const m = Math.floor(sec / 60); if (m < 60) return m + 'm' + (sec % 60 && m < 10 ? ' ' + (sec % 60) + 's' : ''); const h = Math.floor(m / 60); return h + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
+// the analytics doc is big, so it is kept for a minute; reopening the window in that time shows it at once
+let visAnalyticsAt = 0;
 async function openVisitors() {
   if (!requireOwner()) return;
   $('#dlg-visitors').showModal();
-  $('#vis-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
-  try {
-    const r = await ownerFetch(`${FS_ROOT}/tracker/analytics`);
-    if (r.status === 404) { vis.A = null; }
-    else if (!r.ok) throw new Error('HTTP ' + r.status);
-    else {
-      const doc = await r.json();
-      vis.A = JSON.parse(doc.fields?.json?.stringValue || 'null');
-      vis.excl = new Set((doc.fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue));
-      const mine = localStorage.getItem('gd-vid'); if (mine) vis.excl.add(mine);
-      if (vis.A) {     // hide your own browsers now, without waiting for the nightly tally
-        for (const k of Object.keys(vis.A.visitors || {})) if (vis.excl.has(k)) delete vis.A.visitors[k];
-        for (const [k, x] of Object.entries(vis.A.raw || {})) if (vis.excl.has(x[0])) delete vis.A.raw[k];
+  const fresh = vis.A !== undefined && vis.A !== null && Date.now() - visAnalyticsAt < 60e3;
+  if (!fresh) {
+    if (!vis.A) $('#vis-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
+    try {
+      const r = await ownerFetch(`${FS_ROOT}/tracker/analytics`);
+      if (r.status === 404) { vis.A = null; }
+      else if (!r.ok) throw new Error('HTTP ' + r.status);
+      else {
+        const doc = await r.json();
+        vis.A = JSON.parse(doc.fields?.json?.stringValue || 'null');
+        vis.excl = new Set((doc.fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue));
+        const mine = localStorage.getItem('gd-vid'); if (mine) vis.excl.add(mine);
+        if (vis.A) {     // hide your own browsers now, without waiting for the nightly tally
+          for (const k of Object.keys(vis.A.visitors || {})) if (vis.excl.has(k)) delete vis.A.visitors[k];
+          for (const [k, x] of Object.entries(vis.A.raw || {})) if (vis.excl.has(x[0])) delete vis.A.raw[k];
+        }
       }
-    }
-  } catch (e) { $('#vis-body').innerHTML = `<div class="rev-empty">Couldn't load the visitor numbers: ${esc(e.message)}</div>`; return; }
-  vis.live = null;
+      visAnalyticsAt = Date.now();
+    } catch (e) { $('#vis-body').innerHTML = `<div class="rev-empty">Couldn't load the visitor numbers: ${esc(e.message)}</div>`; return; }
+  }
   renderVisitors();
+  // "on the site now" and today's visits: the last values stay on screen while the new ones load
   loadLiveVisits().then(() => { if ($('#dlg-visitors').open) renderVisitors(); }).catch(() => {});
 }
 // Visit records not added up yet (the count runs every 30 minutes). Each open tab sends one when the visit
@@ -408,15 +424,8 @@ const visLiveHtml = () => (vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i
 // Visitors window layout: groups (big heading) hold cards (one chart or list each, with their own title)
 const visGroup = (title, sub, inner) => `<section class="vis-group"><h3 class="vis-gh">${title}${sub ? `<span>${sub}</span>` : ''}</h3>${inner}</section>`;
 const visCard = (title, sub, inner, cls = '') => `<div class="vis-card ${cls}"><div class="vis-ch"><h4>${title}</h4>${sub ? `<span>${sub}</span>` : ''}</div>${inner}</div>`;
-function renderVisitors() {
-  const A = vis.A, body = $('#vis-body');
-  if (!A || !Object.keys(A.days || {}).length) {
-    body.innerHTML = `<div class="rev-empty">No visitor numbers yet. Counting starts once the <b>visits</b> rule is added in Firebase (see HOW-TO-UPLOAD.md), and the first totals appear the morning after.</div>`;
-    return;
-  }
-  const today = pacificDay(Date.now());
-  const dayBefore = (n) => pacificDay(Date.now() - n * 864e5);
-  // everyone: settled visitors + visits from the last 3 days
+let visPeople = [], visPeopleFor = null;
+function peopleOf(A) {
   const ppl = new Map(Object.entries(A.visitors || {}).map(([id, p]) => [id, { id, first: p[0], last: p[1], visits: p[2], sec: p[3], days: p[4], seen: new Set([p[1]]) }]));
   for (const [v, t, sec] of Object.values(A.raw || {})) {
     const day = pacificDay(t);
@@ -427,7 +436,19 @@ function renderVisitors() {
     p.visits++; p.sec += sec;
     ppl.set(v, p);
   }
-  const people = [...ppl.values()];
+  return [...ppl.values()];
+}
+function renderVisitors() {
+  const A = vis.A, body = $('#vis-body');
+  if (!A || !Object.keys(A.days || {}).length) {
+    body.innerHTML = `<div class="rev-empty">No visitor numbers yet. Counting starts once the <b>visits</b> rule is added in Firebase (see HOW-TO-UPLOAD.md), and the first totals appear the morning after.</div>`;
+    return;
+  }
+  const today = pacificDay(Date.now());
+  const dayBefore = (n) => pacificDay(Date.now() - n * 864e5);
+  // everyone: settled visitors + visits from the last 3 days (worked out once per loaded dataset, not per redraw)
+  if (visPeopleFor !== A) { visPeople = peopleOf(A); visPeopleFor = A; }
+  const people = visPeople;
   const activeSince = (n) => people.filter((p) => p.last >= dayBefore(n - 1)).length;
   const days = Object.entries(A.days).sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const inRange = vis.range === 'all' ? days : days.filter(([d]) => d >= dayBefore(vis.range - 1));
