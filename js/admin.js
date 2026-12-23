@@ -922,7 +922,7 @@ const VIS_SRC = { direct: 'Direct / bookmark', google: 'Google', bing: 'Bing', d
   reddit: 'Reddit', discord: 'Discord', x: 'X / Twitter', github: 'GitHub', chatgpt: 'ChatGPT', gemini: 'Gemini', copilot: 'Copilot', claude: 'Claude', perplexity: 'Perplexity', tiktok: 'TikTok',
   facebook: 'Facebook', instagram: 'Instagram', gdbrowser: 'GDBrowser', 'creator page': 'A creator page on this site',
   milestone: 'A milestone post', ytprofile: 'Your YouTube profile', ytsecond: 'Your second channel' };
-const VIS_LAND = { creators: 'Creators list', 'creator page': "A creator's page", 'all creators': 'List of all creators', 'most subscribed': 'Most subscribed page', spanish: 'Spanish page',
+const VIS_LAND = { creators: 'Creators list', 'creator page': "A creator's page", 'all creators': 'List of all creators', 'most subscribed': 'Most subscribed page', spanish: 'Spanish page', 'front page': 'ChannelRanks front page',
   creator: 'A creator (shared link)', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare',
   milestones: 'Milestones', favourites: 'Favourites' };
 const VIS_TABS = { creators: 'Creators', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare', milestones: 'Milestones', favourites: 'Favourites' };

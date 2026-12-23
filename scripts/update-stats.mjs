@@ -895,6 +895,8 @@ async function main() {
     // (read back from the files written above, so running scripts/site-data.mjs by hand gives exactly the same result)
     const nights = extra('The history for the website', 'milestones.json', () => siteData.readHistory(dir));
     if (nights) extra('data/milestones.json', 'milestones.json', () => siteData.writeMilestones(dataDir, creators, nights));
+    // (when this can't be made, last night's stays: the front page says which day its numbers are from)
+    extra('data/front.json', null, () => siteData.writeFront(dataDir, { updatedAt, creators }, readJson(path.join(dataDir, 'milestones.json'), {}), readJson(path.join(dir, 'highlights.json'), {}).topUploads));
     const histories = nights && extra("Each creator's own history (v/)", null, () => siteData.creatorHistories(creators, nights));
     let pages = [], lists = [];
     if (process.env.SITE_HTML) {

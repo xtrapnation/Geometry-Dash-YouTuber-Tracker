@@ -5,6 +5,9 @@
 //                          needed first (top 100, top movers, top uploads, creators added in the last days)
 //   data/avatars.json      every profile picture, in the same order as the list
 //   data/milestones.json   the newest subscriber milestones (the "Recently achieved" list)
+//   data/front.json        for the front page of channelranks.com (its own repository): the ten biggest creators, the
+//                          newest milestones and this week's most watched longform videos
+//   data/names.json        for the search box there: every creator's name, page and subscribers, in the order of the ranks
 //   v/<channel id>.json    "history": that creator's own daily and weekly numbers and rank (graphs, growth table)
 //
 // scripts/update-stats.mjs calls this every night. If something goes wrong the packed list is deleted instead of
@@ -21,6 +24,7 @@ import { isDeepStrictEqual } from 'node:util';
 const require = createRequire(import.meta.url);
 const GDPack = require('../js/pack.js');
 const GDMilestones = require('../js/milestones.js');
+import { rankCreators, pageNames } from './creator-page.mjs';
 
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } };
 const isGone = (c) => (c.goneChecks || 0) >= 2;
@@ -130,6 +134,23 @@ export function writeMilestones(dataDir, creators, history) {
   return writeFile(path.join(dataDir, 'milestones.json'), recentMilestones(creators, history));
 }
 
+// data/front.json and data/names.json. A page name of '' means the creator has no page of their own.
+//   front: { updatedAt, creators, top: [{ rank, name, page, subs, pic }], milestones: [{ name, page, pic, subs, day }],
+//            videos: [{ id, title, name, page, views, at }] }
+//   names: { updatedAt, list: [[name, page, subscribers] | 0, …] }   (0 = gone from YouTube, so the places stay right)
+export function writeFront(dataDir, { updatedAt, creators }, { events = [] } = {}, topUploads = []) {
+  const ranked = rankCreators(creators), names = pageNames(ranked), page = (c) => names.get(c.channelId) || '', byId = new Map(ranked.filter((c) => !isGone(c)).map((c) => [c.channelId, c]));
+  const who = (c) => ({ name: c.name, page: page(c), pic: c.avatar ? packAvatar(c.avatar) : '' });
+  const top = ranked.map((c, i) => ({ rank: i + 1, ...who(c), subs: c.subscribers, gone: isGone(c) })).filter((x) => !x.gone).slice(0, 10).map(({ gone, ...x }) => x);
+  const milestones = events.filter(([id, m]) => GDMilestones.announceable(m) && byId.has(id)).slice(0, 8).map(([id, m, day]) => ({ ...who(byId.get(id)), subs: m, day }));
+  // one video per creator; Shorts are left out because their pictures are upright
+  const seen = new Set(), week = Date.parse(updatedAt) - 7 * 864e5;
+  const videos = topUploads.filter((v) => v.dur > 180 && v.at >= week && byId.has(v.c)).sort((a, b) => b.views - a.views).filter((v) => !seen.has(v.c) && seen.add(v.c)).slice(0, 4)
+    .map((v) => ({ id: v.v, title: v.t, name: byId.get(v.c).name, page: page(byId.get(v.c)), views: v.views, at: v.at }));
+  return writeFile(path.join(dataDir, 'front.json'), { updatedAt, creators: creators.length, top, milestones, videos })
+    + writeFile(path.join(dataDir, 'names.json'), { updatedAt, list: ranked.map((c) => (isGone(c) ? 0 : [c.name, page(c), c.subscribers])) });
+}
+
 // Run by hand: rebuild everything from the last nightly update
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), backups = path.join(root, 'backups'), data = path.join(root, 'data');
@@ -138,6 +159,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log('data/creators.json  ', kb(writeList(data, nightly, readJson(path.join(backups, 'highlights.json'), {}).topUploads)));
   console.log('data/avatars.json   ', kb(writePictures(data, nightly)));
   console.log('data/milestones.json', kb(writeMilestones(data, nightly.creators, history)));
+  console.log('data/front.json and names.json', kb(writeFront(data, nightly, readJson(path.join(data, 'milestones.json'), {}), readJson(path.join(backups, 'highlights.json'), {}).topUploads)));
   let n = 0;
   for (const [id, h] of creatorHistories(nightly.creators, history)) {
     const file = path.join(root, 'v', id + '.json'), prof = readJson(file, null);
