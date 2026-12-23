@@ -812,6 +812,7 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 .foot .sep { opacity: .4; }
 @media (max-width: 1290px) { .foot { column-gap: 24px; } .foot .sep { display: none; } }  /* it may need a second line: no dots, so none is left at the end */
 @media (max-width: 860px) {
+  .foot-lists { flex: none; }      /* (100% would be its height here) */
   /* a list, with links big enough for a thumb */
   .foot, .foot-lists { flex-direction: column; align-items: flex-start; gap: 2px; }
   .foot > span, .foot :is(a, button) { display: inline-block; padding: 10px 0; }

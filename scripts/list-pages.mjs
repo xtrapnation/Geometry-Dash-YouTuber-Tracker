@@ -28,7 +28,7 @@ tbody th{width:99%;white-space:normal}tbody th a{display:flex;align-items:center
 img{flex:none;width:36px;height:36px;border-radius:50%;background:var(--s2)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.list{list-style:none;padding:0 14px}.list a{display:flex;gap:10px;padding:8px 0;font-variant-numeric:tabular-nums}.list li+li{border-top:1px solid var(--l)}
 .list i{flex:none;width:1.4em;font-style:normal;text-align:right;color:var(--m)}.list b{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}.list a:hover b{color:var(--a)}.list span{color:var(--m)}
-.two section{display:grid;grid-template-rows:subgrid;grid-row:span 3}.two p{margin-bottom:10px}.go{margin:-6px 0 16px}.lists{display:flex;flex-wrap:wrap;gap:0 20px;list-style:none;padding:0}.lists a{display:block;padding:7px 0;color:var(--a);text-decoration:underline}
+.two section{display:grid;grid-template-rows:subgrid;grid-row:span 3}.two p{margin-bottom:10px}.list+.m{margin-top:8px}.go{margin:-6px 0 16px}.lists{display:flex;flex-wrap:wrap;gap:0 20px;list-style:none;padding:0}.lists a{display:block;padding:7px 0;color:var(--a);text-decoration:underline}
 p+p{margin-top:10px}.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 @media(max-width:620px){.two{grid-template-columns:1fr}.x{display:none}th,td{padding:8px 9px}td:first-child,thead th:first-child{padding-left:10px}h1{font-size:23px}}
 @media(max-width:380px){th,td{padding:8px 6px}tbody th a{gap:8px;font-size:14px}tbody img{width:28px;height:28px}}`;

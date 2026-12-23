@@ -25,7 +25,7 @@ const aboutTheGame = ([, title]) => GAME_WORDS.test(title) && !OTHER_GAMES.test(
 // The newest video goes under the channel's name on phones
 const VIDEO_CSS = `
 tbody th{width:42%}td.k{width:57%;white-space:normal;font-size:14px;line-height:1.4}.k a{color:var(--a);overflow-wrap:anywhere}.k a:hover{text-decoration:underline}.k span{display:block;font-size:13px;margin-top:2px}
-@media(max-width:620px){tr{display:grid;grid-template-columns:40px 1fr auto}td:first-child,thead th:first-child,tbody th{width:auto}tbody td{padding-top:15px}tbody th{padding-bottom:2px}tr .k{grid-column:2/4;width:auto;border:0;padding:2px 9px 11px 56px}thead th{padding-bottom:0}thead .k{padding-left:9px}}
+@media(max-width:620px){tr{display:grid;grid-template-columns:40px 1fr auto}.k a{display:inline-block;padding:4px 0}.k span{margin-top:-2px}td:first-child,thead th:first-child,tbody th{width:auto}tbody td{padding-top:15px}tbody th{padding-bottom:2px}tr .k{grid-column:2/4;width:auto;border:0;padding:2px 9px 11px 56px}thead th{padding-bottom:0}thead .k{padding-left:9px}}
 @media(max-width:380px){tr{grid-template-columns:38px 1fr auto}tbody td{padding-top:11px}tr .k{padding:2px 6px 11px 42px}thead .k{padding-left:6px}}`;
 
 const who = (c) => `<b>${esc(c.name)}</b>`;
@@ -75,10 +75,10 @@ ${ending({ up, total: ranked.length, lists, here: WATCH_LIST, other: `<a href="$
 export function gillaPage({ ranked, names, lists, profiles }, makers) {
   const list = makers.slice(0, SIZE), at = newest(ranked), url = SITE_URL + GILLA_LIST, up = '../', link = (c) => `${up}c/${names.get(c.channelId)}`, [a, ...more] = list.slice(0, 3);
   const h1 = 'Biggest Gilla YouTubers', title = `${h1} (${month(at)})`, million = (c) => inWords(c.subscribers, 'million');
-  const desc = `The ${list.length} biggest YouTubers making Gilla videos, by subscribers, updated every night: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. With their newest Gilla video.`;
+  const desc = `The ${list.length} biggest Geometry Dash YouTubers making Gilla videos, updated every night: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. With their newest Gilla video.`;
   const ld = [data({ title, url, at, lang: 'en', count: list.length }), breadcrumbs(['Gilla YouTubers', url])];
   return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + VIDEO_CSS, total: ranked.length, page: 'gilla', up })}<h1>${h1}</h1>
-<p class="say">As of ${dateText(at, 'en-US', 'long')}, the most subscribed YouTuber making Gilla videos is ${who(a)} with ${million(a)} subscribers${more.length ? `, followed by ${inARow(more.map((c) => `${who(c)} (${million(c)})`))}` : ''}.</p>
+<p class="say">As of ${dateText(at, 'en-US', 'long')}, the most subscribed Geometry Dash YouTuber making Gilla videos is ${who(a)} with ${million(a)} subscribers${more.length ? `, followed by ${inARow(more.map((c) => `${who(c)} (${million(c)})`))}` : ''}.</p>
 ${withVideo('Newest Gilla video', list, link, (c) => videoCell(profiles.get(c.channelId).videos.find(aboutGilla)))}
 <h2>How this list works</h2>
 <p>Gilla (or Gilla VR) is a virtual reality game that many Geometry Dash YouTubers play as well. These are the ${list.length} biggest channels with Gilla in the title of at least three of their newest videos; hashtags don't count. A channel that moves on to other games leaves the list by itself.</p>
@@ -99,7 +99,7 @@ export function russianPage({ ranked, names, lists }, ours) {
   const FORMAT = { shorts: 'Shorts', regular: 'Длинные видео' }, active = ours.filter((c) => isUploading(c, at) && c.uploading !== 'no').slice(0, 10);
   return `${top({ title, short: title, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'russian', up, lang: 'ru', intro: `Подписчики, просмотры и их прирост у ютуберов Geometry Dash. Каналов в трекере: ${num(ranked.length)}. Обновляется каждую ночь.` })}<h1>${title}</h1>
 <p class="say">По данным на ${date} самый популярный русскоязычный ютубер Geometry Dash — ${who(a)} (${subs(a.subscribers)} подписчиков).${more.length > 1 ? ` Дальше идут ${inARow(more.map((c) => `${who(c)} (${subs(c.subscribers)})`), 'и')}.` : ''} Среди каналов на всех языках больше всего подписчиков у ${who(ranked[0])} (${subs(ranked[0].subscribers)}).</p>
-${active.length > 2 ? `<p>Новые видео за последние 30 дней выходили на каналах ${inARow(active.map(who), 'и')}.</p>\n` : ''}${table(['№', 'Канал', 'Подписчики', 'Формат', 'Последнее видео'], rows(list, link, (c) => [FORMAT[c.type] || FORMAT.regular, c.lastUploadAt ? dateText(c.lastUploadAt, 'ru-RU') : '—'], { main: (c) => subs(c.subscribers) }))}
+${active.length > 2 ? `<p class="go">Новые видео за последние 30 дней выходили на каналах ${inARow(active.map(who), 'и')}.</p>\n` : ''}${table(['№', 'Канал', 'Подписчики', 'Формат', 'Последнее видео'], rows(list, link, (c) => [FORMAT[c.type] || FORMAT.regular, c.lastUploadAt ? dateText(c.lastUploadAt, 'ru-RU') : '—'], { main: (c) => subs(c.subscribers) }))}
 <h2>Топ-10 каналов по Geometry Dash в мире</h2>
 <ol class="list">${ranked.slice(0, 10).map((c, i) => `<li><a href="${esc(link(c))}" hreflang="en"><i>${i + 1}</i><b>${esc(c.name)}</b><span>${subs(c.subscribers)}</span></a></li>`).join('\n')}</ol>
 <p class="m">Страницы каналов — на английском.</p>

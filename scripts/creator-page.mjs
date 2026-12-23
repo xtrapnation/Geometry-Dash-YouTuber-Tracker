@@ -85,7 +85,7 @@ const CSS = `:root{color-scheme:dark;--bg:#060a10;--s:#0c121b;--s2:#18222f;--l:#
 :root[data-theme=light]{color-scheme:light;--bg:#f3f6fa;--s:#fff;--s2:#e6ecf3;--l:#d5dee8;--t:#0d1726;--m:#3c4b61;--a:#066c91;--b:#066c91;--bt:#fff;--g:#04704e;--r:#bd183c}
 *{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--t);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:760px;margin:0 auto;padding:18px 16px 36px}a{color:inherit;text-decoration:none}a:focus-visible{outline:2px solid var(--a);outline-offset:2px;border-radius:6px}
-header{margin-bottom:20px}.top{display:inline-block;padding:4px 0;color:var(--a);font-weight:700;font-size:15px}.m{color:var(--m);font-size:13.5px}.m,.say{overflow-wrap:anywhere}
+header{margin-bottom:20px}.top{display:inline-block;padding:4px 0;color:var(--a);font-weight:700;font-size:15px}.m{color:var(--m);font-size:13.5px}p{overflow-wrap:anywhere}p b{unicode-bidi:isolate}
 h1{font-size:26px;line-height:1.2;overflow-wrap:anywhere}h2{font-size:16px;margin:26px 0 8px}
 .btn{padding:12px 18px;border-radius:11px;background:var(--s2);border:1px solid var(--l);font-weight:700;text-align:center}.btn.p{background:var(--b);color:var(--bt);border-color:var(--b)}
 footer{margin-top:26px;font-size:13px;color:var(--m)}footer a{text-decoration:underline}footer p{margin-bottom:8px}`;
