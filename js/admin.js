@@ -21,16 +21,20 @@ function setAdmin(on) {
 async function excludeThisBrowser() {
   const vid = localStorage.getItem('gd-vid');
   if (!vid || localStorage.getItem('gd-excl') === vid) return;
-  const url = `${FS_ROOT}/tracker/analytics`;
-  const r = await ownerFetch(`${url}?mask.fieldPaths=exclude`);
-  if (!r.ok && r.status !== 404) return;
-  const cur = r.ok ? ((await r.json()).fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue).filter(Boolean) : [];
-  if (!cur.includes(vid)) {
-    const list = [...cur, vid].slice(-50).map((x) => ({ stringValue: x }));
-    const w = await ownerFetch(`${url}?updateMask.fieldPaths=exclude`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { exclude: { arrayValue: { values: list } } } }) });
-    if (!w.ok) return;
-  }
-  localStorage.setItem('gd-excl', vid);
+  if (await saveExclude(vid, true)) localStorage.setItem('gd-excl', vid);
+}
+// Puts a visitor on that list or takes them off it. One at a time: each change starts from the list as the last one left it.
+let excluding = Promise.resolve();
+function saveExclude(vid, out) {
+  const go = async () => {
+    const url = `${FS_ROOT}/tracker/analytics`, r = await ownerFetch(`${url}?mask.fieldPaths=exclude`);
+    if (!r.ok && r.status !== 404) return false;
+    const cur = r.ok ? ((await r.json()).fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue).filter(Boolean) : [];
+    if (cur.includes(vid) === out) return true;
+    const list = (out ? [...cur, vid].slice(-500) : cur.filter((x) => x !== vid)).map((x) => ({ stringValue: x }));
+    return (await ownerFetch(`${url}?updateMask.fieldPaths=exclude`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { exclude: { arrayValue: { values: list } } } }) })).ok;
+  };
+  return (excluding = excluding.then(go, go));
 }
 // Google's sign-in script (~90 KB). It starts downloading together with this file, so its window can open right from the click.
 let gsiP = null;
@@ -613,8 +617,9 @@ async function deleteSuggestion(name) {
 }
 
 /* ═══════════════ ADMIN: VISITORS WINDOW ═══════════════ */
-// A = the totals document, version = which copy of it, live = visits not added up yet, all = "Show all visits" was clicked
-const vis = { A: null, range: 30, day: 0, excl: new Set(), version: null, live: null, all: false };
+// A = the totals document, version = which copy of it, live = visits not added up yet, all = "Show all visits" was clicked,
+// out = visitors removed while the window is open (id -> their visits), so they can be put back
+const vis = { A: null, range: 30, day: 0, excl: new Set(), version: null, live: null, all: false, out: new Map(), said: null };
 const fmtTime = (sec) => { sec = Math.round(sec || 0); if (sec < 60) return sec + 's'; const m = Math.floor(sec / 60); if (m < 60) return m + 'm' + (sec % 60 && m < 10 ? ' ' + (sec % 60) + 's' : ''); const h = Math.floor(m / 60); return h + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
 // Working out the Pacific day of a moment is slow (dates with a time zone), and there are thousands of visits.
 // Pacific days start on a whole hour, so one answer per hour is enough.
@@ -629,17 +634,40 @@ async function fetchVisitors() {
   const doc = r.ok ? await r.json() : {}, A = JSON.parse(doc.fields?.json?.stringValue || 'null');
   const excl = new Set((doc.fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue));
   const mine = localStorage.getItem('gd-vid'); if (mine) excl.add(mine);
-  if (A) {           // hide your own browsers now, without waiting for the nightly tally
-    for (const k of excl) if (A.visitors) delete A.visitors[k];
-    for (const [k, x] of Object.entries(A.raw || {})) if (excl.has(x[0])) delete A.raw[k];
-  }
+  const was = vis.out; vis.out = new Map();
+  if (A) for (const k of excl) { const x = takeOut(A, k); if (was.has(k) && Object.keys(x.raw).length) vis.out.set(k, x); }      // hidden now, without waiting for the next count
   Object.assign(vis, { A, excl, version: doc.updateTime || null });
   visAnalyticsAt = Date.now();
+}
+// Takes a visitor out of the totals on screen, and gives back what was taken
+function takeOut(A, id) {
+  const x = { id, person: A.visitors?.[id], raw: {} };
+  if (A.visitors) delete A.visitors[id];
+  for (const [k, v] of Object.entries(A.raw || {})) if (v[0] === id) { x.raw[k] = v; delete A.raw[k]; }
+  return x;
+}
+// "Remove" next to a visit: you, or a robot. All visits of that visitor go, and later ones aren't counted. The days' totals
+// follow at the next count (scripts/analytics.mjs). Until then "Undo" brings everything back.
+async function removeVisitor(id, out) {
+  if (!requireOwner()) return;
+  const show = (gone) => {
+    if (gone) { vis.out.set(id, takeOut(vis.A, id)); vis.excl.add(id); }
+    else { const x = vis.out.get(id); if (x) { Object.assign(vis.A.raw, x.raw); if (x.person) (vis.A.visitors = vis.A.visitors || {})[id] = x.person; } vis.out.delete(id); vis.excl.delete(id); }
+    visPeopleFor = null; renderVisitors();
+    $(`.vis-recent [data-vis-out="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  };
+  if (!vis.A || vis.out.has(id) === out) return;
+  show(out);
+  const n = Object.keys(vis.out.get(id)?.raw || {}).length, who = `#${id.slice(0, 6)}`;
+  let ok = false; try { ok = await saveExclude(id, out); } catch (e) {}
+  if (!ok && vis.out.has(id) === out) show(!out);
+  vis.said = !ok ? ["Couldn't save that, so nothing changed. Try again.", 'err'] : [out ? `✓ Removed ${who} (${n} visit${n === 1 ? '' : 's'}). The totals follow at the next count.` : `✓ ${who} is back`, 'ok'];
+  const line = $('#vis-said'); if (line) [line.textContent, line.className] = vis.said;
 }
 async function openVisitors() {
   if (!requireOwner()) return;
   $('#dlg-visitors').showModal();
-  vis.all = false;
+  vis.all = false; vis.out.clear(); vis.said = null;
   if (vis.A) renderVisitors(); else $('#vis-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
   if (!vis.A || Date.now() - visAnalyticsAt >= 60e3) {
     try { await loadVisitors(); if ($('#dlg-visitors').open) renderVisitors(); }
@@ -880,7 +908,8 @@ function renderVisitors() {
       ${visCard('Most active visitors', 'by total time', `<div class="vis-tblwrap"><table class="vis-table"><thead><tr><th>Visitor</th><th>Visits</th><th>Days active</th><th>Total time</th><th class="opt">Per visit</th><th class="opt">First seen</th><th>Last seen</th></tr></thead>
         <tbody>${top.map((p) => `<tr><td><code>#${esc(p.id.slice(0, 6))}</code></td><td>${p.visits}</td><td>${p.days}</td><td>${fmtTime(p.sec)}</td><td class="opt">${fmtTime(p.sec / Math.max(1, p.visits))}</td><td class="opt">${d(p.first)}</td><td>${d(p.last)}</td></tr>`).join('')}</tbody></table></div>`)}`)}
     <div class="vis-note"><b>Your own visits aren't counted.</b> Any browser you sign in on is left out, including its visits from before you signed in.
-      On a phone or browser where you don't sign in, open the site once with <code>?me</code> at the end: <code>${esc(location.origin + location.pathname)}?me</code>${vis.excl.size ? `<br>${vis.excl.size} of your browsers ${vis.excl.size === 1 ? 'is' : 'are'} left out.` : ''}</div>`;
+      On a phone or browser where you don't sign in, open the site once with <code>?me</code> at the end: <code>${esc(location.origin + location.pathname)}?me</code>.
+      For anything else, use <b>Remove</b> in Recent visits.${vis.excl.size ? `<br>${vis.excl.size} visitor${vis.excl.size === 1 ? ' is' : 's are'} left out.` : ''}</div>`;
   if (at) $('.vis-recent', body).scrollTop = at;
   drawChart($('#vis-chart'), [
     { name: 'Visitors', color: 'var(--accent)', pts: inRange.map(([day, x]) => [dayMs(day), x.visitors]) },
@@ -942,16 +971,17 @@ function visitRowsHtml(rows) {
   const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const tabs = (tb) => Object.entries(VISIT_TABS).filter(([, bit]) => tb & bit).map(([k]) => VIS_TABS[k]).join(', ');
   const cres = (cv) => (cv || []).map((id) => findCreator(id)).filter(Boolean).map((c) => `<a href="#c=${esc(c.channelId)}" data-vis-cr>${esc(c.name)}</a>`).join(', ');
-  return rows.map(([v, t, sec, mob, nw, x]) => `<tr><td>${when.format(t)}</td><td>${fmtTime(sec)}</td><td><code>#${esc(v.slice(0, 6))}</code>${nw ? ' <span class="vis-new">new</span>' : ''}</td>
+  return rows.map(([v, t, sec, mob, nw, x]) => { const out = vis.out.has(v); return `<tr${out ? ' class="out"' : ''}><td>${when.format(t)}</td><td>${fmtTime(sec)}</td><td><code>#${esc(v.slice(0, 6))}</code>${nw ? ' <span class="vis-new">new</span>' : ''}</td>
     <td class="opt">${mob ? 'Phone' : 'Desktop'}</td><td>${x ? esc(VIS_SRC[x.r] || x.r) : '–'}</td><td class="opt">${x ? esc(VIS_LAND[x.l] || x.l) : '–'}</td>
-    <td class="opt vis-wrap">${x ? esc(tabs(x.tb)) || '–' : '–'}</td><td class="vis-wrap">${x ? (x.co ? `${Number(x.co)}${x.cv?.length ? ': ' + cres(x.cv) : ''}` : '0') : '–'}</td><td class="opt">${x?.se ? Number(x.se) : x ? '0' : '–'}</td></tr>`).join('');
+    <td class="opt vis-wrap">${x ? esc(tabs(x.tb)) || '–' : '–'}</td><td class="vis-wrap">${x ? (x.co ? `${Number(x.co)}${x.cv?.length ? ': ' + cres(x.cv) : ''}` : '0') : '–'}</td><td class="opt">${x?.se ? Number(x.se) : x ? '0' : '–'}</td>
+    <td><button class="btn sm ghost" type="button" data-vis-out="${esc(v)}" aria-label="${out ? 'Put back' : 'Remove'} visitor #${esc(v.slice(0, 6))}" title="${out ? 'Put this visitor back' : 'You or a robot? Removes every visit of this visitor'}">${out ? 'Undo' : 'Remove'}</button></td></tr>`; }).join('');
 }
 function recentVisitsHtml(A) {
-  const rows = vis.recent = Object.values(A.raw || {}).sort((a, b) => b[1] - a[1]), rest = !vis.all && rows.length > VIS_SHOW;
+  const rows = vis.recent = [...Object.values(A.raw || {}), ...[...vis.out.values()].flatMap((x) => Object.values(x.raw))].sort((a, b) => b[1] - a[1]), rest = !vis.all && rows.length > VIS_SHOW;
   if (!rows.length) return '';
   return `
-    <div class="vis-card"><div class="vis-ch"><h4>Recent visits</h4><span>last 3 days · your time · active = tab in front and in use</span></div>
-    <div class="vis-recent"><table class="vis-table"><thead><tr><th>Started</th><th>Active</th><th>Visitor</th><th class="opt">Device</th><th>From</th><th class="opt">First page</th><th class="opt">Tabs</th><th>Creators opened</th><th class="opt">Searches</th></tr></thead>
+    <div class="vis-card"><div class="vis-ch"><h4>Recent visits</h4><span id="vis-said" role="status" class="${vis.said?.[1] || ''}">${vis.said ? esc(vis.said[0]) : 'last 3 days · your time · active = tab in front and in use'}</span></div>
+    <div class="vis-recent"><table class="vis-table"><thead><tr><th>Started</th><th>Active</th><th>Visitor</th><th class="opt">Device</th><th>From</th><th class="opt">First page</th><th class="opt">Tabs</th><th>Creators opened</th><th class="opt">Searches</th><th><span class="sr-only">Remove</span></th></tr></thead>
       <tbody>${visitRowsHtml(rest ? rows.slice(0, VIS_SHOW) : rows)}</tbody></table></div>
     ${rest ? `<button class="btn sm" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString()} visits</button>` : ''}</div>`;
 }
@@ -1343,6 +1373,7 @@ function wireOwner() {
   on('#vis-body', 'click', (e) => {
     if (e.target.closest('[data-vis-cr]')) { $('#dlg-visitors').close(); return; }
     if (e.target.closest('#vis-more-btn')) { showAllVisits(); return; }
+    const gone = e.target.closest('[data-vis-out]'); if (gone) { removeVisitor(gone.dataset.visOut, gone.textContent !== 'Undo'); return; }
     const day = e.target.closest('#vis-days button'), range = e.target.closest('#vis-range button');
     if (day) { vis.day = day.dataset.d === 'typ' ? 'typ' : Number(day.dataset.d); $('#vis-hourly').innerHTML = visHourlyHtml(vis.A, vis.typical); }
     if (range) { vis.range = range.dataset.r === 'all' ? 'all' : Number(range.dataset.r); renderVisitors(); }
