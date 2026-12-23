@@ -2,10 +2,10 @@
 
 Subscribers, views, growth and uploads of 2,000+ Geometry Dash YouTubers, updated every night.
 
-- **[Open the tracker](https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/)**: search, rankings, top uploads, compare, milestones
-- [Most subscribed Geometry Dash YouTubers](https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/most-subscribed-geometry-dash-youtubers/)
-- [Youtubers de Geometry Dash en español](https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/es/youtubers-de-geometry-dash/)
-- [All creators](https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/c/)
+- **[Open the tracker](https://channelranks.com/geometry-dash/)**: search, rankings, top uploads, compare, milestones
+- [Most subscribed Geometry Dash YouTubers](https://channelranks.com/geometry-dash/most-subscribed-geometry-dash-youtubers/)
+- [Youtubers de Geometry Dash en español](https://channelranks.com/geometry-dash/es/youtubers-de-geometry-dash/)
+- [All creators](https://channelranks.com/geometry-dash/c/)
 
 Is somebody missing? Use **Suggest a channel** on the site.
 

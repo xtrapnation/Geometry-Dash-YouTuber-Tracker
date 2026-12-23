@@ -5,13 +5,13 @@
 <title>Page not found | GD YouTuber Tracker</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#060a10">
-<link rel="icon" href="/Geometry-Dash-YouTuber-Tracker/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/Geometry-Dash-YouTuber-Tracker/logo-96.png"><link rel="apple-touch-icon" href="/Geometry-Dash-YouTuber-Tracker/apple-touch-icon.png">
+<link rel="icon" href="/geometry-dash/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/geometry-dash/logo-96.png"><link rel="apple-touch-icon" href="/geometry-dash/apple-touch-icon.png">
 <script>
   // Dark, unless the visitor picked light on the site
   try { if (localStorage.getItem('gd-theme') === 'light') { document.documentElement.dataset.theme = 'light'; document.querySelector('[name=theme-color]').content = '#f3f6fa'; } } catch (e) {}
   // A creator's page (c/<handle>): those addresses are in small letters, without "@", ".html" or a slash at the end.
   // Written any other way, go to the right one; if that doesn't exist either, the text below offers a search.
-  var home = '/Geometry-Dash-YouTuber-Tracker/', who = (/^\/Geometry-Dash-YouTuber-Tracker\/c\/@?([^/]+)/i.exec(location.pathname) || [])[1] || '', isId;
+  var home = '/geometry-dash/', who = (/^\/geometry-dash\/c\/@?([^/]+)/i.exec(location.pathname) || [])[1] || '', isId;
   try { who = decodeURIComponent(who).replace(/^@/, ''); } catch (e) {}
   who = who.replace(/\.html$/i, '');
   isId = /^UC[\w-]{22}$/.test(who);
@@ -26,10 +26,10 @@ main{max-width:520px}img{border-radius:20px}h1{font-size:28px;line-height:1.2;ma
 .btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:22px}a{padding:12px 18px;border-radius:11px;border:1px solid var(--l);background:var(--s2);color:var(--t);font-weight:700;text-decoration:none;overflow-wrap:anywhere}a.p{background:var(--b);border-color:var(--b);color:var(--bt)}
 a:focus-visible{outline:2px solid var(--a);outline-offset:3px}
 </style></head><body><main>
-<img src="/Geometry-Dash-YouTuber-Tracker/logo-96.png" alt="" width="84" height="84">
+<img src="/geometry-dash/logo-96.png" alt="" width="84" height="84">
 <h1 id="h">This page doesn't exist</h1>
 <p id="p">The link may be old or have a typo in it. The full list of Geometry Dash YouTubers is one click away.</p>
-<p class="btns" id="b"><a class="p" href="/Geometry-Dash-YouTuber-Tracker/">Open the tracker</a><a href="/Geometry-Dash-YouTuber-Tracker/c/">All creators</a></p>
+<p class="btns" id="b"><a class="p" href="/geometry-dash/">Open the tracker</a><a href="/geometry-dash/c/">All creators</a></p>
 </main>
 <script>
   if (who) {

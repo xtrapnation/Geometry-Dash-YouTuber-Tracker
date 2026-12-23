@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const SITE_URL = 'https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/';
+export const SITE_URL = 'https://channelranks.com/geometry-dash/';
 export const CHANNEL_ID = /^UC[\w-]{22}$/;
 export const isGone = (c) => (c.goneChecks || 0) >= 2;
 // The lists with an address of their own (scripts/list-pages.mjs)
