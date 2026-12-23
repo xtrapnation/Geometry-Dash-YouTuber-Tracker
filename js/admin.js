@@ -647,20 +647,40 @@ async function fetchVisitors() {
   Object.assign(vis, { A, excl, version: doc.updateTime || null });
   visAnalyticsAt = Date.now();
 }
-// Takes a visitor out of the totals on screen, and gives back what was taken
+// Takes a visitor out of the totals on screen, the days' numbers included, and gives back what was taken. The days are made
+// of the same visits by scripts/analytics.mjs (addVisit, addDetails), so what counts there is taken off here.
 function takeOut(A, id) {
-  const x = { id, person: A.visitors?.[id], raw: {} };
+  const x = { id, person: A.visitors?.[id], raw: {}, taken: [] }, days = new Map();
   if (A.visitors) delete A.visitors[id];
   for (const [k, v] of Object.entries(A.raw || {})) if (v[0] === id) { x.raw[k] = v; delete A.raw[k]; }
+  const less = (o, k, n = 1) => { n = Math.min(n || 0, o?.[k] || 0); if (n > 0) { o[k] -= n; x.taken.push([o, k, n]); } };
+  for (const [, t, sec, mob, nw, e] of Object.values(x.raw)) {
+    const day = visDay(t), d = A.days?.[day]; if (!d) continue;
+    if (!days.has(d)) { days.set(d, false); less(d, 'visitors'); }
+    if (nw && !days.get(d)) { days.set(d, true); less(d, 'newVisitors'); }
+    less(d, 'visits'); less(d, 'seconds', sec); if (mob) less(d, 'mobile');
+    less(d.hours, pacificHourOf(t)); less(d.lengths, sec < 10 ? 0 : sec < 60 ? 1 : sec < 300 ? 2 : sec < 1800 ? 3 : 4);
+    if (!e) continue;
+    less(d, 'detailed'); less(d, 'opened', e.co); less(d, 'searches', e.se);
+    less(d.src, e.r || 'direct'); less(d.land, e.l || 'creators'); less(d.lang, e.lg); less(d.tz, e.z);
+    for (const [name, bit] of Object.entries(VISIT_TABS)) if (e.tb & bit) less(d.tabs, name);
+    for (const c of e.cv || []) less(d.cre, c);
+  }
   return x;
 }
-// "Remove" next to a visit: you, or a robot. All visits of that visitor go, and later ones aren't counted. The days' totals
-// follow at the next count (scripts/analytics.mjs). Until then "Undo" brings everything back.
+// ...and puts it back
+function putBack(A, x) {
+  Object.assign(A.raw, x.raw);
+  if (x.person) (A.visitors = A.visitors || {})[x.id] = x.person;
+  for (const [o, k, n] of x.taken) o[k] += n;
+}
+// "Remove" next to a visit: you, or a robot. All visits of that visitor go, and later ones aren't counted. The numbers
+// on screen follow at once, the saved ones at the next count (scripts/analytics.mjs). Until then "Undo" brings everything back.
 async function removeVisitor(id, out) {
   if (!requireOwner()) return;
   const show = (gone) => {
     if (gone) { vis.out.set(id, takeOut(vis.A, id)); vis.excl.add(id); }
-    else { const x = vis.out.get(id); if (x) { Object.assign(vis.A.raw, x.raw); if (x.person) (vis.A.visitors = vis.A.visitors || {})[id] = x.person; } vis.out.delete(id); vis.excl.delete(id); }
+    else { const x = vis.out.get(id); if (x) putBack(vis.A, x); vis.out.delete(id); vis.excl.delete(id); }
     visPeopleFor = null; renderVisitors();
     $(`.vis-recent [data-vis-out="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   };
@@ -669,7 +689,7 @@ async function removeVisitor(id, out) {
   const n = Object.keys(vis.out.get(id)?.raw || {}).length, who = `#${id.slice(0, 6)}`;
   let ok = false; try { ok = await saveExclude(id, out); } catch (e) {}
   if (!ok && vis.out.has(id) === out) show(!out);
-  vis.said = !ok ? ["Couldn't save that, so nothing changed. Try again.", 'err'] : [out ? `✓ Removed ${who} (${n} visit${n === 1 ? '' : 's'}). The totals follow at the next count.` : `✓ ${who} is back`, 'ok'];
+  vis.said = !ok ? ["Couldn't save that, so nothing changed. Try again.", 'err'] : [out ? `✓ Removed ${who} (${n} visit${n === 1 ? '' : 's'}).` : `✓ ${who} is back`, 'ok'];
   const line = $('#vis-said'); if (line) [line.textContent, line.className] = vis.said;
 }
 // Visitors who came straight here, were gone within 20 seconds and opened nothing, every time: nearly always robots
@@ -684,7 +704,7 @@ async function removeQuick() {
   if (!confirm(`Remove ${ids.length} visitor${ids.length === 1 ? '' : 's'} from the numbers? They came straight to the site, stayed under 20 seconds and opened nothing.`)) return;
   let ok = false; try { ok = await saveExclude(ids, true); } catch (e) {}
   if (ok) for (const id of ids) { if (!vis.out.has(id)) vis.out.set(id, takeOut(vis.A, id)); vis.excl.add(id); }
-  vis.said = ok ? [`✓ Removed ${ids.length} visitor${ids.length === 1 ? '' : 's'}. The totals follow at the next count.`, 'ok'] : ["Couldn't save that, so nothing changed. Try again.", 'err'];
+  vis.said = ok ? [`✓ Removed ${ids.length} visitor${ids.length === 1 ? '' : 's'}.`, 'ok'] : ["Couldn't save that, so nothing changed. Try again.", 'err'];
   visPeopleFor = null; if ($('#dlg-visitors').open) renderVisitors();
 }
 async function openVisitors() {
@@ -717,8 +737,11 @@ async function loadLiveVisits() {
   const now = Date.now(), who = (d) => d.fields?.v?.stringValue;
   const mine = docs.filter((d) => who(d) && !vis.excl.has(who(d)));
   const live = {
-    now: new Set(mine.filter((d) => now - Date.parse(d.createTime) < 6 * 60e3).map(who)).size,
-    pending: new Set(mine.map((d) => d.fields.s?.stringValue)).size,
+    here: new Set(mine.filter((d) => now - Date.parse(d.createTime) < 6 * 60e3).map(who)),
+    pending: new Map(mine.map((d) => [d.fields.s?.stringValue, who(d)])),
+    // (without the visitors removed since)
+    get now() { return [...this.here].filter((v) => !vis.excl.has(v)).length; },
+    get waiting() { return [...this.pending.values()].filter((v) => !vis.excl.has(v)).length; },
     visits: {},       // visitId -> [visitor, start, new], for visits not added up yet
   };
   for (const d of mine) {
@@ -788,7 +811,7 @@ function visHourlyHtml(A, typical) {
   } else {
     const start = visDayStart(day), settleDay = visSettleDay(A);
     const all = new Map(Object.entries(A.raw || {}).map(([sid, r]) => [sid, [r[0], r[1], r[4]]]));
-    for (const [sid, r] of Object.entries(vis.live?.visits || {})) if (!all.has(sid)) all.set(sid, r);
+    for (const [sid, r] of Object.entries(vis.live?.visits || {})) if (!all.has(sid) && !vis.excl.has(r[0])) all.set(sid, r);
     const visits = [...all.values()];
     rows = [...Array(24).keys()].map((i) => {
       const hs = start + i * 36e5;            // (a daylight-saving day is off by an hour; good enough here)
@@ -845,7 +868,7 @@ function visHourlyHtml(A, typical) {
     </div>
     <div class="vh-x">${[0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<span style="left:${(x(h) / W) * 100}%">${hl(h)}</span>`).join('')}</div>`);
 }
-const visLiveHtml = () => (vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i></i>${vis.live.now.toLocaleString()} on the site now</b>${vis.live.pending ? ` · ${vis.live.pending.toLocaleString()} visit${vis.live.pending === 1 ? '' : 's'} not added up yet` : ''} · ` : '') + `Updated ${timeAgo(vis.A.updatedAt)} · added up every 30 minutes`;
+const visLiveHtml = () => (vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i></i>${vis.live.now.toLocaleString()} on the site now</b>${vis.live.waiting ? ` · ${vis.live.waiting.toLocaleString()} visit${vis.live.waiting === 1 ? '' : 's'} not added up yet` : ''} · ` : '') + `Updated ${timeAgo(vis.A.updatedAt)} · added up every 30 minutes`;
 // Visitors window layout: groups (big heading) hold cards (one chart or list each, with their own title)
 const visGroup = (title, sub, inner) => `<section class="vis-group"><h3 class="vis-gh">${title}${sub ? `<span>${sub}</span>` : ''}</h3>${inner}</section>`;
 const visCard = (title, sub, inner, cls = '') => `<div class="vis-card ${cls}"><div class="vis-ch"><h4>${title}</h4>${sub ? `<span>${sub}</span>` : ''}</div>${inner}</div>`;
@@ -968,7 +991,7 @@ function visCreator(id) {
 }
 function visitDetailHtml(rows, bars) {
   const sum = (k) => rows.reduce((a, d) => a + (d[k] || 0), 0);
-  const merge = (k) => { const m = {}; for (const d of rows) for (const [n, c] of Object.entries(d[k] || {})) m[n] = (m[n] || 0) + c; return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const merge = (k) => { const m = {}; for (const d of rows) for (const [n, c] of Object.entries(d[k] || {})) m[n] = (m[n] || 0) + c; return Object.entries(m).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]); };
   const visits = sum('detailed');
   if (!visits) return `${visGroup('Traffic', '', '')}<div class="rev-empty">Sources, pages, tabs, creators viewed, languages and regions are recorded for visits from now on (once the updated <b>visits</b> rule is published in Firebase). They show up here the morning after.</div>`;
   const pct = (n) => Math.round((n / visits) * 100) + '%';
@@ -980,11 +1003,18 @@ function visitDetailHtml(rows, bars) {
   const tile = (l, v, sub) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   const card = (t, sub, inner) => visCard(t, sub, `<div class="vis-buckets">${inner}</div>`);
   return `
+    <div class="vis-pair">
     ${visGroup('Traffic', `${visits.toLocaleString()} visit${visits === 1 ? '' : 's'} with detail in this range`, `
       <div class="vis-cols">
         ${card('Where they come from', 'referring site or ?ref= tag', list(merge('src'), (k) => esc(VIS_SRC[k] || k)))}
         ${card('First page', 'where the visit started', list(merge('land'), (k) => esc(landName(k)), undefined, 16))}
       </div>`)}
+    ${visGroup('Audience', '', `
+      <div class="vis-cols">
+        ${card('Languages', 'browser setting', list(merge('lang'), (k) => esc(langName(k))))}
+        ${card('Regions', 'from the time zone, no location', list(merge('tz'), (k) => esc(tzName(k))))}
+      </div>`)}
+    </div>
     ${visGroup('What visitors do', '', `
       <div class="vis-kpis four">
         ${tile('Creators opened', (sum('opened') / visits).toFixed(1), 'per visit')}
@@ -992,15 +1022,10 @@ function visitDetailHtml(rows, bars) {
         ${tile('Left in under 10 s', pct(lens[0]), 'of visits')}
         ${tile('Stayed 5 min+', pct(lens[3] + lens[4]), 'of visits')}
       </div>
-      <div class="vis-cols">
+      <div class="vis-cols three">
         ${card('Tabs used', 'share of visits', list(merge('tabs'), (k) => esc(VIS_TABS[k] || k), pct))}
         ${card('Visit length', '', bars([['under 10 s', lens[0]], ['10 s–1 min', lens[1]], ['1–5 min', lens[2]], ['5–30 min', lens[3]], ['30 min+', lens[4]]]))}
-      </div>
-      ${visCard('Most viewed creators', 'creator windows opened, once per visit', `<div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => [visCreator(id) || `<code>${esc(id.slice(0, 10))}…</code>`, n])) : '<div class="empty-note">No creators opened yet</div>'}</div>`)}`)}
-    ${visGroup('Audience', '', `
-      <div class="vis-cols">
-        ${card('Languages', 'browser setting', list(merge('lang'), (k) => esc(langName(k))))}
-        ${card('Regions', 'from the time zone, no location', list(merge('tz'), (k) => esc(tzName(k))))}
+        ${visCard('Most viewed creators', 'creator windows opened, once per visit', `<div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => [visCreator(id) || `<code>${esc(id.slice(0, 10))}…</code>`, n])) : '<div class="empty-note">No creators opened yet</div>'}</div>`, 'vis-most')}
       </div>`)}`;
 }
 
