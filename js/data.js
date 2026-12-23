@@ -172,7 +172,7 @@ const rankCellHtml = (c) => { const r = c._rank; return `<span class="rank${r &&
 // Creator pages: #c=<channel id> (or #c=<tracker id> for creators without one yet)
 const creatorKey = (c) => c.channelId || String(c.id);
 // same rule as the nightly job's page names: c/<handle>, or c/<channel id> for unusual handles
-const pageSlug = (c) => { const m = /youtube\.com\/@([^/?#\s]+)/i.exec(c.url || ''); let h = ''; try { h = m ? decodeURIComponent(m[1]).toLowerCase() : ''; } catch (e) {} return /^[a-z0-9][a-z0-9._-]{0,59}$/.test(h) ? h : c.channelId || null; };
+const pageSlug = (c) => { const m = /youtube\.com\/@([^/?#\s]+)/i.exec(c.url || ''); let h = ''; try { h = m ? decodeURIComponent(m[1]).toLowerCase().replace(/\.+$/, '') : ''; } catch (e) {} return /^[a-z0-9][a-z0-9._-]{0,59}$/.test(h) ? h : c.channelId || null; };
 // Where a creator's link goes: their own page (c/<name>) once the nightly job has made it. That's for a new tab, a copied link
 // and search engines; a normal click opens the window here instead (js/app.js). When two creators' links have the same
 // handle, the bigger one has the page with that name and the other's is named after the channel id, as in scripts/creator-page.mjs.

@@ -59,9 +59,10 @@ export const rankCreators = (creators) => creators.filter((c) => c.subscribers !
 // The page name that goes with a creator's link: its @handle, or the channel id for unusual handles.
 // It becomes a file name (c/<name>.html) and goes into links and the sitemap, so only a real channel id
 // (UC + 22 characters) is accepted there, never a hand-typed value that could contain "/", "..", quotes or "&".
+// Dots at the end are left out: chat apps take them for the end of a sentence, and the link would lead nowhere.
 export function pageSlug(c) {
   const m = /youtube\.com\/@([^/?#\s]+)/i.exec(c.url || '');
-  let h = ''; try { h = m ? decodeURIComponent(m[1]).toLowerCase() : ''; } catch { h = ''; }
+  let h = ''; try { h = m ? decodeURIComponent(m[1]).toLowerCase().replace(/\.+$/, '') : ''; } catch { h = ''; }
   return /^[a-z0-9][a-z0-9._-]{0,59}$/.test(h) ? h : CHANNEL_ID.test(c.channelId || '') ? c.channelId : null;
 }
 // Every page's real name: Map of channel id → name. When two creators' links have the same handle, the bigger one
@@ -96,12 +97,12 @@ const PAGE_CSS = `
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0 10px}.cards div,table,.list{background:var(--s);border:1px solid var(--l);border-radius:12px}
 .cards div{padding:11px 14px;min-width:0}dt{font-size:12.5px;font-weight:600;color:var(--m)}.v{font-size:22px;font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums}.u{font-size:12.5px;color:var(--m)}
 .up,.down{font-weight:700;color:var(--g)}.down{color:var(--r)}
-.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.btns .btn{flex:1 0 auto}.btns .p{flex-grow:2}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.btns .btn{flex:1 1 auto}.btns .p{flex-grow:2}
 table{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}td,th{padding:9px 14px;text-align:right;font-weight:600;color:var(--m)}thead th{font-size:12.5px}tbody>*>*{border-top:1px solid var(--l)}tbody th{text-align:left;color:var(--t)}
 .say{margin-top:16px}.say+.say{margin-top:8px}
 .list{list-style:none;padding:0 14px}.list a{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 0}.list li+li{border-top:1px solid var(--l)}.list b{font-weight:600;min-width:0;overflow-wrap:anywhere}.list a:hover b{color:var(--a)}.list span{color:var(--m);font-size:13.5px;white-space:nowrap}
 .more{display:block;width:fit-content;padding:8px 0;color:var(--a);font-weight:700;font-size:14px}.list+.more{margin-top:6px}
-@media(max-width:540px){.vids a{display:block}.vids b,.vids span{display:block}.cards{grid-template-columns:1fr 1fr}.v{font-size:20px}h1{font-size:23px}.id img{width:72px;height:72px}}`;
+@media(max-width:540px){.vids a{display:block}.vids b,.vids span{display:block}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,9em),1fr))}.v{font-size:20px}h1{font-size:23px}.id img{width:72px;height:72px}}`;
 
 const LOCALE = { es: 'es_LA', ru: 'ru_RU' };        // (for link previews)
 // Everything above the page's own content: what search engines and link previews read, the look, and what this site is.

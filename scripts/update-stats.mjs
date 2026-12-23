@@ -142,7 +142,7 @@ function writeProfiles(dir, entries, now, histories) {
       videos: e.videos
         ? [...new Map(e.videos.map((v) => [v.v, v])).values()].filter((v) => v.at).map((v) => [v.v, v.t.slice(0, 120), v.at, v.views, v.dur ?? null])
           .concat((Array.isArray(old.videos) ? old.videos : []).filter((v) => e.missed?.includes(v?.[0]))).sort((a, b) => b[2] - a[2]).slice(0, 15)
-        : old.videos || [],
+        : now - (old.videosAt || 0) < 25 * 864e5 ? old.videos || [] : [],      // (YouTube's rules: numbers aren't kept for more than 30 days)
       videosAt: e.videos ? now : old.videosAt ?? null,
       history: histories?.get(e.id),   // left out if it couldn't be made: the site then uses the full history files
     };
