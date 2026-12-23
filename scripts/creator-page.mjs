@@ -150,6 +150,13 @@ const COUNTED = 'Visits are counted without personal data: <a href="../#what-we-
 const UPLOADS = { yes: 'Active', rare: 'Uploads rarely', no: 'Inactive' };
 // The games' own channels (one on each tracker) aren't YouTubers like the others
 const OWN = { UCz_yk8mDSAnxJq0ar66L4sw: "the channel of Geometry Dash's developer", UCyOG9f8likyOBaPg7RmeUIw: 'the official Geometry Dash channel' };
+// Other names a creator's channel is or was known by, for whoever searches the old one. By hand: only channel names that
+// two sources (or the channel itself) confirm, never what somebody is really called.
+const KNOWN_AS = {
+  UCn_9mH91rLWez9SZ6AdjfYg: ['Checky'], UCIPKDdl4776Bmw7lJYvZzLg: ['GarfieldSam7'], UC_BXQNOzX7ALIf8FkDqOahQ: ['EVW'], UCFDsxSlQXpLLpVScy2NmbcQ: ['TheRealGDColon'],
+  UCseHDTIJ6ecGo2WcNAFLFCg: ['MoldyMacaroniX', 'CreatorMoldy'], UCfHX3ok3eN4oHGWvR1PCOlA: ['TheRealSdslayer'], UCofE7Ujnz00NLiyqhkq9sEQ: ['MrTopi'], 'UChMfJ8DarrVRUeyg-pioHuQ': ['TriDeapthBear'],
+  UC1Vqw9ZWph_NyNbRl7T1OUA: ['TDiamond', 'TheDiamondPizza'], UCP5wwq4_TAqJZHaU7_oLj4w: ['Technical49'], UCHAMs3YDbZGZ2r_Cn_1TsRw: ['JamAttack'], UC6iiHtBlTCwINZjoJ48hv2A: ['SuperUndercoverHackerMonkeyMan'],
+};
 // A name in ordinary letters, for page titles: a few channels write theirs in a fancy Unicode font (𝗙𝗿𝘆𝘇𝘇 → Fryzz)
 const plain = (c) => String(c.name || '').normalize('NFKC').replace(/\p{Cs}/gu, '').replace(/\s+/g, ' ').trim() || 'YouTube channel';
 // ('' when it's only a code such as "tlh", which YouTube has for some channels)
@@ -174,7 +181,7 @@ function about(c, p, videos) {
 // similar creators, alike: the same kind and language too · profile: what v/<channel id>.json has (handle, channel
 // start, recent videos); may be missing · twin: another creator has the same name · lists: the ones there are (lists.mjs)
 export function creatorPage({ c, name, rank, total, near = [], alike = false, profile, twin = false, lists = new Map() }) {
-  const p = profile || {}, url = SITE_URL + 'c/' + name, yt = ytLink(c), all = full(total), called = plain(c), shown = String(c.name || '').trim() || called, gone = isGone(c), has = gone ? 'had' : 'has';
+  const p = profile || {}, url = SITE_URL + 'c/' + name, yt = ytLink(c), all = full(total), called = plain(c), shown = String(c.name || '').trim() || called, gone = isGone(c), has = gone ? 'had' : 'has', also = KNOWN_AS[c.channelId] || [];
   const at = p.handle || (/youtube\.com\/(@[^/?#\s]+)/i.exec(c.url || '') || [])[1] || '';
   let handle = at; try { handle = decodeURIComponent(at); } catch { /* a stray %: show it as it is */ }
   const windows = WINDOWS.filter(([d]) => c[`subGrowth${d}d`] != null || c[`viewGrowth${d}d`] != null);
@@ -190,7 +197,7 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
   const desc = facts + (facts.length + more.length <= 160 ? more : '');
 
   const ld = [
-    { '@type': 'WebPage', '@id': url, url, name: title, isPartOf: WEBSITE, dateModified: c.fetchedAt ? new Date(c.fetchedAt).toISOString().slice(0, 10) : undefined, mainEntity: { '@type': 'Person', '@id': url + '#channel', name: shown, alternateName: handle || undefined,
+    { '@type': 'WebPage', '@id': url, url, name: title, isPartOf: WEBSITE, dateModified: c.fetchedAt ? new Date(c.fetchedAt).toISOString().slice(0, 10) : undefined, mainEntity: { '@type': 'Person', '@id': url + '#channel', name: shown, alternateName: also.length ? [handle, ...also].filter(Boolean) : handle || undefined,
       image: c.avatar || undefined, sameAs: [yt, /^@[\w.-]+$/.test(p.handle || '') && 'https://www.youtube.com/' + p.handle].filter(Boolean) } },
     breadcrumbs(['All creators', SITE_URL + 'c/'], [shown, url]),
   ];
@@ -230,7 +237,7 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
 
   const image = c.avatar && `<meta property="og:image" content="${esc(c.avatar)}"><meta property="og:image:alt" content="${esc(called)}'s YouTube profile picture"><meta name="twitter:card" content="summary">`;
   return `${top({ title, short: `${called} – GD YouTuber Tracker`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined })}<div class="id">${c.avatar ? `<img src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
-${handle ? `<p class="m">${esc(handle)}</p>` : ''}
+${handle || also.length ? `<p class="m">${[esc(handle), also.length && `also known as ${esc(also.join(' and '))}`].filter(Boolean).join(' · ')}</p>` : ''}
 <p class="tags"><span>${TYPE[c.type] || TYPE.regular}</span>${l && `<span>${esc(l)}</span>`}${UPLOADS[c.uploading] ? `<span>${UPLOADS[c.uploading]}</span>` : ''}${gone ? '<span class="x">Unavailable</span>' : ''}</p></div></div>
 <p class="say">${say}</p>
 <p class="say">${about(c, p, recent)}</p>
