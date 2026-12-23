@@ -1,14 +1,19 @@
 // Owner-only tools: sign-in, review queue, visitors window, editing, fetching from YouTube and raw JSON.
-// Plain scripts that share one global scope, loaded in the order listed in index.html.
+// Visitors never download this file: ownerTools() in app.js loads it once the owner needs it, and it then wires its own
+// buttons (wireOwner, at the end). Like the other scripts it's a plain script in the page's shared global scope.
 'use strict';
 
 /* ═══════════════ ADMIN: AUTH ═══════════════ */
 function setAdmin(on) {
   state.isOwner = on;
   document.body.classList.toggle('is-admin', on);
-  const b = $('#auth-btn');
+  const b = $('#auth-btn'), link = $('#owner-link');
   b.textContent = on ? 'Sign out' : 'Sign in';
-  if (on) { refreshReviewBadge().catch(() => {}); try { localStorage.setItem('gd-notrack', '1'); } catch (e) {} excludeThisBrowser().catch(() => {}); }
+  if (on) b.hidden = false;                                   // visitors never see it; where the owner signed in once it stays
+  if (link) link.textContent = on ? 'Sign out' : 'Owner sign-in';
+  if (!on) return;
+  try { localStorage.setItem('gd-notrack', '1'); localStorage.setItem('gd-owner', '1'); } catch (e) {}     // not counted from now on, and the button stays at the top
+  excludeThisBrowser().catch(() => {});
 }
 // Signing in stops this browser being counted from then on. This also puts the browser's anonymous id on the
 // `exclude` list in tracker/analytics, so the nightly tally drops the visits it made before you signed in
@@ -27,145 +32,469 @@ async function excludeThisBrowser() {
   }
   localStorage.setItem('gd-excl', vid);
 }
-// Google's sign-in script (~90 KB) is only needed by the owner, so it loads after the page is ready.
+// Google's sign-in script (~90 KB). It starts downloading together with this file, so its window can open right from the click.
 let gsiP = null;
+const gsiReady = () => !!window.google?.accounts?.oauth2;
 function loadGsi() {
-  return gsiP || (gsiP = new Promise((res, rej) => {
-    const sc = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true, onload: res, onerror: () => { gsiP = null; rej(); } });
-    document.head.appendChild(sc);
-  }));
+  if (gsiReady()) return Promise.resolve();
+  return gsiP || (gsiP = loadScript('https://accounts.google.com/gsi/client')
+    .then(() => { if (!gsiReady()) throw new Error('blocked'); })
+    .catch((e) => { gsiP = null; throw e; }));                // the next click tries again
 }
-function signIn() {
-  if (!window.google?.accounts?.oauth2) { loadGsi().catch(() => {}); toast('Google sign-in is still loading, try again in a second.'); return; }
-  google.accounts.oauth2.initTokenClient({
-    client_id: CONFIG.clientId,
-    scope: 'openid email profile https://www.googleapis.com/auth/datastore',
-    callback: async (resp) => {
-      if (resp.error) { toast('Sign-in failed: ' + resp.error, 'err'); return; }
-      state.token = resp.access_token;
-      try {
-        const info = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + state.token } })).json();
-        const owner = CONFIG.owners.includes(info.sub);
-        setAdmin(owner);
-        if (!owner) { toast(`Signed in as ${info.name || info.email}, but this account isn't an owner.`, 'err'); return; }
-        // Start editing from the freshest copy, so a tab that's been open a while can't save stale stats.
-        try {
-          const [latest, b] = await Promise.all([loadLive(), loadBackup().catch(() => null)]);
-          if (b) { state.statsAt = Date.parse(b.updatedAt) || null; state.backupIds = new Set(b.creators.map((x) => x.channelId).filter(Boolean)); }
-          const keepAv = new Map(state.creators.filter((x) => x.avatar).map((x) => [x.id, x.avatar]));
-          const merged = mergeStats(latest.creators, b).map((x) => (x.avatar || !keepAv.has(x.id) ? x : { ...x, avatar: keepAv.get(x.id) }));
-          setData({ ...latest, creators: merged }, 'live');
-        } catch (e) {}
-        toast('Signed in. Admin tools are on.', 'ok');
-      } catch (e) {
-        toast('Could not verify your account: ' + e.message, 'err');
-      }
-    },
-  }).requestAccessToken();
+// Opens Google's sign-in window, after waiting for its script if that isn't here yet. A second click never opens a second window.
+let gsiWaiting = false, gsiOpenedAt = 0;
+async function signIn() {
+  if (gsiWaiting) return;
+  if (Date.now() - gsiOpenedAt < 30e3) { ownerSay("Google's sign-in window is already open. It may be behind this one."); return; }
+  gsiWaiting = true;
+  const slow = setTimeout(() => ownerSay("Loading Google's sign-in…"), 700);
+  try { await Promise.race([loadGsi(), sleep(15e3).then(() => { throw new Error('timeout'); })]); }
+  catch (e) { ownerSay("Google's sign-in couldn't load. Check your connection and any ad blocker, then try again.", 'err'); return; }
+  finally { clearTimeout(slow); gsiWaiting = false; }
+  const closed = (text) => { gsiOpenedAt = 0; ownerSay(text, 'err'); };
+  gsiOpenedAt = Date.now();
+  try {
+    google.accounts.oauth2.initTokenClient({
+      client_id: CONFIG.clientId,
+      scope: 'openid email profile https://www.googleapis.com/auth/datastore',
+      callback: (resp) => { gsiOpenedAt = 0; signedIn(resp); },
+      error_callback: (e) => closed(e?.type === 'popup_failed_to_open' ? "Your browser blocked Google's sign-in window. Click Sign in again, or allow pop-ups for this site."
+        : e?.type === 'popup_closed' ? 'Not signed in: the Google window was closed.' : 'Sign-in failed. Please try again.'),
+    }).requestAccessToken();
+  } catch (e) { closed('Sign-in failed: ' + e.message); }
+}
+// Google's answer. Nothing changes on the page unless the account really is an owner's.
+async function signedIn(resp) {
+  if (!resp?.access_token) { ownerSay(resp?.error === 'access_denied' ? 'Not signed in: permission was refused.' : 'Sign-in failed: ' + (resp?.error || 'no answer from Google'), 'err'); return; }
+  let who;
+  try {
+    const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + resp.access_token } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    who = await r.json();
+  } catch (e) { ownerSay('Could not verify your account: ' + e.message, 'err'); return; }
+  if (!CONFIG.owners.includes(who.sub)) { ownerSay(`Signed in as ${who.name || who.email || 'someone else'}, but this account isn't an owner.`, 'err'); return; }
+  state.token = resp.access_token;
+  state.tokenUntil = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
+  setAdmin(true);
+  const review = loadReviewData(true);
+  let problem = null, missing = '';
+  newestLoading = true;
+  try { missing = await loadNewestList(); } catch (e) { problem = e; console.warn('Newest list not loaded:', e); } finally { newestLoading = false; }
+  if (problem?.say) ownerSay(problem.say, 'err');
+  else if (missing) { showNotice('error', missing); ownerSay(missing, 'err'); }
+  else if (problem) ownerSay(`Signed in, but the newest list didn't load. ${loadErrorText(problem)} What you see may be out of date.`, 'err');
+  else if (!unsaved) ownerSay(ownerWindow() ? 'Signed in again. You can carry on.' : 'Signed in. Admin tools are on.', 'ok');
+  else if (await ownerSave()) ownerSay('Signed in again, and your last change is saved now.', 'ok');
+  await review;
+  showReviewBadge();
+}
+// Start editing from the newest copy, so a tab that's been open a while can't save stale stats. Nothing can be changed
+// until it's there (canChange). A change that couldn't be saved before goes on top of it.
+// → a warning when a good part of last night's creators isn't in the database any more, else ''
+let newestLoading = false;
+async function loadNewestList() {
+  for (let i = 0; state.settled === false && i < 200; i++) await sleep(100);     // the page is still starting: let it finish first
+  await saveQueue;                                            // (a save that's still on its way)
+  const nightlyP = loadBackup().catch(() => null);
+  const latest = await loadLive(), nightly = await nightlyP;
+  if (nightly) { state.statsAt = Date.parse(nightly.updatedAt) || null; state.backupIds = new Set(nightly.creators.map((x) => x.channelId).filter(Boolean)); }
+  // no nightly file: keep the stats that are on the screen now
+  const stats = nightly || { creators: state.creators, updatedAt: state.statsAt ? new Date(state.statsAt).toISOString() : null };
+  const keepAv = new Map(state.creators.filter((x) => x.avatar).map((x) => [x.id, x.avatar]));
+  const newest = { ...latest, creators: mergeStats(latest.creators, stats).map((x) => (x.avatar || !keepAv.has(x.id) ? x : { ...x, avatar: keepAv.get(x.id) })) };
+  if (unsaved) { state.creators = unsaved; mergeNewest(newest); } else { setData(newest, 'live'); rememberList(); }
+  setSync('synced');
+  const has = latest.creators.length, had = nightly?.creators.length || 0;
+  return has < had * 0.9 ? `Signed in, but the database only has ${has.toLocaleString()} creators and last night it had ${had.toLocaleString()}. If you didn't remove them yourself, don't change anything yet: last night's list is still in backups/tracker-data.json.` : '';
 }
 function signOut() {
   state.token = null;
   setAdmin(false);
   setSync(state.source === 'live' ? 'synced' : 'local');
 }
-function requireOwner() {
-  if (state.isOwner && state.token) return true;
-  toast('Sign in as an owner first.', 'err');
+// Every owner request goes through here. Google's sign-in lasts an hour; after that the database answers 401.
+async function ownerFetch(url, opt = {}, expired = 'Your sign-in expired. Sign in again to carry on.') {
+  const token = state.token;
+  const res = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + token } });
+  if (res.status === 401 && token && state.token === token) { signOut(); ownerSay(expired, 'err'); }
+  return res;
+}
+// Can this go ahead? A sign-in that's about to run out is noticed here, before a window closes and what you typed is gone.
+// Google's window opens straight away (this runs inside your click, so the browser allows it), then the button works again.
+function requireOwner(spare = 60e3) {
+  if (state.isOwner && state.token && Date.now() < state.tokenUntil - spare) return true;
+  if (state.token) signOut();
+  ownerSay('Your sign-in ran out. Sign in again, then press that button once more.', 'err');
+  signIn();
   return false;
+}
+// The same for everything that changes the list: the newest one has to be on the page first
+function canChange(spare) {
+  if (!requireOwner(spare)) return false;
+  if (newestLoading) { ownerSay('One moment, the newest list is still loading.'); return false; }
+  if (!ownList()) {
+    if (unsaved) { state.creators = unsaved; state.docUpdateTime = null; afterDataChange(); }     // (no version = the next save gets the newest list first)
+    else rememberList();
+  }
+  return true;
+}
+
+/* ═══════════════ ADMIN: SAVING ═══════════════ */
+function toFs(x) {
+  if (x == null) return { nullValue: null };
+  if (typeof x === 'boolean') return { booleanValue: x };
+  if (typeof x === 'number') return Number.isInteger(x) ? { integerValue: String(x) } : { doubleValue: x };
+  if (typeof x === 'string') return { stringValue: x };
+  if (Array.isArray(x)) return { arrayValue: { values: x.map(toFs) } };
+  const fields = {};
+  for (const [k, v] of Object.entries(x)) if (!k.startsWith('_') && v !== undefined) fields[k] = toFs(v);
+  return { mapValue: { fields } };
+}
+// What goes into Firestore: the creator's settings. Avatars live in the nightly files, and stats in the
+// nightly file; only stats newer than that file (new creators, ⟳ fetches) are saved, until the next night.
+function dbClean(c, keepStats) {
+  const o = clean(c);
+  delete o.avatar;
+  if (!keepStats || !keepStats.has(c.id)) for (const k of STAT_FIELDS) delete o[k];
+  return o;
+}
+// Which creators' stats go into Firestore: ones newer than the nightly file. If that's a lot (after a full
+// Fetch), only creators the nightly file doesn't have yet, so the document stays far below 1 MB.
+async function statsToKeep() {
+  if (!state.statsAt || !state.backupIds) {
+    try { const b = await loadBackup(); state.statsAt = Date.parse(b.updatedAt) || null; state.backupIds = new Set(b.creators.map((c) => c.channelId).filter(Boolean)); } catch (e) {}
+  }
+  const since = state.statsAt || Date.now() - 20 * 3600e3;
+  const fresh = state.creators.filter((c) => c.subscribers != null && (c.fetchedAt || 0) > since);
+  if (fresh.length <= 300 || !state.backupIds) return { keep: new Set(fresh.map((c) => c.id)), trimmed: 0 };
+  const keep = fresh.filter((c) => !c.channelId || !state.backupIds.has(c.channelId));
+  return { keep: new Set(keep.map((c) => c.id)), trimmed: fresh.length - keep.length };
+}
+
+// What the database has, as far as this tab knows: one entry per creator, with its settings (no stats). Whatever is
+// different on the page was done in this tab, and when somebody else saved in the meantime only that goes on top of
+// their list (see mergeNewest).
+let known = new Set();
+const entries = new WeakMap();                                // creator on the page → its entry (not in `known`: added here)
+const entryOf = (c) => { if (!entries.has(c)) entries.set(c, {}); return entries.get(c); };
+let sent = [];                                                // saves that got no answer: they can have arrived all the same
+const setKnown = (rows) => { sent = []; known = new Set(rows.map(([entry, db]) => Object.assign(entry, { db }))); };
+const rememberList = () => setKnown(state.creators.map((c) => [entryOf(c), dbClean(c)]));
+// Is that list still on the page? A tab that's left open while signed out gets a newer one by itself (see app.js).
+const ownList = () => state.creators.some((c) => known.has(entries.get(c)));
+
+// Save the list. Saves run one at a time, and each one carries the version of the database we last saw. If the nightly
+// update, another tab or another device saved in the meantime it's refused instead of overwriting that; then the two
+// are put together and it tries again.
+// → true when the database has the change, and c (the creator it was about) is still on the list
+let saveQueue = Promise.resolve(), ownerSaving = 0;
+let unsaved = null;                                           // the list, when the last save failed and it has something the database doesn't
+const mergeNotes = { both: new Set(), gone: new Set() };      // names, for a message once it's saved
+const tell = (text) => Object.assign(new Error(text || 'said already'), { say: text });
+async function ownerSave(c) {
+  ownerSaving++;
+  const job = saveQueue.then(writeDoc);
+  saveQueue = job.catch(() => {});                            // the next save goes ahead either way
+  try { await job; }
+  catch (e) {
+    if (ownList()) unsaved = state.creators;
+    setSync('error');
+    if (e.say == null) console.error(e);
+    if (e.keep) showNotice('error', e.say);                    // (stays on the page, a message goes away)
+    if (e.say !== '') ownerSay(e.say ?? `That couldn't be saved: ${e.message}`, 'err');     // ('' = ownerFetch has said it)
+    return false;
+  } finally { ownerSaving--; if (rev.loaded) showReviewBadge(); }
+  unsaved = null;
+  const { both, gone } = mergeNotes, names = (set) => { const l = [...set]; set.clear(); return `${l.slice(0, 3).join(', ')}${l.length > 3 ? ` and ${l.length - 3} more` : ''} ${l.length > 1 ? 'were' : 'was'}`; };
+  if (both.size) toast(`${names(both)} changed somewhere else too. Your version is the one that's saved.`);
+  const them = gone.size > 1 ? 'those creators' : 'that creator';
+  if (gone.size) toast(`${names(gone)} removed or replaced somewhere else, so your change to ${them} isn't saved.`, 'err');
+  return !c || state.creators.includes(c);
+}
+const LOST = "Couldn't reach the database, so this isn't saved yet. It goes along with the next change you save.";
+async function writeDoc() {
+  const newest = () => loadLive().catch(() => { throw tell(LOST); });
+  for (let tries = 1; ; tries++) {
+    setSync('syncing');
+    if (!state.docUpdateTime) mergeNewest(await newest());    // (the live list didn't load when signing in)
+    const { keep, trimmed } = await statsToKeep();
+    if (!state.token) throw tell("You're signed out, so this isn't saved yet. Sign in again and it will be.");
+    // "Updated … ago" means "when the stats were last refreshed", so edits (adding, renaming,
+    // deleting creators) leave it alone. Only a full Fetch sets state.updatedAt to now.
+    const qs = new URLSearchParams();
+    qs.append('updateMask.fieldPaths', 'creators');
+    if (state.updatedAt) qs.append('updateMask.fieldPaths', 'updatedAt');
+    qs.append('currentDocument.updateTime', state.docUpdateTime);
+    const rows = state.creators.map((c) => [entryOf(c), dbClean(c)]);     // what the database will have if this works
+    const fields = { creators: toFs(state.creators.map((c, i) => (keep.has(c.id) ? dbClean(c, keep) : rows[i][1]))) };
+    if (state.updatedAt) fields.updatedAt = { timestampValue: state.updatedAt };
+    // (no answer within two minutes counts as a lost connection, otherwise every save after this one would wait too)
+    const res = await ownerFetch(`${FS_URL}?${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }), signal: AbortSignal.timeout?.(120e3) },
+      'Your sign-in expired before this was saved. Sign in again and it will be.').catch(() => { sent.push(rows); throw tell(LOST); });
+    if (res.ok) {
+      state.docUpdateTime = (await res.json().catch(() => { sent.push(rows); throw tell(LOST); })).updateTime;
+      setKnown(rows);
+      setSync('synced');
+      renderUpdated();
+      cacheLocal();
+      if (trimmed && !state.trimToastShown) { state.trimToastShown = true; toast(`Saved. The ${trimmed.toLocaleString()} refreshed stats show for you now and for everyone after tonight's update.`, 'ok'); }
+      return;
+    }
+    if (res.status === 401) throw tell('');
+    const err = (await res.json().catch(() => ({}))).error;
+    if (!(err?.status === 'FAILED_PRECONDITION' || res.status === 409 || res.status === 412)) throw tell(`Cloud save failed, so this isn't saved: ${err?.message || 'HTTP ' + res.status}`);
+    mergeNewest(await newest());
+    if (tries > 2) throw tell("Somebody else was saving at the same time, so this isn't saved yet. It goes along with the next change you save.");
+  }
+}
+
+// Pairs up creators from two lists that are the same one: the same channel, else the same link, else what `number` says
+// (their number on the list alone isn't enough: a new creator can get the number of one that was removed)
+function pairUp(rows, others, number, settings = (x) => x) {
+  const pairs = new Map(), left = new Set(others);
+  const channel = (c) => c.channelId || (/\/channel\//i.test(c.url || '') ? chKey(c.url) : null);
+  for (const key of [channel, (c) => chKey(c.url), number]) {
+    const by = new Map();
+    for (const o of left) { const k = key(settings(o)); if (k && !by.has(k)) by.set(k, o); }
+    for (const r of rows) { const o = !pairs.has(r) && by.get(key(r)); if (o && left.delete(o)) pairs.set(r, o); }
+  }
+  return pairs;
+}
+const differ = (a, b, keys) => keys.some((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null));
+// Somebody else saved. Start from their list, which is newer, and put on top what was done in this tab: the creators
+// added, changed and removed here. Creators stay the same objects, because windows and fetches that are open hold on to them.
+function mergeNewest(latest) {
+  if (!ownList()) throw tell("The list was replaced in the meantime, so this can't be saved. Reload the page and do it again.");
+  const theirs = latest.creators.filter((s) => s?.name), mine = new Map(state.creators.map((c) => [entryOf(c), c]));
+  // Something went wrong with the database (it has happened: another site once saved its own ten creators over this list).
+  // This tab may be the last place that has them all
+  if (known.size > 50 && theirs.length < known.size * 0.9) throw Object.assign(tell(`The database suddenly has only ${theirs.length.toLocaleString()} of ${known.size.toLocaleString()} creators, so nothing was saved. This tab still has the whole list: press JSON, then Download, before you reload the page.`), { keep: true });
+  // Exactly what a save without an answer sent? Then it did arrive, and what was done here since then goes on top of that
+  const arrived = sent.find((rows) => rows.length === theirs.length && theirs.every((s, i) => { const now = dbClean(s), db = rows[i][1]; return !differ(now, db, Object.keys({ ...now, ...db })); }));
+  if (arrived) setKnown(arrived);
+  const nameAndNumber = (c) => `${c.id} ${c.name}`;
+  const before = pairUp(theirs, known, nameAndNumber, (entry) => entry.db);       // their creator → how this tab knew it (none: added somewhere else)
+  // Link and name both changed somewhere else: then the number says which one it is. New creators get the highest number + 1,
+  // so theirs can't be a new one as long as a creator with a higher number has been there all along.
+  const found = new Set(before.values()), top = Math.max(0, ...[...before].map(([s, entry]) => (s.id === entry.db.id ? s.id : 0)));
+  const byNumber = new Map([...known].filter((entry) => !found.has(entry)).map((entry) => [entry.db.id, entry]));
+  for (const s of theirs) if (!before.has(s) && s.id < top && byNumber.has(s.id)) before.set(s, byNumber.get(s.id));
+  const added = state.creators.filter((c) => !known.has(entryOf(c)));
+  const twice = pairUp(theirs.filter((s) => !before.has(s)), added, (c) => (chKey(c.url) ? null : nameAndNumber(c)));       // added here as well
+  const editing = state.creators.find((c) => c.id === state.editId), list = [], rows = [];
+  for (const s of theirs) {
+    const twin = twice.get(s), entry = before.get(s) || (twin ? entryOf(twin) : {});
+    let c = mine.get(entry);
+    if (!c && !before.has(s)) { c = { ...s, avatar: s.avatar || state.pics?.[s.channelId] || null }; entries.set(c, entry); }     // added somewhere else
+    else if (c && mergeCreator(c, s, before.has(s) ? entry.db : null)) mergeNotes.both.add(c.name);
+    if (c) list.push(c);                                      // (not there: removed here)
+    rows.push([entry, dbClean(s)]);
+  }
+  const both = new Set(list);
+  for (const c of state.creators) {
+    const entry = entryOf(c);
+    if (both.has(c)) continue;
+    if (!known.has(entry)) list.push(c);                      // added here
+    else { const now = dbClean(c); if (differ(now, entry.db, Object.keys({ ...now, ...entry.db }).filter((k) => k !== 'channelId'))) mergeNotes.gone.add(c.name); }     // removed somewhere else: stays removed
+  }
+  // two new creators can have the same number: theirs keeps it
+  const used = new Set();
+  let next = Math.max(0, ...list.map((c) => c.id || 0)) + 1;
+  for (const c of list) { if (!Number.isInteger(c.id) || used.has(c.id)) c.id = next++; used.add(c.id); }
+  if (editing) state.editId = list.includes(editing) ? editing.id : -1;           // (the edit window looks its creator up by number)
+  setKnown(rows);
+  state.creators = list;
+  state.docUpdateTime = latest.updateTime; state.source = 'live';
+  if (latest.updatedAt && (!state.updatedAt || latest.updatedAt > state.updatedAt)) state.updatedAt = latest.updatedAt;
+  afterDataChange();
+  if ($('#dlg-review').open) renderReview();
+}
+// One creator that's on both lists (c here, s there; was = what this tab started from, null if both added it). Every
+// setting that wasn't changed here follows theirs, so a name from one tab and a language from another are both kept.
+// → true when both changed the same thing in a different way (then c keeps what was done here)
+const TOGETHER = [['name', 'nameLocked'], ['uploading', 'uploadingMode']];
+function mergeCreator(c, s, was) {
+  const here = dbClean(c), there = dbClean(s), link = ['url', 'channelId'], alone = new Set(Object.keys({ ...here, ...there }));
+  for (const k of ['id', ...link, ...TOGETHER.flat()]) alone.delete(k);
+  const take = (keys) => { for (const k of keys) if (s[k] === undefined) delete c[k]; else c[k] = s[k]; };
+  let clash = false;
+  for (const keys of [...TOGETHER, ...[...alone].map((k) => [k])]) {
+    if (!(was ? differ(here, was, keys) : keys.some((k) => here[k] != null))) take(keys);
+    else if (differ(here, there, keys) && (!was || differ(there, was, keys))) clash = true;
+  }
+  if (!was || c.id === was.id) c.id = s.id;
+  const movedHere = was && c.url !== was.url, movedThere = was && s.url !== was.url;
+  if (movedThere && !movedHere) {                             // it's another channel now: link, channel, numbers and picture go together
+    take([...link, ...STAT_FIELDS]);
+    c.avatar = s.avatar || state.pics?.[s.channelId] || null;
+  } else if (!movedHere || c.url === s.url) {                 // the same channel: the newer numbers win
+    if (s.channelId && (!c.channelId || (was && s.channelId !== was.channelId))) c.channelId = s.channelId;
+    if ((s.fetchedAt || 0) > (c.fetchedAt || 0)) for (const k of STAT_FIELDS) if (s[k] !== undefined) c[k] = s[k];
+  } else if (movedThere) clash = true;
+  // growth that was reset, here or there, starts again from that day
+  if (was) for (const f of ['subGrowth', 'viewGrowth']) if (differ(c, was, [f + 'ResetDay'])) for (const w of [1, 7, 28]) c[`${f}${w}d`] = null;
+  return clash;
+}
+
+/* ═══════════════ ADMIN: MESSAGES ═══════════════ */
+const ownerWindow = () => $('#dlg-edit[open], #dlg-manage[open], #dlg-review[open], #dlg-visitors[open]');
+// Messages go into the open window's own line, where they stay until the next one. No window open: a toast.
+function ownerSay(text, kind = '') {
+  const d = ownerWindow();
+  if (!d) { if (text) toast(text, kind); return; }
+  let m = $('.msg', d);
+  if (!m && !text) return;
+  if (!m) { m = document.createElement('p'); m.setAttribute('role', 'status'); m.style.margin = '12px 0'; $('.dlg-body', d)[d.id === 'dlg-visitors' ? 'prepend' : 'append'](m); }
+  m.className = `msg left ${kind}`; m.textContent = text;
+  if (m.style.margin) m.hidden = !text;
+}
+// A button that's still busy ignores more clicks, so a double click can't do things twice. Afterwards the keyboard
+// focus goes back to it, or to the list it was in when the button is gone.
+async function whileBusy(btn, fn) {
+  if (btn.disabled) return;
+  const focused = document.activeElement === btn, list = btn.closest('[tabindex="-1"]');
+  btn.disabled = true;
+  try { await fn(); }
+  finally {
+    btn.disabled = false;
+    if (focused && document.activeElement === document.body) (btn.isConnected ? btn : list)?.focus({ preventScroll: true });
+  }
 }
 
 /* ═══════════════ ADMIN: REVIEW (new channels + automatic changes) ═══════════════ */
-const rev = { cands: [], pending: [], changes: [], dismissed: new Set(), drift: [] };
-const ownerFetch = (url, opt = {}) => fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + state.token } });
+// found / flagged / suggested: everything in the files. cands / drift / pending: what's still waiting (see sortReview).
+const REV_NEW = 'the new channels';                          // (what the window calls them when they can't be loaded)
+const rev = { found: [], flagged: [], suggested: [], cands: [], pending: [], changes: [], drift: [], dismissed: null, missing: [], loaded: false, all: false, html: '' };
 // one request at a time, and reuse the result for 30 seconds (opening the panel again shows it at once)
 let revLoadedAt = 0, revInFlight = null;
 function loadReviewData(force = false) {
   if (!force && revInFlight) return revInFlight;
-  if (!force && revLoadedAt && Date.now() - revLoadedAt < 30e3) return Promise.resolve(rev);
-  revInFlight = fetchReviewData().then((r) => { revLoadedAt = Date.now(); return r; }).finally(() => { revInFlight = null; });
-  return revInFlight;
+  if (!force && revLoadedAt && Date.now() - revLoadedAt < 30e3) { sortReview(); return Promise.resolve(rev); }
+  const p = fetchReviewData().then((r) => { revLoadedAt = r.missing.length ? 0 : Date.now(); return r; }).finally(() => { if (revInFlight === p) revInFlight = null; });
+  return (revInFlight = p);
 }
 async function fetchReviewData() {
-  const pub = (u, empty) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : empty)).catch(() => empty);
-  const [cands, changes, drift, dis, pend] = await Promise.all([
-    pub(CONFIG.candidatesUrl, { candidates: [] }),
-    pub(CONFIG.changesUrl, { changes: [] }),
-    pub(CONFIG.driftUrl, { flagged: [] }),
-    ownerFetch(`${FS_URL}?mask.fieldPaths=reviewDismissed`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
-    ownerFetch(`${FS_ROOT}/suggestions?pageSize=300`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+  // whatever doesn't load keeps its last known value, and the window says so
+  const missing = [], lost = (what) => { missing.push(what); return null; };
+  const file = (what, url) => getJson(url).catch((e) => (e.status === 404 ? {} : lost(what)));
+  const mine = (what, url) => ownerFetch(url).then((r) => (r.ok ? r.json() : lost(what))).catch(() => lost(what));
+  const [cands, changes, drift, dis, sugg] = await Promise.all([
+    file(REV_NEW, CONFIG.candidatesUrl),
+    file('the automatic changes', CONFIG.changesUrl),
+    file('the channels that may not be GD any more', CONFIG.driftUrl),
+    mine('the ones you dismissed before', `${FS_URL}?mask.fieldPaths=reviewDismissed`),
+    mine("visitors' suggestions", `${FS_ROOT}/suggestions?pageSize=300`),
   ]);
-  rev.dismissed = new Set(fromFs(dis.fields?.reviewDismissed) || []);
-  rev.cands = (cands.candidates || []).filter((c) => !rev.dismissed.has(c.channelId || c.key) && !(c.channelId && findCreator(c.channelId)) && !(c.url && c.channelId && trackedBy(c.url)));
-  rev.pending = (pend.documents || []).map((d) => ({ name: d.name, at: d.createTime, ...fromFs({ mapValue: { fields: d.fields || {} } }) })).filter((x) => !trackedBy(x.url || ''));
-  rev.changes = changes.changes || [];
-  rev.drift = (drift.flagged || []).filter((x) => findCreator(x.channelId) && !rev.dismissed.has('drift:' + x.channelId) && findCreator(x.channelId).uploading !== 'no');
+  if (cands) rev.found = cands.candidates || [];
+  if (changes) rev.changes = changes.changes || [];
+  if (drift) rev.flagged = drift.flagged || [];
+  if (dis) rev.dismissed = new Set(fromFs(dis.fields?.reviewDismissed) || []);
+  if (sugg) rev.suggested = (sugg.documents || []).map((d) => ({ name: d.name, at: d.createTime, ...fromFs({ mapValue: { fields: d.fields || {} } }) }));
+  rev.missing = missing; rev.loaded = true;
+  sortReview();
   return rev;
 }
-async function refreshReviewBadge() {
-  if (!state.isOwner) return;
-  await loadReviewData();
-  const n = reviewCount();
+// What's still waiting, compared with the list as it is now: no channels that are tracked already or that you dismissed.
+// Without the dismissed list everything you ever dismissed would look new, so then nothing is offered.
+function sortReview() {
+  const known = new Set();                                    // @handles and channel ids on the list
+  for (const c of state.creators) { const k = chKey(c.url); if (k) known.add(k); if (c.channelId) known.add(c.channelId); }
+  const tracked = (url) => { const k = chKey(url); return !!k && known.has(k); };
+  const no = rev.dismissed;
+  rev.cands = no ? rev.found.filter((c) => { const key = c.channelId || c.key; return !no.has(key) && !known.has(key) && !tracked(c.url); }) : [];
+  rev.pending = rev.suggested.filter((x) => !tracked(x.url));
+  rev.drift = no ? rev.flagged.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('drift:' + x.channelId) && c.uploading !== 'no'; }) : [];
+}
+function showReviewBadge() {
+  sortReview();
+  const n = rev.cands.length + rev.pending.length + rev.drift.length + state.creators.filter(isGone).length;
   const b = $('#review-badge'); b.textContent = n; b.hidden = !n;
 }
-const reviewCount = () => rev.cands.length + rev.pending.length + rev.drift.length + state.creators.filter(isGone).length;
 async function openReview() {
   if (!requireOwner()) return;
-  $('#rev-msg').textContent = '';
   $('#dlg-review').showModal();
+  ownerSay('');
   // show what we already have straight away, then bring it up to date
-  if (revLoadedAt) renderReview();
-  else $('#rev-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
+  if (rev.loaded) renderReview();
+  else { $('#rev-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>'; updateReviewButtons(); }
   await loadReviewData();
   if ($('#dlg-review').open) renderReview();
 }
 const uplSelect = (v) => `<select data-f="uploading" aria-label="Upload status"><option value="auto"${v === 'auto' ? ' selected' : ''}>Automatic</option>${['yes', 'rare', 'no'].map((k) => `<option value="${k}">${UPLOAD[k]}</option>`).join('')}</select>`;
-function renderReview() {
-  const b = $('#review-badge'); const n = reviewCount(); b.textContent = n; b.hidden = !n;
+const REV_CHANGES = 80;                                       // changes shown before "Show all"
+function reviewHtml() {
+  const ext = (url, inner) => `<a href="${esc(url)}" target="_blank" rel="noopener">${inner}</a>`;
+  // an address a visitor typed: only YouTube can be clicked, anything else is just text
+  const typed = (url) => { const u = fullLink(String(url || '')); let ok = false; try { ok = /(^|\.)(youtube\.com|youtu\.be)$/i.test(new URL(u).hostname); } catch (e) {} return ok ? ext(u, esc(url)) : `<span>${esc(url)}</span>`; };
   const cand = rev.cands.map((c) => {
     const key = c.channelId || c.key;
-    if (!c.channelId) return `<div class="rev-row" data-key="${esc(key)}"><input type="checkbox" data-pick aria-label="Select"><span class="av-ph">?</span>
-      <div class="rev-info"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${esc(c.url)}</a><span class="src visitor">Suggested</span><span class="src low">Not found</span>
+    if (!c.channelId) return `<div class="rev-row" data-key="${esc(key)}"><input type="checkbox" data-pick="lost" aria-label="Select"><span class="av-ph">?</span>
+      <div class="rev-info">${typed(c.url)}<span class="src visitor">Suggested</span><span class="src low">Not found</span>
       <div class="rev-why">${esc(c.problem || '')}${c.note ? ` · “${esc(c.note)}”` : ''}</div></div><div></div></div>`;
     return `<div class="rev-row" data-key="${esc(key)}"><input type="checkbox" data-pick aria-label="Select ${esc(c.name)}">${avatarHtml(c)}
-      <div class="rev-info"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${esc(c.name)}</a><span class="src ${c.source === 'visitor' ? 'visitor' : 'search'}">${c.source === 'visitor' ? 'Suggested' : 'Found by search'}</span>${c.looksGD === false ? '<span class="src low">Not mostly GD</span>' : ''}
-        <div class="rev-why"><b>${fmtSubs(c.subs)}</b> subs · GD: <b>${c.gdViews}%</b> of views, <b>${c.gdUploads}%</b> of uploads${c.sample?.[0] ? ` · ${esc(c.sample[0])}` : ''}</div>
+      <div class="rev-info">${ext(ytLink(c), esc(c.name))}<span class="src ${c.source === 'visitor' ? 'visitor' : 'search'}">${c.source === 'visitor' ? 'Suggested' : 'Found by search'}</span>${c.looksGD === false ? '<span class="src low">Not mostly GD</span>' : ''}
+        <div class="rev-why"><b>${fmtSubs(c.subs)}</b> subs · GD: <b>${esc(c.gdViews)}%</b> of views, <b>${esc(c.gdUploads)}%</b> of uploads${c.sample?.[0] ? ` · ${esc(c.sample[0])}` : ''}</div>
         ${c.note ? `<div class="rev-why">“${esc(c.note)}”</div>` : ''}${c.looksGD === false && c.nonGd?.[0] ? `<div class="rev-why">Biggest non-GD: ${esc(c.nonGd[0])}</div>` : ''}</div>
       <div class="rev-sets"><select data-f="type" aria-label="Type"><option value="regular"${c.type !== 'shorts' ? ' selected' : ''}>Longform</option><option value="shorts"${c.type === 'shorts' ? ' selected' : ''}>Shorts</option></select>
         <input data-f="language" list="lang-list" value="${esc(c.language || 'English')}" aria-label="Language">${uplSelect('auto')}</div></div>`;
   }).join('');
-  const pend = rev.pending.map((p) => `<div class="rev-change"><span class="what"><a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener">${esc(p.url)}</a>${p.note ? ` · “${esc(p.note)}”` : ''}</span><span class="day">${timeAgo(p.at)}</span><button class="btn sm" type="button" data-del-sugg="${esc(p.name)}">Dismiss</button></div>`).join('');
-  const changes = rev.changes.slice(0, 80).map((x, i) => {
-    const c = x.channelId && findCreator(x.channelId);
+  const pend = rev.pending.map((p) => `<div class="rev-change"><span class="what">${typed(p.url)}${p.note ? ` · “${esc(p.note)}”` : ''}</span><span class="day">${timeAgo(p.at)}</span><button class="btn sm" type="button" data-del-sugg="${esc(p.name)}">Dismiss</button></div>`).join('');
+  const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+  rev.shown = rev.all ? rev.changes : rev.changes.slice(0, REV_CHANGES);
+  const changes = rev.shown.map((x, i) => {
+    const c = x.channelId && findCreator(x.channelId), who = `<b>${esc(c?.name || x.name || '')}</b>`;
     const undoable = c && (x.kind === 'name' ? c.name === x.to : x.kind === 'uploading' ? c.uploading === x.to : false);
     const what = x.kind === 'name' ? `Renamed <b>${esc(x.from)}</b> → <b>${esc(x.to)}</b>`
-      : x.kind === 'gone' ? `<b>${esc(c?.name || x.name || '')}</b>: YouTube can't find this channel any more`
-      : x.kind === 'back' ? `<b>${esc(c?.name || x.name || '')}</b>: back on YouTube`
-      : `<b>${esc(c?.name || x.name || '')}</b>: ${UPLOAD[x.from] || '—'} → <b>${UPLOAD[x.to] || x.to}</b>`;
-    return `<div class="rev-change"><span class="what">${what}</span><span class="day">${new Date(x.day + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>${undoable ? `<button class="btn sm" type="button" data-undo="${i}" title="${x.kind === 'name' ? 'Change the name back and keep it' : 'Change it back and set it by hand from now on'}">Undo</button>` : ''}</div>`;
+      : x.kind === 'gone' ? `${who}: YouTube can't find this channel any more`
+      : x.kind === 'back' ? `${who}: back on YouTube`
+      : `${who}: ${UPLOAD[x.from] || '—'} → <b>${UPLOAD[x.to] || esc(x.to)}</b>`;
+    return `<div class="rev-change"><span class="what">${what}</span><span class="day">${day.format(new Date(x.day + 'T12:00'))}</span>${undoable ? `<button class="btn sm" type="button" data-undo="${i}" title="${x.kind === 'name' ? 'Change the name back and keep it' : 'Change it back and set it by hand from now on'}">Undo</button>` : ''}</div>`;
   }).join('');
-  const gone = state.creators.filter(isGone).map((c) => `<div class="rev-change"><span class="what"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener"><b>${esc(c.name)}</b></a> · not found since ${goneDate(c)} · ${fmtSubs(c.subscribers)} subs</span><button class="btn sm" type="button" data-remove="${c.id}">Remove</button></div>`).join('');
+  const more = rev.changes.length > rev.shown.length ? `<div class="rev-empty"><button class="btn sm" type="button" id="rev-more">Show all ${rev.changes.length.toLocaleString()} changes</button></div>` : '';
+  const goneList = state.creators.filter(isGone);
+  const gone = goneList.map((c) => `<div class="rev-change"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · not found since ${goneDate(c)} · ${fmtSubs(c.subscribers)} subs</span><button class="btn sm" type="button" data-remove="${c.id}">Remove</button></div>`).join('');
   const drift = rev.drift.map((x) => { const c = findCreator(x.channelId);
-    return `<div class="rev-change drift"><span class="what"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener"><b>${esc(c.name)}</b></a> · GD: <b>${x.gdUploads}%</b> of recent uploads, <b>${x.gdViews}%</b> of views${x.nonGd?.[0] ? `<small>Biggest recent: ${esc(x.nonGd[0])}</small>` : ''}</span>
+    return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · GD: <b>${esc(x.gdUploads)}%</b> of recent uploads, <b>${esc(x.gdViews)}%</b> of views${x.nonGd?.[0] ? `<small>Biggest recent: ${esc(x.nonGd[0])}</small>` : ''}</span>
       <button class="btn sm" type="button" data-drift-stop="${c.id}" title="Keep them on the list, marked as no longer uploading GD">Stopped GD</button>
       <button class="btn sm" type="button" data-remove="${c.id}">Remove</button>
       <button class="btn sm ghost" type="button" data-drift-keep="${esc(x.channelId)}" title="They're fine, don't flag them again">Keep</button></div>`; }).join('');
-  $('#rev-body').innerHTML = `
-    ${gone ? `<div class="rev-sec">YouTube can't find these channels (${state.creators.filter(isGone).length})</div>${gone}` : ''}
+  const waiting = cand || `<div class="rev-empty">${!rev.dismissed ? 'Not shown: without the list of channels you dismissed before, those would all look new.'
+    : rev.missing.includes(REV_NEW) ? 'Not loaded.' : 'Nothing waiting. The nightly update checks visitor suggestions, and searches YouTube for new GD channels once a week.'}</div>`;
+  return `
+    ${rev.missing.length ? `<div class="rev-change drift"><span class="what"><b>Couldn't load ${rev.missing.join(', ')}.</b> That part may be missing or out of date.</span><button class="btn sm" type="button" id="rev-retry">Try again</button></div>` : ''}
+    ${gone ? `<div class="rev-sec">YouTube can't find these channels (${goneList.length})</div>${gone}` : ''}
     ${drift ? `<div class="rev-sec">May not be GD any more (${rev.drift.length})</div>${drift}` : ''}
     <div class="rev-sec">New channels (${rev.cands.length})${rev.cands.length ? '<button class="btn sm" type="button" id="rev-all">Select the GD ones</button>' : ''}</div>
-    ${cand || '<div class="rev-empty">Nothing waiting. The nightly update checks visitor suggestions, and searches YouTube for new GD channels once a week.</div>'}
+    ${waiting}
     ${rev.pending.length ? `<div class="rev-sec">Suggested by visitors, checked tonight (${rev.pending.length})</div>${pend}` : ''}
     <div class="rev-sec">Changed automatically, last 30 days (${rev.changes.length})</div>
-    ${changes || '<div class="rev-empty">No automatic changes yet.</div>'}`;
+    ${changes || '<div class="rev-empty">No automatic changes yet.</div>'}${more}`;
+}
+// Draws the window only when something in it changed, and puts back what you had ticked, chosen and typed.
+function renderReview() {
+  showReviewBadge();
+  const html = reviewHtml(), body = $('#rev-body');
+  if (html !== rev.html || !$('.rev-sec', body)) {
+    const own = (el) => (el.tagName === 'SELECT' ? !el.selectedOptions[0]?.defaultSelected : el.value !== el.defaultValue);
+    const kept = new Map($$('.rev-row', body).map((r) => [r.dataset.key, [$('[data-pick]', r).checked, $$('[data-f]', r).filter(own).map((el) => [el.dataset.f, el.value])]]));
+    const at = document.activeElement, typing = at.closest('.rev-row')?.dataset.key, f = at.dataset.f, caret = f === 'language' ? at.selectionEnd : null;
+    body.innerHTML = rev.html = html;
+    for (const r of $$('.rev-row', body)) {
+      const k = kept.get(r.dataset.key); if (!k) continue;
+      $('[data-pick]', r).checked = k[0];
+      for (const [name, v] of k[1]) $(`[data-f="${name}"]`, r).value = v;
+      if (typing === r.dataset.key) { const el = f ? $(`[data-f="${f}"]`, r) : $('[data-pick]', r); el.focus({ preventScroll: true }); if (caret != null) el.setSelectionRange(caret, caret); }
+    }
+  }
   updateReviewButtons();
 }
 function updateReviewButtons() {
-  const n = $$('#rev-body [data-pick]:checked').length;
-  $('#rev-add').textContent = n ? `Add ${n} selected` : 'Add selected';
-  $('#rev-add').disabled = !n; $('#rev-dismiss').disabled = !n;
+  const n = $$('#rev-body [data-pick]:checked').length, lost = $$('#rev-body [data-pick="lost"]:checked').length;   // (a channel that wasn't found can only be dismissed)
+  $('#rev-add').textContent = n > lost ? `Add ${n - lost} selected` : 'Add selected';
+  $('#rev-add').disabled = n === lost; $('#rev-dismiss').disabled = !n;
 }
 async function reviewAdd() {
-  if (!requireOwner()) return;
+  if (!canChange()) return;
   let next = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
   const added = [];
   for (const row of $$('#rev-body .rev-row')) {
@@ -175,119 +504,132 @@ async function reviewAdd() {
     const upl = $('[data-f="uploading"]', row).value;
     const o = {
       id: next++, name: c.name, url: c.url, type: $('[data-f="type"]', row).value, language: $('[data-f="language"]', row).value.trim() || 'English',
-      uploading: upl === 'auto' ? c.uploading : upl, uploadingMode: upl === 'auto' ? 'auto' : 'manual', channelId: c.channelId,
+      uploading: upl === 'auto' ? c.uploading || 'rare' : upl, uploadingMode: upl === 'auto' ? 'auto' : 'manual', channelId: c.channelId,
       subscribers: c.subs ?? null, totalViews: c.views ?? null, videoCount: c.videoCount ?? null, avatar: c.avatar || null,
       fetchedAt: Math.max(Date.parse(c.checkedAt) || 0, (state.statsAt || 0) + 1),
     };
-    state.creators.push(o); state.touched.add(o.id); added.push(o.name);
+    state.creators.push(o); added.push(o.name);
   }
   if (!added.length) return;
-  rev.cands = rev.cands.filter((x) => !(x.channelId && findCreatorAfterAdd(x.channelId)));
   afterDataChange();
-  await persist();
-  $('#rev-msg').className = 'msg left ok'; $('#rev-msg').textContent = `✓ Added ${added.length}: ${added.slice(0, 3).join(', ')}${added.length > 3 ? '…' : ''}`;
+  const ok = await ownerSave();
+  if (ok) ownerSay(`✓ Added ${added.length}: ${added.slice(0, 3).join(', ')}${added.length > 3 ? '…' : ''}`, 'ok');
   renderReview();
 }
-const findCreatorAfterAdd = (id) => state.creators.some((c) => c.channelId === id);
-// Dismissed channels never come back from the search. Saved in tracker/data → reviewDismissed.
 async function reviewDismiss() {
   if (!requireOwner()) return;
   const keys = $$('#rev-body .rev-row').filter((r) => $('[data-pick]', r).checked).map((r) => r.dataset.key);
-  if (!keys.length) return;
-  await addDismissed(keys);
-  rev.cands = rev.cands.filter((c) => !rev.dismissed.has(c.channelId || c.key));
-  $('#rev-msg').className = 'msg left ok'; $('#rev-msg').textContent = `✓ Dismissed ${keys.length}`;
+  if (!keys.length || !(await addDismissed(keys))) return;
+  ownerSay(`✓ Dismissed ${keys.length}`, 'ok');
   renderReview();
 }
+// Dismissed channels never come back from the search. Saved in tracker/data → reviewDismissed. → true when saved
 async function addDismissed(keys) {
-  saveChain = saveChain.then(async () => {
-    const cur = await ownerFetch(`${FS_URL}?mask.fieldPaths=reviewDismissed`).then((r) => r.json());
-    const set = new Set([...(fromFs(cur.fields?.reviewDismissed) || []), ...keys]);
-    const qs = new URLSearchParams({ 'updateMask.fieldPaths': 'reviewDismissed', 'currentDocument.updateTime': cur.updateTime });
-    const res = await ownerFetch(`${FS_URL}?${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { reviewDismissed: toFs([...set]) } }) });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const doc = await res.json();
-    if (state.docUpdateTime === cur.updateTime) state.docUpdateTime = doc.updateTime;   // nothing else changed in between
-    rev.dismissed = set;
-  }).catch((e) => toast('Couldn\'t save the dismissed channels: ' + e.message, 'err'));
-  await saveChain;
+  const job = saveQueue.then(async () => {
+    for (let again = 0; ; again++) {
+      const r = await ownerFetch(`${FS_URL}?mask.fieldPaths=reviewDismissed`, { signal: AbortSignal.timeout?.(60e3) });     // (saves wait for this one)
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const cur = await r.json();
+      const set = new Set([...(fromFs(cur.fields?.reviewDismissed) || []), ...keys]);
+      const qs = new URLSearchParams({ 'updateMask.fieldPaths': 'reviewDismissed', 'currentDocument.updateTime': cur.updateTime });
+      const res = await ownerFetch(`${FS_URL}?${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { reviewDismissed: toFs([...set]) } }), signal: AbortSignal.timeout?.(60e3) });
+      const doc = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (!again && (doc.error?.status === 'FAILED_PRECONDITION' || res.status === 409 || res.status === 412)) continue;   // somebody saved in between: read it again, once
+        throw new Error('HTTP ' + res.status);
+      }
+      if (state.docUpdateTime === cur.updateTime) state.docUpdateTime = doc.updateTime;   // nothing else changed in between
+      rev.dismissed = set;
+      return;
+    }
+  });
+  saveQueue = job.catch(() => {});
+  ownerSaving++;
+  try { await job; return true; }
+  catch (e) { if (state.token) ownerSay("Couldn't save the dismissed channels: " + e.message, 'err'); return false; }
+  finally { ownerSaving--; }
 }
 async function reviewUndo(i) {
-  const x = rev.changes[i]; const c = x && findCreator(x.channelId);
-  if (!c || !requireOwner()) return;
+  const x = rev.shown[i], c = x && findCreator(x.channelId);
+  if (!c || !canChange()) return;
   if (x.kind === 'name') { c.name = x.from; c.nameLocked = true; }
   else { c.uploading = x.from; c.uploadingMode = 'manual'; }
-  state.touched.add(c.id);
   afterDataChange();
-  await persist();
-  toast(x.kind === 'name' ? `Renamed back to ${x.from} and locked the name.` : `${c.name} is back to ${UPLOAD[x.from]} (set by hand now).`, 'ok');
+  if (await ownerSave(c)) ownerSay(x.kind === 'name' ? `Renamed back to ${x.from} and locked the name.` : `${c.name} is back to ${UPLOAD[x.from] || x.from} (set by hand now).`, 'ok');
   renderReview();
 }
+// (given another link and another name somewhere else in the meantime, it isn't recognised as the one that was removed here)
+const removedText = (c) => { const now = state.creators.find((x) => x.id === c.id); return now ? `${c.name} was replaced somewhere else by ${now.name}, which is still on the list.` : `Removed ${c.name}.`; };
 async function removeCreator(id) {
   const c = state.creators.find((x) => x.id === id);
-  if (!c || !requireOwner() || !confirm(`Remove ${c.name} from the tracker?`)) return;
+  if (!c || !canChange() || !confirm(`Remove ${c.name} from the tracker?`)) return;
   state.creators = state.creators.filter((x) => x.id !== id);
-  rev.drift = rev.drift.filter((x) => x.channelId !== c.channelId);
   afterDataChange();
-  await persist();
-  toast(`Removed ${c.name}.`, 'ok');
+  if (await ownerSave()) ownerSay(removedText(c), 'ok');
   renderReview();
 }
 async function driftStop(id) {
   const c = state.creators.find((x) => x.id === id);
-  if (!c || !requireOwner()) return;
-  c.uploading = 'no'; c.uploadingMode = 'manual'; state.touched.add(c.id);
-  rev.drift = rev.drift.filter((x) => x.channelId !== c.channelId);
+  if (!c || !canChange()) return;
+  c.uploading = 'no'; c.uploadingMode = 'manual';
   afterDataChange();
-  await persist();
-  toast(`${c.name} is now marked as stopped (set by hand).`, 'ok');
+  if (await ownerSave(c)) ownerSay(`${c.name} is now marked as stopped (set by hand).`, 'ok');
   renderReview();
 }
 async function driftKeep(channelId) {
-  if (!requireOwner()) return;
-  await addDismissed(['drift:' + channelId]);
-  rev.drift = rev.drift.filter((x) => x.channelId !== channelId);
+  if (!requireOwner() || !(await addDismissed(['drift:' + channelId]))) return;
   renderReview();
 }
 async function deleteSuggestion(name) {
   if (!requireOwner()) return;
-  const res = await ownerFetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE' }).catch(() => null);
-  if (!res?.ok) { toast('Couldn\'t remove that suggestion.', 'err'); return; }
-  rev.pending = rev.pending.filter((p) => p.name !== name);
+  // (a name with a % sign or the like, from an old link, doesn't work in an address: that one goes in the request's body)
+  const res = await (/[%?#\\]/.test(name)
+    ? ownerFetch(`${FS_ROOT}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ delete: name }] }) })
+    : ownerFetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE' })).catch(() => null);
+  if (!res?.ok) { if (state.token) ownerSay("Couldn't remove that suggestion.", 'err'); return; }
+  rev.suggested = rev.suggested.filter((p) => p.name !== name);
   renderReview();
 }
 
 /* ═══════════════ ADMIN: VISITORS WINDOW ═══════════════ */
-const vis = { A: null, range: 30 };
+// A = the totals document, version = which copy of it, live = visits not added up yet, all = "Show all visits" was clicked
+const vis = { A: null, range: 30, day: 0, excl: new Set(), version: null, live: null, all: false };
 const fmtTime = (sec) => { sec = Math.round(sec || 0); if (sec < 60) return sec + 's'; const m = Math.floor(sec / 60); if (m < 60) return m + 'm' + (sec % 60 && m < 10 ? ' ' + (sec % 60) + 's' : ''); const h = Math.floor(m / 60); return h + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
+// Working out the Pacific day of a moment is slow (dates with a time zone), and there are thousands of visits.
+// Pacific days start on a whole hour, so one answer per hour is enough.
+const visDays = new Map();
+function visDay(t) { const h = Math.floor(t / 36e5); let d = visDays.get(h); if (!d) visDays.set(h, (d = pacificDay(t))); return d; }
 // the analytics doc is big, so it is kept for a minute; reopening the window in that time shows it at once
-let visAnalyticsAt = 0;
+let visAnalyticsAt = 0, visLoading = null;
+const loadVisitors = () => visLoading || (visLoading = fetchVisitors().finally(() => { visLoading = null; }));
+async function fetchVisitors() {
+  const r = await ownerFetch(`${FS_ROOT}/tracker/analytics`);
+  if (!r.ok && r.status !== 404) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+  const doc = r.ok ? await r.json() : {}, A = JSON.parse(doc.fields?.json?.stringValue || 'null');
+  const excl = new Set((doc.fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue));
+  const mine = localStorage.getItem('gd-vid'); if (mine) excl.add(mine);
+  if (A) {           // hide your own browsers now, without waiting for the nightly tally
+    for (const k of excl) if (A.visitors) delete A.visitors[k];
+    for (const [k, x] of Object.entries(A.raw || {})) if (excl.has(x[0])) delete A.raw[k];
+  }
+  Object.assign(vis, { A, excl, version: doc.updateTime || null });
+  visAnalyticsAt = Date.now();
+}
 async function openVisitors() {
   if (!requireOwner()) return;
   $('#dlg-visitors').showModal();
-  const fresh = vis.A !== undefined && vis.A !== null && Date.now() - visAnalyticsAt < 60e3;
-  if (!fresh) {
-    if (!vis.A) $('#vis-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
-    try {
-      const r = await ownerFetch(`${FS_ROOT}/tracker/analytics`);
-      if (r.status === 404) { vis.A = null; }
-      else if (!r.ok) throw new Error('HTTP ' + r.status);
-      else {
-        const doc = await r.json();
-        vis.A = JSON.parse(doc.fields?.json?.stringValue || 'null');
-        vis.excl = new Set((doc.fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue));
-        const mine = localStorage.getItem('gd-vid'); if (mine) vis.excl.add(mine);
-        if (vis.A) {     // hide your own browsers now, without waiting for the nightly tally
-          for (const k of Object.keys(vis.A.visitors || {})) if (vis.excl.has(k)) delete vis.A.visitors[k];
-          for (const [k, x] of Object.entries(vis.A.raw || {})) if (vis.excl.has(x[0])) delete vis.A.raw[k];
-        }
-      }
-      visAnalyticsAt = Date.now();
-    } catch (e) { $('#vis-body').innerHTML = `<div class="rev-empty">Couldn't load the visitor numbers: ${esc(e.message)}</div>`; return; }
+  vis.all = false;
+  if (vis.A) renderVisitors(); else $('#vis-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
+  if (!vis.A || Date.now() - visAnalyticsAt >= 60e3) {
+    try { await loadVisitors(); if ($('#dlg-visitors').open) renderVisitors(); }
+    catch (e) {
+      const text = !state.token ? 'Your sign-in expired. Sign in again to see the newest visitor numbers.' : `Couldn't load the ${vis.A ? 'newest ' : ''}visitor numbers. ${e.status < 500 ? e.message + '.' : loadErrorText(e)}`;
+      if (vis.A) ownerSay(text, 'err'); else $('#vis-body').innerHTML = `<div class="rev-empty">${esc(text)}</div>`;     // (older numbers stay on screen)
+      return;
+    }
   }
-  renderVisitors();
   // "on the site now" and today's visits: the last values stay on screen while the new ones load
-  loadLiveVisits().then(() => { if ($('#dlg-visitors').open) renderVisitors(); }).catch(() => {});
+  loadLiveVisits().then(showLiveVisits).catch(() => {});
 }
 // Visit records not added up yet (the count runs every 30 minutes). Each open tab sends one when the visit
 // starts and every 5 minutes while it's in use, so a record from the last 6 minutes means someone is on the site.
@@ -300,19 +642,40 @@ async function loadLiveVisits() {
     docs.push(...(j.documents || []));
     pageToken = j.nextPageToken || '';
   } while (pageToken && docs.length < 3000);
-  const excl = vis.excl || new Set(), now = Date.now();
-  const mine = docs.filter((d) => !excl.has(d.fields?.v?.stringValue));
-  vis.live = {
-    now: new Set(mine.filter((d) => now - Date.parse(d.createTime) < 6 * 60e3).map((d) => d.fields.v.stringValue)).size,
-    pending: new Set(mine.map((d) => d.fields?.s?.stringValue)).size,
+  const now = Date.now(), who = (d) => d.fields?.v?.stringValue;
+  const mine = docs.filter((d) => who(d) && !vis.excl.has(who(d)));
+  const live = {
+    now: new Set(mine.filter((d) => now - Date.parse(d.createTime) < 6 * 60e3).map(who)).size,
+    pending: new Set(mine.map((d) => d.fields.s?.stringValue)).size,
     visits: {},       // visitId -> [visitor, start, new], for visits not added up yet
   };
   for (const d of mine) {
-    const f = d.fields || {}, sid = f.s?.stringValue, t = Number(f.t?.integerValue);
+    const f = d.fields, sid = f.s?.stringValue, t = Number(f.t?.integerValue);
     if (!sid || !t) continue;
-    const o = vis.live.visits[sid];
-    vis.live.visits[sid] = [f.v.stringValue, o ? Math.min(o[1], t) : t, !!f.nw?.booleanValue || !!o?.[2]];
+    const o = live.visits[sid];
+    live.visits[sid] = [who(d), o ? Math.min(o[1], t) : t, !!f.nw?.booleanValue || !!o?.[2]];
   }
+  vis.live = live;
+  // Every record read counts towards the database's free daily limit, which the whole site shares. So with N records
+  // waiting, refreshVisitors() leaves them alone for N seconds (half an hour at most).
+  vis.liveAgain = now + Math.min(1800, docs.length) * 1000;
+}
+// Only the two places that use the live visits, so the rest of the window stays as it is (scrolled, "Show all" open)
+function showLiveVisits() {
+  if (!$('#dlg-visitors').open || !vis.A) return;
+  const el = $('#vis-live'), hours = $('#vis-hourly');
+  if (el) el.innerHTML = visLiveHtml();
+  if (hours && vis.day !== 'typ') hours.innerHTML = visHourlyHtml(vis.A, vis.typical);
+}
+// While the window is open, every minute: "on the site now" and today's hours. The count that runs every 30 minutes takes
+// the single visits away and puts them in the totals, so when there's a new version of those they're loaded again too.
+async function refreshVisitors() {
+  if (!$('#dlg-visitors').open || !vis.A || !state.isOwner || document.visibilityState !== 'visible') return;
+  const r = await ownerFetch(`${FS_ROOT}/tracker/analytics?mask.fieldPaths=exclude`);
+  if (r.ok && (await r.json()).updateTime !== vis.version) { await loadVisitors(); await loadLiveVisits(); if ($('#dlg-visitors').open) renderVisitors(); return; }
+  if (Date.now() < (vis.liveAgain || 0)) return;
+  await loadLiveVisits();
+  showLiveVisits();
 }
 // hours are stored in Pacific time; show them in the viewer's own time
 function pacificToLocalShift() {
@@ -323,23 +686,26 @@ function pacificToLocalShift() {
 }
 // ── Hour by hour: one day at a time (your time), or the typical day over the chosen range ──
 const pacificHourOf = (t) => Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' }));
+// The first day that's still made of single visits (they're added into the totals after 3 days)
+const visSettleDay = (A) => pacificDay(Date.parse(A.updatedAt || Date.now()) - 3 * 864e5);
 // [visits, visitors, new visitors] for the hour starting at hs, or null if there's no record of it
-function visHour(A, hs, visits) {
-  const settleBefore = pacificDay(Date.parse(A.updatedAt || Date.now()) - 3 * 864e5);
-  if (pacificDay(hs) >= settleBefore) {           // still settling: count from each visit (exact, includes visits not added up yet)
+function visHour(A, hs, visits, settleDay) {
+  if (visDay(hs) >= settleDay) {                  // still settling: count from each visit (exact, includes visits not added up yet)
     const he = hs + 36e5, p = new Set(), w = new Set(); let n = 0;
     for (const [v, t, nw] of visits) if (t >= hs && t < he) { n++; p.add(v); if (nw) w.add(v); }
-    return [n, p.size, w.size];
+    // (when the totals got too big, that day's first visits aren't single ones any more: the last count still knows its hours)
+    const h = A.part?.[visDay(hs)] && A.hourly?.[Math.floor(hs / 36e5)];
+    return [n, p.size, w.size].map((x, i) => Math.max(x, h?.[i] || 0));
   }
   const h = A.hourly?.[Math.floor(hs / 36e5)];
   if (h) return h;
-  const d = A.days?.[pacificDay(hs)];             // older than the hourly record: visits only, from the day totals
+  const d = A.days?.[visDay(hs)];                 // older than the hourly record: visits only, from the day totals
   if (d?.hours) return [d.hours[pacificHourOf(hs)] || 0, null, null];
   return null;
 }
 function visDayStart(back) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime(); }
 function visHourlyHtml(A, typical) {
-  const day = vis.day ?? 0, now = Date.now();
+  const day = vis.day, now = Date.now();
   const btns = [...Array(7).keys()].map((b) => [b, b === 0 ? 'Today' : b === 1 ? 'Yesterday' : new Date(visDayStart(b)).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })]);
   btns.push(['typ', 'Typical day']);
   const seg = `<div class="seg" id="vis-days">${btns.map(([b, l]) => `<button data-d="${b}" class="${String(day) === String(b) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -348,19 +714,19 @@ function visHourlyHtml(A, typical) {
     rows = typical.map((n) => ({ v: n, p: null, w: null, fut: false }));
     title = 'Typical day'; sub = `all visits per hour, ${vis.range === 'all' ? 'all time' : 'last ' + vis.range + ' days'} added together · your time`;
   } else {
-    const start = visDayStart(day);
+    const start = visDayStart(day), settleDay = visSettleDay(A);
     const all = new Map(Object.entries(A.raw || {}).map(([sid, r]) => [sid, [r[0], r[1], r[4]]]));
     for (const [sid, r] of Object.entries(vis.live?.visits || {})) if (!all.has(sid)) all.set(sid, r);
     const visits = [...all.values()];
     rows = [...Array(24).keys()].map((i) => {
       const hs = start + i * 36e5;            // (a daylight-saving day is off by an hour; good enough here)
       if (hs > now) return { fut: true };
-      const h = visHour(A, hs, visits);
+      const h = visHour(A, hs, visits, settleDay);
       return h ? { v: h[0], p: h[1], w: h[2], now: now < hs + 36e5 } : { none: true };
     });
     // different visitors over the whole day: exact when every hour of it is still made of single visits
-    const settleBefore = pacificDay(Date.parse(A.updatedAt || now) - 3 * 864e5);
-    if (pacificDay(start) >= settleBefore) dayPeople = new Set(visits.filter(([, t]) => t >= start && t < start + 864e5).map(([v]) => v)).size;
+    const left = (t) => A.part?.[visDay(t)]?.visits;      // visits of that day that were added up early (only when the totals are full)
+    if (visDay(start) >= settleDay && !left(start) && !left(start + 864e5 - 1)) dayPeople = new Set(visits.filter(([, t]) => t >= start && t < start + 864e5).map(([v]) => v)).size;
     const d = new Date(start);
     title = day === 0 ? 'Today' : day === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long' });
     sub = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + ' · your time';
@@ -378,7 +744,7 @@ function visHourlyHtml(A, typical) {
   const area = (pts) => `${line(pts)}L${pts[pts.length - 1][0].toFixed(1)},${H}L${pts[0][0].toFixed(1)},${H}Z`;
   const firstFut = rows.findIndex((r) => r.fut);
   const futX = firstFut < 0 ? null : (firstFut / 24) * W;
-  const hl = (h) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
+  const hourName = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }), names = [...Array(24).keys()].map((h) => hourName.format(new Date(2000, 0, 1, h))), hl = (h) => names[h];
   const grid = [...Array(top / step + 1).keys()].map((k) => k * step);
   const svg = `<svg class="vh-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
       ${grid.map((g) => `<line x1="0" x2="${W}" y1="${y(g)}" y2="${y(g)}" class="vh-grid"/>`).join('')}
@@ -407,29 +773,17 @@ function visHourlyHtml(A, typical) {
     </div>
     <div class="vh-x">${[0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<span style="left:${(x(h) / W) * 100}%">${hl(h)}</span>`).join('')}</div>`);
 }
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('#vis-days button'); if (!b || !vis.A) return;
-  vis.day = b.dataset.d === 'typ' ? 'typ' : Number(b.dataset.d);
-  $('#vis-hourly').innerHTML = visHourlyHtml(vis.A, vis.typical);
-});
-// while the window is open, refresh "on the site now" and today's hours every minute
-setInterval(() => {
-  if (!$('#dlg-visitors')?.open || !vis.A || !state.isOwner || document.visibilityState !== 'visible') return;
-  loadLiveVisits().then(() => {
-    const el = $('#vis-live'); if (el) el.innerHTML = visLiveHtml();
-    if ((vis.day ?? 0) === 0 && $('#vis-hourly')) $('#vis-hourly').innerHTML = visHourlyHtml(vis.A, vis.typical);
-  }).catch(() => {});
-}, 60e3);
 const visLiveHtml = () => (vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i></i>${vis.live.now.toLocaleString()} on the site now</b>${vis.live.pending ? ` · ${vis.live.pending.toLocaleString()} visit${vis.live.pending === 1 ? '' : 's'} not added up yet` : ''} · ` : '') + `Updated ${timeAgo(vis.A.updatedAt)} · added up every 30 minutes`;
 // Visitors window layout: groups (big heading) hold cards (one chart or list each, with their own title)
 const visGroup = (title, sub, inner) => `<section class="vis-group"><h3 class="vis-gh">${title}${sub ? `<span>${sub}</span>` : ''}</h3>${inner}</section>`;
 const visCard = (title, sub, inner, cls = '') => `<div class="vis-card ${cls}"><div class="vis-ch"><h4>${title}</h4>${sub ? `<span>${sub}</span>` : ''}</div>${inner}</div>`;
 let visPeople = [], visPeopleFor = null;
 function peopleOf(A) {
-  const ppl = new Map(Object.entries(A.visitors || {}).map(([id, p]) => [id, { id, first: p[0], last: p[1], visits: p[2], sec: p[3], days: p[4], seen: new Set([p[1]]) }]));
+  const ppl = new Map(Object.entries(A.visitors || {}).map(([id, p]) => [id, { id, first: p[0], last: p[1], visits: p[2], sec: p[3], days: p[4], seen: null }]));
   for (const [v, t, sec] of Object.values(A.raw || {})) {
-    const day = pacificDay(t);
+    const day = visDay(t);
     const p = ppl.get(v) || { id: v, first: day, last: day, visits: 0, sec: 0, days: 0, seen: new Set() };
+    if (!p.seen) p.seen = new Set([p.last]);
     if (!p.seen.has(day)) { p.seen.add(day); p.days++; }
     if (day < p.first) p.first = day;
     if (day > p.last) p.last = day;
@@ -438,53 +792,57 @@ function peopleOf(A) {
   }
   return [...ppl.values()];
 }
+// Visitors who haven't been here for a long time leave that list and are only counted (scripts/analytics.mjs), as gone =
+// { last day here: [how many came 1, 2–3, 4–9, 10–29, 30+ times, then how many stayed under 1 min, 1–5 min, 5–30 min, 30 min–2 h, 2 h+] }
+const goneSince = (A, day) => Object.entries(A.gone || {}).reduce((sum, [last, g]) => (last < day ? sum : sum.map((n, i) => n + (g[i] || 0))), Array(10).fill(0));
+const howMany = (gone) => gone.slice(0, 5).reduce((a, n) => a + n, 0);
 function renderVisitors() {
   const A = vis.A, body = $('#vis-body');
   if (!A || !Object.keys(A.days || {}).length) {
-    body.innerHTML = `<div class="rev-empty">No visitor numbers yet. Counting starts once the <b>visits</b> rule is added in Firebase (see HOW-TO-UPLOAD.md), and the first totals appear the morning after.</div>`;
+    body.innerHTML = `<div class="rev-empty">No visitor numbers yet. Counting starts once the <b>visits</b> rule is added in Firebase, and the first totals appear the morning after.</div>`;
     return;
   }
-  const today = pacificDay(Date.now());
-  const dayBefore = (n) => pacificDay(Date.now() - n * 864e5);
+  const now = Date.now(), dayBefore = (n) => pacificDay(now - n * 864e5);
   // everyone: settled visitors + visits from the last 3 days (worked out once per loaded dataset, not per redraw)
   if (visPeopleFor !== A) { visPeople = peopleOf(A); visPeopleFor = A; }
   const people = visPeople;
-  const activeSince = (n) => people.filter((p) => p.last >= dayBefore(n - 1)).length;
+  // the first day of each stretch, worked out once (doing it again for every visitor took seconds)
+  const week0 = dayBefore(6), month0 = dayBefore(29), range0 = vis.range === 'all' ? '' : dayBefore(vis.range - 1);
   const days = Object.entries(A.days).sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  const inRange = vis.range === 'all' ? days : days.filter(([d]) => d >= dayBefore(vis.range - 1));
-  const last7 = days.filter(([d]) => d >= dayBefore(6)).map(([, d]) => d);
+  const inRange = days.filter(([d]) => d >= range0);
+  const last7 = days.filter(([d]) => d >= week0).map(([, d]) => d);
   const visits7 = last7.reduce((a, d) => a + d.visits, 0), sec7 = last7.reduce((a, d) => a + d.seconds, 0);
-  const week = people.filter((p) => p.last >= dayBefore(6));
-  const returning = week.length ? week.filter((p) => p.visits > 1 || p.first < dayBefore(6)).length / week.length : 0;
+  const goneWeek = goneSince(A, week0), goneRange = goneSince(A, range0);
+  const weekList = people.filter((p) => p.last >= week0), week = weekList.length + howMany(goneWeek), month = people.filter((p) => p.last >= month0).length + howMany(goneSince(A, month0));
+  const returning = week ? (weekList.filter((p) => p.visits > 1 || p.first < week0).length + howMany(goneWeek) - goneWeek[0]) / week : 0;
   const tile = (l, v, s = '') => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
   const todayRow = A.days[dayBefore(1)];      // yesterday: the last full day (the nightly tally runs just after midnight)
   // hours (viewer's time) over the chosen range
   const shift = pacificToLocalShift();
   const hours = Array(24).fill(0);
   for (const [, d] of inRange) (d.hours || []).forEach((n, h) => { hours[((h + shift) % 24 + 24) % 24] += n; });
-  const hMax = Math.max(1, ...hours);
-  const hLabel = (h) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
   // how much people use it
-  const bucket = (list, edges, get) => edges.map(([lo, hi, label]) => [label, list.filter((p) => get(p) >= lo && get(p) <= hi).length]);
-  const rangePeople = vis.range === 'all' ? people : people.filter((p) => p.last >= dayBefore(vis.range - 1));
-  const bv = bucket(rangePeople, [[1, 1, '1 visit'], [2, 3, '2–3 visits'], [4, 9, '4–9 visits'], [10, 29, '10–29 visits'], [30, 1e9, '30+ visits']], (p) => p.visits);
-  const bt = bucket(rangePeople, [[0, 59, 'under 1 min'], [60, 299, '1–5 min'], [300, 1799, '5–30 min'], [1800, 7199, '30 min–2 h'], [7200, 1e12, '2 h+']], (p) => p.sec);
-  const bars = (rows) => { const m = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([l, n]) => `<div class="vis-b"><span>${l}</span><span class="track"><i style="width:${(n / m) * 100}%"></i></span><b>${n.toLocaleString()}</b></div>`).join(''); };
-  const top = [...rangePeople].sort((a, b) => b.sec - a.sec).slice(0, 15);
+  const bucket = (list, edges, get, gone) => edges.map(([lo, hi, label], i) => [label, list.filter((p) => get(p) >= lo && get(p) <= hi).length + gone[i]]);
+  const rangePeople = people.filter((p) => p.last >= range0);
+  const bv = bucket(rangePeople, [[1, 1, '1 visit'], [2, 3, '2–3 visits'], [4, 9, '4–9 visits'], [10, 29, '10–29 visits'], [30, 1e9, '30+ visits']], (p) => p.visits, goneRange);
+  const bt = bucket(rangePeople, [[0, 59, 'under 1 min'], [60, 299, '1–5 min'], [300, 1799, '5–30 min'], [1800, 7199, '30 min–2 h'], [7200, 1e12, '2 h+']], (p) => p.sec, goneRange.slice(5));
+  const bars = (rows, show = (n) => n.toLocaleString()) => { const m = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([l, n]) => `<div class="vis-b"><span>${l}</span><span class="track"><i style="width:${(n / m) * 100}%"></i></span><b>${show(n)}</b></div>`).join(''); };
+  const top = rangePeople.sort((a, b) => b.sec - a.sec).slice(0, 15);
   const detail = visitDetailHtml(inRange.map(([, x]) => x), bars);
   const recent = recentVisitsHtml(A);
-  const d = (x) => new Date(x + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const short = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }), d = (x) => short.format(new Date(x + 'T12:00'));
   const legend = `<i class="dot" style="background:var(--accent)"></i>Visitors <i class="dot" style="background:var(--gold)"></i>Visits`;
   const rangeTxt = vis.range === 'all' ? 'all time' : 'last ' + vis.range + ' days';
+  const at = $('.vis-recent', body)?.scrollTop || 0;
   body.innerHTML = `
     <div class="vis-bar"><div class="seg" id="vis-range">${[[30, '30 days'], [90, '90 days'], ['all', 'All time']].map(([r, l]) => `<button data-r="${r}" class="${vis.range === r ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="vis-live" id="vis-live">${visLiveHtml()}</span></div>
     ${visGroup('Overview', '', `
       <div class="vis-kpis">
         ${tile('Yesterday', (todayRow?.visitors ?? 0).toLocaleString(), `visitors · ${(todayRow?.visits ?? 0).toLocaleString()} visits`)}
-        ${tile('Last 7 days', activeSince(7).toLocaleString(), 'different visitors')}
-        ${tile('Last 30 days', activeSince(30).toLocaleString(), 'different visitors')}
-        ${tile('Visits, 7 days', visits7.toLocaleString(), `${(visits7 / Math.max(1, activeSince(7))).toFixed(1)} per visitor`)}
+        ${tile('Last 7 days', week.toLocaleString(), 'different visitors')}
+        ${tile('Last 30 days', month.toLocaleString(), 'different visitors')}
+        ${tile('Visits, 7 days', visits7.toLocaleString(), `${(visits7 / Math.max(1, week)).toFixed(1)} per visitor`)}
         ${tile('Average visit', fmtTime(visits7 ? sec7 / visits7 : 0), 'active time, 7 days')}
         ${tile('Came back', Math.round(returning * 100) + '%', 'of this week\'s visitors')}
       </div>
@@ -501,7 +859,8 @@ function renderVisitors() {
       ${visCard('Most active visitors', 'by total time', `<div class="vis-tblwrap"><table class="vis-table"><thead><tr><th>Visitor</th><th>Visits</th><th>Days active</th><th>Total time</th><th class="opt">Per visit</th><th class="opt">First seen</th><th>Last seen</th></tr></thead>
         <tbody>${top.map((p) => `<tr><td><code>#${esc(p.id.slice(0, 6))}</code></td><td>${p.visits}</td><td>${p.days}</td><td>${fmtTime(p.sec)}</td><td class="opt">${fmtTime(p.sec / Math.max(1, p.visits))}</td><td class="opt">${d(p.first)}</td><td>${d(p.last)}</td></tr>`).join('')}</tbody></table></div>`)}`)}
     <div class="vis-note"><b>Your own visits aren't counted.</b> Any browser you sign in on is left out, including its visits from before you signed in.
-      On a phone or browser where you don't sign in, open the site once with <code>?me</code> at the end: <code>${esc(location.origin + location.pathname)}?me</code>${vis.excl?.size ? `<br>${vis.excl.size} of your browser${vis.excl.size === 1 ? ' is' : 's are'} left out.` : ''}</div>`;
+      On a phone or browser where you don't sign in, open the site once with <code>?me</code> at the end: <code>${esc(location.origin + location.pathname)}?me</code>${vis.excl.size ? `<br>${vis.excl.size} of your browsers ${vis.excl.size === 1 ? 'is' : 'are'} left out.` : ''}</div>`;
+  if (at) $('.vis-recent', body).scrollTop = at;
   drawChart($('#vis-chart'), [
     { name: 'Visitors', color: 'var(--accent)', pts: inRange.map(([day, x]) => [dayMs(day), x.visitors]) },
     { name: 'Visits', color: 'var(--gold)', pts: inRange.map(([day, x]) => [dayMs(day), x.visits]) },
@@ -521,10 +880,9 @@ function visitDetailHtml(rows, bars) {
   const visits = sum('detailed');
   if (!visits) return `${visGroup('Traffic', '', '')}<div class="rev-empty">Sources, pages, tabs, creators viewed, languages and regions are recorded for visits from now on (once the updated <b>visits</b> rule is published in Firebase). They show up here the morning after.</div>`;
   const pct = (n) => Math.round((n / visits) * 100) + '%';
-  const list = (entries, label, max = 10) => { const r = entries.slice(0, max).map(([k, n]) => [label(k), n]); return r.length ? bars(r) : '<div class="empty-note">Nothing yet</div>'; };
+  const list = (entries, label, show, max = 10) => { const r = entries.slice(0, max).map(([k, n]) => [label(k), n]); return r.length ? bars(r, show) : '<div class="empty-note">Nothing yet</div>'; };
   let langName = (c) => c; try { const dn = new Intl.DisplayNames(undefined, { type: 'language' }); langName = (c) => { try { return dn.of(c) || c; } catch (e) { return c; } }; } catch (e) {}
   const tzName = (z) => { const parts = z.split('/'); return parts.length > 1 ? `${parts[parts.length - 1].replace(/_/g, ' ')} (${parts[0]})` : z; };
-  const byId = new Map(state.creators.map((c) => [c.channelId, c]));
   const cre = merge('cre').slice(0, 15);
   const lens = [0, 1, 2, 3, 4].map((i) => rows.reduce((a, d) => a + (d.lengths?.[i] || 0), 0));
   const tile = (l, v, sub) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
@@ -543,10 +901,10 @@ function visitDetailHtml(rows, bars) {
         ${tile('Stayed 5 min+', pct(lens[3] + lens[4]), 'of visits')}
       </div>
       <div class="vis-cols">
-        ${card('Tabs used', 'share of visits', list(merge('tabs').map(([k, n]) => [k, n]), (k) => esc(VIS_TABS[k] || k)).replace(/<b>(\d[\d,]*)<\/b>/g, (m, n) => `<b>${pct(Number(n.replace(/,/g, '')))}</b>`))}
+        ${card('Tabs used', 'share of visits', list(merge('tabs'), (k) => esc(VIS_TABS[k] || k), pct))}
         ${card('Visit length', '', bars([['under 10 s', lens[0]], ['10 s–1 min', lens[1]], ['1–5 min', lens[2]], ['5–30 min', lens[3]], ['30 min+', lens[4]]]))}
       </div>
-      ${visCard('Most viewed creators', 'creator windows opened, once per visit', `<div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => { const c = byId.get(id); return [c ? `<a href="#c=${esc(id)}" data-vis-cr>${esc(c.name)}</a>` : `<code>${esc(id.slice(0, 10))}…</code>`, n]; })) : '<div class="empty-note">No creators opened yet</div>'}</div>`)}`)}
+      ${visCard('Most viewed creators', 'creator windows opened, once per visit', `<div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => { const c = findCreator(id); return [c ? `<a href="#c=${esc(id)}" data-vis-cr>${esc(c.name)}</a>` : `<code>${esc(id.slice(0, 10))}…</code>`, n]; })) : '<div class="empty-note">No creators opened yet</div>'}</div>`)}`)}
     ${visGroup('Audience', '', `
       <div class="vis-cols">
         ${card('Languages', 'browser setting', list(merge('lang'), (k) => esc(langName(k))))}
@@ -556,28 +914,43 @@ function visitDetailHtml(rows, bars) {
 
 // Every visit from the last 3 days (kept that long before being added into the totals), newest first.
 // Start time is exact; "active" is time the tab was in front and being used, so it isn't an exact leave time.
-function recentVisitsHtml(A) {
-  const rows = Object.values(A.raw || {}).sort((a, b) => b[1] - a[1]);
-  if (!rows.length) return '';
-  const byId = new Map(state.creators.map((c) => [c.channelId, c]));
-  const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const VIS_SHOW = 50;                                          // rows before "Show all"
+function visitRowsHtml(rows) {
+  const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const tabs = (tb) => Object.entries(VISIT_TABS).filter(([, bit]) => tb & bit).map(([k]) => VIS_TABS[k]).join(', ');
-  const cres = (cv) => (cv || []).map((id) => byId.get(id)).filter(Boolean).map((c) => `<a href="#c=${esc(c.channelId)}" data-vis-cr>${esc(c.name)}</a>`).join(', ');
-  const tr = ([v, t, sec, mob, nw, x]) => `<tr><td>${when(t)}</td><td>${fmtTime(sec)}</td><td><code>#${esc(v.slice(0, 6))}</code>${nw ? ' <span class="vis-new">new</span>' : ''}</td>
+  const cres = (cv) => (cv || []).map((id) => findCreator(id)).filter(Boolean).map((c) => `<a href="#c=${esc(c.channelId)}" data-vis-cr>${esc(c.name)}</a>`).join(', ');
+  return rows.map(([v, t, sec, mob, nw, x]) => `<tr><td>${when.format(t)}</td><td>${fmtTime(sec)}</td><td><code>#${esc(v.slice(0, 6))}</code>${nw ? ' <span class="vis-new">new</span>' : ''}</td>
     <td class="opt">${mob ? 'Phone' : 'Desktop'}</td><td>${x ? esc(VIS_SRC[x.r] || x.r) : '–'}</td><td class="opt">${x ? esc(VIS_LAND[x.l] || x.l) : '–'}</td>
-    <td class="opt vis-wrap">${x ? esc(tabs(x.tb)) || '–' : '–'}</td><td class="vis-wrap">${x ? (x.co ? `${x.co}${x.cv?.length ? ': ' + cres(x.cv) : ''}` : '0') : '–'}</td><td class="opt">${x?.se ? x.se : x ? '0' : '–'}</td></tr>`;
-  const SHOW = 50;
+    <td class="opt vis-wrap">${x ? esc(tabs(x.tb)) || '–' : '–'}</td><td class="vis-wrap">${x ? (x.co ? `${Number(x.co)}${x.cv?.length ? ': ' + cres(x.cv) : ''}` : '0') : '–'}</td><td class="opt">${x?.se ? Number(x.se) : x ? '0' : '–'}</td></tr>`).join('');
+}
+function recentVisitsHtml(A) {
+  const rows = vis.recent = Object.values(A.raw || {}).sort((a, b) => b[1] - a[1]), rest = !vis.all && rows.length > VIS_SHOW;
+  if (!rows.length) return '';
   return `
     <div class="vis-card"><div class="vis-ch"><h4>Recent visits</h4><span>last 3 days · your time · active = tab in front and in use</span></div>
     <div class="vis-recent"><table class="vis-table"><thead><tr><th>Started</th><th>Active</th><th>Visitor</th><th class="opt">Device</th><th>From</th><th class="opt">First page</th><th class="opt">Tabs</th><th>Creators opened</th><th class="opt">Searches</th></tr></thead>
-      <tbody>${rows.slice(0, SHOW).map(tr).join('')}</tbody>
-      ${rows.length > SHOW ? `<tbody class="vis-more" hidden>${rows.slice(SHOW).map(tr).join('')}</tbody>` : ''}</table></div>
-    ${rows.length > SHOW ? `<button class="btn sm" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString()} visits</button>` : ''}</div>`;
+      <tbody>${visitRowsHtml(rest ? rows.slice(0, VIS_SHOW) : rows)}</tbody></table></div>
+    ${rest ? `<button class="btn sm" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString()} visits</button>` : ''}</div>`;
+}
+function showAllVisits() {
+  vis.all = true;
+  $('.vis-recent tbody', $('#vis-body')).insertAdjacentHTML('beforeend', visitRowsHtml(vis.recent.slice(VIS_SHOW)));
+  $('#vis-more-btn').remove();
 }
 
 /* ═══════════════ ADMIN: EDIT ═══════════════ */
+// The boxes in the edit window, and what they set
+const EDIT_BOXES = [[['#e-name', '#e-lock'], ['name', 'nameLocked']], [['#e-url'], ['url']], [['#e-type'], ['type']],
+  [['#e-upl'], ['uploading', 'uploadingMode']], [['#e-lang'], ['language']], [['#e-subs'], ['subscribers']]];
+const editValue = (box) => ($(box).type === 'checkbox' ? $(box).checked : $(box).value);
+let editStart = {}, editWas = {};                             // what was in them, and the creator itself, when the window opened
+const editTyped = (boxes) => boxes.some((b) => editValue(b) !== editStart[b]);
+// The creator the window is about. (The list can have been refreshed while it was open: then somebody else can have that number.)
+const edited = () => state.creators.find((c) => c.id === state.editId && ((c.channelId && c.channelId === editWas.channelId) || c.url === editWas.url || c.name === editWas.name));
 function openEdit(id) {
+  if (!canChange()) return;
   const c = id == null ? null : state.creators.find((x) => x.id === id);
+  if (id != null && !c) { toast("That creator isn't on the list any more.", 'err'); return; }
   state.editId = c ? c.id : null;
   $('#edit-title').textContent = c ? 'Edit creator' : 'Add creator';
   $('#e-name').value = c?.name || '';
@@ -586,52 +959,76 @@ function openEdit(id) {
   const mode = c ? (c.uploadingMode || (c.uploading === 'no' ? 'manual' : 'auto')) : 'auto';
   $('#e-upl').value = mode === 'auto' ? 'auto' : (c?.uploading || 'yes');
   $('#e-lock').checked = !!c?.nameLocked;
+  $('#e-lock').dataset.auto = '';
   $('#e-lock-row').style.display = c ? '' : 'none';
   $('#e-name').dataset.orig = c?.name || '';
   $('#e-lang').value = c?.language || 'English';
   $('#e-subs').value = c?.subscribers ?? '';
   $('#e-delete').style.display = c ? '' : 'none';
   $('#dlg-edit').showModal();
+  ownerSay('');
+  editStart = Object.fromEntries(EDIT_BOXES.flatMap(([boxes]) => boxes).map((b) => [b, editValue(b)]));
+  editWas = { ...c };
   $('#e-name').focus();
 }
+// A name changed by hand is kept from then on (YouTube renames don't overwrite it), unless you type the old one again
+function lockTypedName() {
+  if (state.editId == null) return;
+  const lock = $('#e-lock'), changed = $('#e-name').value.trim() !== $('#e-name').dataset.orig.trim();
+  if (changed && !lock.checked) { lock.checked = true; lock.dataset.auto = '1'; }
+  else if (!changed && lock.dataset.auto) { lock.checked = false; lock.dataset.auto = ''; }
+}
+// "youtube.com/@name" or "@name" → the full link (without https:// it can't be opened from the list)
+function fullLink(s) {
+  const u = s.trim();
+  return !u || /^https?:\/\//i.test(u) ? u : u[0] === '@' ? 'https://www.youtube.com/' + u : 'https://' + u.replace(/^\/+/, '');
+}
 async function saveEdit() {
-  if (!requireOwner()) return;
+  if (!canChange()) return;
   const name = $('#e-name').value.trim();
   if (!name) { $('#e-name').focus(); return; }
   const subsRaw = $('#e-subs').value;
   const upl = $('#e-upl').value;
-  const cur = state.editId != null ? state.creators.find((c) => c.id === state.editId) : null;
+  const cur = state.editId != null ? edited() : null;
+  if (state.editId != null && !cur) { ownerSay("This creator isn't on the list any more, so there's nothing to change.", 'err'); return; }
   const fields = {
     name,
-    url: $('#e-url').value.trim(),
+    url: fullLink($('#e-url').value),
     type: $('#e-type').value,
     uploading: upl === 'auto' ? autoUploadingFor(cur) : upl,
     uploadingMode: upl === 'auto' ? 'auto' : 'manual',
     language: $('#e-lang').value.trim() || 'English',
     subscribers: subsRaw === '' ? null : Math.round(Number(subsRaw)),
   };
-  let target;
-  if (state.editId != null) {
-    target = state.creators.find((c) => c.id === state.editId);
-    if (!target) return;
-    if (target.url !== fields.url) target.channelId = '';
-    Object.assign(target, fields, { nameLocked: $('#e-lock').checked });
-    if (!target.nameLocked) delete target.nameLocked;
+  if (cur) {
+    fields.nameLocked = $('#e-lock').checked;
+    // The list can have been refreshed since this window opened (signing in again does that): what changed there
+    // and wasn't touched here stays as it is
+    for (const [boxes, keys] of EDIT_BOXES) if (!editTyped(boxes) && differ(cur, editWas, keys)) for (const x of keys) fields[x] = cur[x];
+  }
+  // same channel already on the list (matched by its @handle or UC… id, whatever the name)
+  const moved = !!cur && cur.url !== fields.url, was = cur?.channelId, k = chKey(fields.url);
+  const same = k && (!cur || moved) && state.creators.find((c) => c !== cur && (chKey(c.url) === k || c.channelId === k));
+  if (same) { ownerSay(`That channel is already on the list as "${same.name}".`, 'err'); return; }
+  let target = cur;
+  if (cur) {
+    if (moved) cur.channelId = '';
+    Object.assign(cur, fields);
+    if (!cur.nameLocked) delete cur.nameLocked;
   } else {
-    // same channel already on the list (matched by its @handle or UC… id, whatever the name)
-    const same = trackedBy(fields.url);
-    if (same) { toast(`That channel is already on the list as "${same.name}".`, 'err'); return; }
     if (state.creators.some((c) => c.name.toLowerCase() === name.toLowerCase()) && !confirm(`There's already a creator called "${name}". Add another anyway?`)) return;
     const id = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
     target = { id, ...fields, totalViews: null, avatar: null, fetchedAt: null, channelId: '' };
     state.creators.push(target);
   }
-  state.touched.add(target.id);
   $('#dlg-edit').close();
   afterDataChange();
-  await persist();
-  toast(`Saved ${name}.`, 'ok');
-  if (target.url && !target.fetchedAt) fetchOne(target.id);
+  const saved = await ownerSave(target);
+  if (saved) toast(`Saved ${target.name}.`, 'ok');
+  else if (!state.isOwner || !state.creators.includes(target)) return;
+  // A new link: look the channel up now, otherwise visitors would see no numbers for it until tonight. (That saves again
+  // afterwards, so when it was only the database that couldn't be reached for a moment, this gets both there.)
+  if (target.url && (!target.fetchedAt || moved)) fetchOne(target.id, moved ? was : '');
 }
 // same rule as the nightly job: nothing for a year → stopped, 3+ uploads in 120 days and one in the last 60 → active
 function autoUploadingFor(c) {
@@ -640,14 +1037,14 @@ function autoUploadingFor(c) {
   return age > 365 ? 'no' : age <= 60 && c.uploads120d >= 3 ? 'yes' : 'rare';
 }
 async function deleteEdit() {
-  if (!requireOwner()) return;
-  const c = state.creators.find((x) => x.id === state.editId);
-  if (!c || !confirm(`Remove ${c.name} from the tracker?`)) return;
+  if (!canChange()) return;
+  const c = edited();
+  if (!c) { ownerSay("This creator isn't on the list any more.", 'err'); return; }
+  if (!confirm(`Remove ${c.name} from the tracker?`)) return;
   state.creators = state.creators.filter((x) => x.id !== c.id);
   $('#dlg-edit').close();
   afterDataChange();
-  await persist();
-  toast(`Removed ${c.name}.`, 'ok');
+  if (await ownerSave()) toast(removedText(c), 'ok');
 }
 
 /* ═══════════════ ADMIN: YOUTUBE FETCH ═══════════════ */
@@ -658,26 +1055,40 @@ function parseUrl(url) {
   const mc = u.match(/youtube\.com\/channel\/(UC[^/?#]+)/);
   return mc ? { channelId: mc[1] } : null;
 }
+// Ask YouTube something. A dropped connection or a hiccup on their side gets one more try. With e.stop (no key, a bad
+// key, or the day's quota is used up) every other question would fail the same way, so a full fetch stops there.
 async function ytGet(path) {
-  const res = await fetch(`${YT}/${path}&key=${ytKey()}`);
-  const j = await res.json();
-  if (j.error) { ytKeyCheck(j.error.message); throw new Error(j.error.message); }
-  return j;
+  for (let again = 0; ; again++) {
+    let key, res, j;
+    try { key = ytKey(); } catch (e) { throw Object.assign(e, { stop: true }); }
+    try { res = await fetch(`${YT}/${path}&key=${key}`); j = await res.json(); }
+    catch (e) { if (again) throw new Error("couldn't reach YouTube"); await sleep(800); continue; }
+    if (!j.error) return j;
+    if (res.status >= 500 && !again) { await sleep(800); continue; }
+    const text = String(j.error.message || 'HTTP ' + res.status).replace(/<[^>]*>/g, ''), why = `${text} ${j.error.errors?.[0]?.reason || ''}`;
+    ytKeyCheck(why);
+    const busy = /per minute|rateLimit/i.test(why), quota = busy || /quota|limitExceeded/i.test(why);
+    throw Object.assign(new Error(busy ? 'too many requests at once, try again in a minute' : quota ? "today's YouTube quota is used up, it starts again at midnight Pacific" : text),
+      { status: res.status, stop: quota || /api.?key|accessNotConfigured|has not been used|blocked/i.test(why) });
+  }
 }
 async function channelIdFor(c) {
   if (c.channelId) return c.channelId;
-  const p = parseUrl(c.url);
+  const { url } = c, p = parseUrl(url);
   if (!p) return null;
   if (p.channelId) return (c.channelId = p.channelId);
   const j = await ytGet(`channels?part=id&forHandle=${encodeURIComponent(p.handle)}`);
+  if (c.url !== url) return channelIdFor(c);                 // the link was changed while YouTube was looking this one up
   return (c.channelId = j.items?.[0]?.id || '') || null;
 }
-async function statsFor(ids) {
+// all = part of the full fetch: it can be stopped and moves the bar
+async function statsFor(ids, all = false) {
   const out = {};
-  for (let i = 0; i < ids.length && !state.stopFetch; i += 50) {
+  for (let i = 0; i < ids.length && !(all && state.stopFetch); i += 50) {
     const j = await ytGet(`channels?part=statistics,snippet&maxResults=50&id=${ids.slice(i, i + 50).join(',')}`);
     for (const it of j.items || []) {
-      const subs = parseInt(it.statistics?.subscriberCount), views = parseInt(it.statistics?.viewCount);
+      // (a channel can hide its subscriber count, and YouTube then says 0: the last known number stays)
+      const subs = it.statistics?.hiddenSubscriberCount ? NaN : parseInt(it.statistics?.subscriberCount), views = parseInt(it.statistics?.viewCount);
       const vids = parseInt(it.statistics?.videoCount);
       out[it.id] = {
         subscribers: isNaN(subs) ? null : subs,
@@ -686,7 +1097,7 @@ async function statsFor(ids) {
         avatar: it.snippet?.thumbnails?.medium?.url || it.snippet?.thumbnails?.default?.url || null,
       };
     }
-    setFetch(`Fetching stats… ${Math.min(i + 50, ids.length)} / ${ids.length}`, 0.3 + 0.2 * Math.min(1, (i + 50) / ids.length));
+    if (all) fetchProgress(`Fetching stats… ${Math.min(i + 50, ids.length)} / ${ids.length}`, 0.3 + 0.2 * Math.min(1, (i + 50) / ids.length));
   }
   return out;
 }
@@ -696,13 +1107,9 @@ async function recentUploads(channelId, now) {
   const times = [];
   let pageToken = '', capped = false;
   for (let page = 0; page < RECENT_PAGES; page++) {
-    const res = await fetch(`${YT}/playlistItems?part=contentDetails&maxResults=50&playlistId=UU${channelId.slice(2)}${pageToken ? '&pageToken=' + pageToken : ''}&key=${ytKey()}`);
-    const j = await res.json();
-    if (j.error) {
-      if (res.status === 404) break;            // channel has no uploads playlist (no videos)
-      ytKeyCheck(j.error.message);
-      throw new Error(j.error.message);
-    }
+    let j;
+    try { j = await ytGet(`playlistItems?part=contentDetails&maxResults=50&playlistId=UU${channelId.slice(2)}${pageToken ? '&pageToken=' + pageToken : ''}`); }
+    catch (e) { if (e.status === 404) break; throw e; }     // 404: the channel has no uploads playlist (no videos)
     const items = j.items || [];
     for (const it of items) {
       const t = Date.parse(it.contentDetails?.videoPublishedAt);
@@ -729,47 +1136,70 @@ function setFetch(msg, frac) {
   $('#fetch-msg').textContent = msg;
   $('#fetch-fill').style.width = Math.round(frac * 100) + '%';
 }
+const fetchProgress = (msg, frac) => { if (!state.stopFetch) setFetch(msg, frac); };     // "Stopping…" stays until it has
+let fetchHide = 0;
 async function fetchAll() {
-  if (!requireOwner() || state.fetching) return;
+  if (state.fetching || !canChange(5 * 60e3)) return;     // (it's saved at the very end, so the sign-in has to last that long)
   state.fetching = true; state.stopFetch = false;
+  clearTimeout(fetchHide);
   $('#fetch-btn').disabled = true;
   $('#fetch-bar').classList.add('show');
+  setFetch('Starting…', 0);
   try {
+    ytKey();                                                 // no key yet: ask once, now
+    let problem = null;                                      // no point in going on (see ytGet)
     const need = state.creators.filter((c) => !c.channelId && parseUrl(c.url));
     for (let i = 0; i < need.length && !state.stopFetch; i += 10) {
-      await Promise.all(need.slice(i, i + 10).map((c) => channelIdFor(c).catch(() => null)));
-      setFetch(`Looking up channel IDs… ${Math.min(i + 10, need.length)} / ${need.length}`, 0.3 * Math.min(1, (i + 10) / need.length));
+      await Promise.all(need.slice(i, i + 10).map((c) => channelIdFor(c).catch((e) => { if (e.stop) problem = e; })));
+      if (problem) throw problem;
+      fetchProgress(`Looking up channel IDs… ${Math.min(i + 10, need.length)} / ${need.length}`, 0.3 * Math.min(1, (i + 10) / need.length));
       await sleep(120);
     }
     const ids = [...new Set(state.creators.map((c) => c.channelId).filter(Boolean))];
-    const stats = await statsFor(ids);
+    const stats = await statsFor(ids, true);
     const now = Date.now();
     const statIds = Object.keys(stats);
-    for (let i = 0; i < statIds.length && !state.stopFetch; i += 10) {
+    for (let i = 0; i < statIds.length && !state.stopFetch && !problem; i += 10) {
       await Promise.all(statIds.slice(i, i + 10).map(async (id) => {
-        try { stats[id].recent = await recentUploads(id, now); } catch (e) {}
+        try { stats[id].recent = await recentUploads(id, now); } catch (e) { if (e.stop) problem = e; }
       }));
-      setFetch(`Counting recent uploads… ${Math.min(i + 10, statIds.length)} / ${statIds.length}`, 0.5 + 0.45 * Math.min(1, (i + 10) / statIds.length));
+      fetchProgress(`Counting recent uploads… ${Math.min(i + 10, statIds.length)} / ${statIds.length}`, 0.5 + 0.45 * Math.min(1, (i + 10) / statIds.length));
     }
-    let ok = 0;
+    let ok = 0, saved = true;
+    const stopped = state.stopFetch;
     for (const c of state.creators) if (c.channelId && stats[c.channelId]) { applyStats(c, stats[c.channelId], now); ok++; }
-    if (ok) { state.updatedAt = new Date().toISOString(); afterDataChange(); await persist(); }
+    if (ok) {
+      if (!stopped) state.updatedAt = new Date().toISOString();     // "Updated … ago" is about the whole list, so not after half of it
+      afterDataChange();
+      saved = await ownerSave();
+    }
     const missing = state.creators.length - ok;
-    setFetch(state.stopFetch ? `Stopped. Saved ${ok} channels.` : `Done. Updated ${ok} channels${missing ? `, ${missing} not found` : ''}.`, 1);
+    setFetch(!saved ? `Fetched ${ok} channels, but they couldn't be saved.`
+      : stopped ? `Stopped. Saved ${ok} channels.`
+      : problem ? `Updated ${ok} channels, but not all their recent uploads: ${problem.message}.`
+      : `Done. Updated ${ok} channels${missing ? `, ${missing} not found` : ''}.`, 1);
   } catch (e) {
     setFetch('Fetch failed: ' + e.message, 1);
     toast('Fetch failed: ' + e.message, 'err');
   } finally {
-    state.fetching = false;
+    state.fetching = false; state.stopFetch = false;
     $('#fetch-btn').disabled = false;
-    setTimeout(() => $('#fetch-bar').classList.remove('show'), 4000);
+    fetchHide = setTimeout(() => $('#fetch-bar').classList.remove('show'), 4000);
   }
 }
-async function fetchOne(id) {
-  if (!requireOwner()) return;
+function stopFetching() {
+  if (!state.fetching) return;
+  state.stopFetch = true;
+  setFetch('Stopping…', 1);
+}
+// was = the channel id this creator had before its link was changed
+const fetchingOne = new Set();
+async function fetchOne(id, was = '') {
+  if (fetchingOne.has(id) || !canChange()) return;
   const c = state.creators.find((x) => x.id === id);
-  const btn = $(`#tbody tr[data-id="${id}"] [data-act="fetch"]`);
-  btn?.classList.add('spin');
+  if (!c) return;
+  const spin = (on) => $(`#tbody tr[data-id="${id}"] [data-act="fetch"]`)?.classList.toggle('spin', on);
+  fetchingOne.add(id); spin(true);
   try {
     const cid = await channelIdFor(c);
     if (!cid) throw new Error(`couldn't find ${c.name}'s channel from its URL`);
@@ -777,51 +1207,63 @@ async function fetchOne(id) {
     if (!s) throw new Error(`YouTube returned nothing for ${c.name}`);
     const now = Date.now();
     try { s.recent = await recentUploads(cid, now); } catch (e) {}
+    if (!state.creators.includes(c) || c.channelId !== cid) return;     // removed, or its link was changed, in the meantime
+    const twin = state.creators.find((x) => x !== c && x.channelId === cid);
+    if (twin) toast(`${c.name} is the same channel as "${twin.name}", so it's on the list twice now.`, 'err');     // (an older @handle, so the links didn't match)
+    // the link now goes to another channel: the old one's growth and upload history aren't this one's
+    if (was && was !== cid) for (const k of STAT_FIELDS) if (k !== 'addedAt') delete c[k];
     applyStats(c, s, now);
     afterDataChange();
     flashRow(id);
-    await persist();
+    await ownerSave();
   } catch (e) {
     toast('Fetch failed: ' + e.message, 'err');
-    btn?.classList.remove('spin');
-  }
+  } finally { fetchingOne.delete(id); spin(false); }
 }
 async function nullify(kind, id) {
-  if (!requireOwner()) return;
+  if (!canChange()) return;
   const list = id == null ? state.creators : state.creators.filter((c) => c.id === id);
   if (id == null && !confirm(`Reset ${kind === 'subs' ? 'sub' : 'view'} growth for ALL creators? Growth starts counting again from today: 24h comes back tomorrow, 7d in a week, 28d in four weeks.`)) return;
   // Clear what's shown now (all periods + the old fallback) AND save today as a reset point,
   // so the nightly job ignores history before today for this channel and the value can't come back.
   const field = kind === 'subs' ? 'subGrowth' : 'viewGrowth';
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+  const today = pacificDay(Date.now());
+  if (list.every((c) => c[`${field}ResetDay`] === today && [1, 7, 28].every((w) => c[`${field}${w}d`] == null))) return;     // done already (a second click)
   for (const c of list) {
     for (const w of [1, 7, 28]) c[`${field}${w}d`] = null;
     c[`${field}ResetDay`] = today;
-    if (kind === 'subs') c.prevSubscribers = null; else c.prevTotalViews = null;
-    if (c.prevSubscribers == null && c.prevTotalViews == null) c.prevFetchedAt = null;
   }
   afterDataChange();
-  await persist();
+  await ownerSave();
 }
 
 /* ═══════════════ ADMIN: RAW JSON ═══════════════ */
+let jsonStart = '', jsonOf = null, jsonClose = 0;            // the text, and which version of the list it is
 function openManage() {
-  $('#json').value = JSON.stringify(state.creators.map(clean), null, 2);
-  $('#json-msg').textContent = '';
+  if (!canChange()) return;
+  clearTimeout(jsonClose);
+  // (a row of numbers, like uploadWeeks, goes on one line: the browser gets slow with 30,000 lines more)
+  $('#json').value = JSON.stringify(state.creators.map(clean), null, 2).replace(/\[\n\s+([-\d.,\s]+?)\n\s*\]/g, (m, row) => `[${row.replace(/\s+/g, ' ')}]`);
+  jsonStart = $('#json').value; jsonOf = state.docUpdateTime;
   $('#dlg-manage').showModal();
+  ownerSay('');
 }
 async function applyJson() {
-  if (!requireOwner()) return;
-  const msg = $('#json-msg');
+  if (!canChange()) return;
+  if (state.docUpdateTime !== jsonOf) { ownerSay("The list was changed since you opened this window, and this would undo that. Copy your text, then close this window and open it again.", 'err'); return; }
   let list;
   try {
     list = JSON.parse($('#json').value);
+    if (list && !Array.isArray(list) && Array.isArray(list.creators)) list = list.creators;     // a file from the Download button
     if (!Array.isArray(list)) throw new Error('must be a JSON array');
+    if (!list.length) throw new Error('the list is empty');
     if (list.some((c) => !c || typeof c.name !== 'string' || !c.name.trim())) throw new Error('every creator needs a name');
+    const odd = list.find((c) => ['url', 'type', 'uploading', 'language'].some((k) => c[k] != null && typeof c[k] !== 'string'));
+    if (odd) throw new Error(`${odd.name}: url, type, uploading and language have to be text`);     // (a number there would break the page for everyone)
   } catch (e) {
-    msg.className = 'msg left err'; msg.textContent = '✗ ' + e.message; return;
+    ownerSay('✗ ' + e.message, 'err'); return;
   }
-  const before = state.creators.length;
+  const old = state.creators, before = old.length;
   if (list.length < before * 0.9 && !confirm(`This replaces ${before} creators with ${list.length}. That removes ${before - list.length}. Continue?`)) return;
   let next = Math.max(0, ...list.map((c) => (Number.isInteger(c.id) ? c.id : 0))) + 1;
   const seen = new Set();
@@ -831,10 +1273,12 @@ async function applyJson() {
     seen.add(o.id);
     return o;
   });
+  for (const [c, o] of pairUp(state.creators, old, (x) => x.id)) entries.set(c, entryOf(o));     // (see mergeNewest)
   afterDataChange();
-  await persist();
-  msg.className = 'msg left ok'; msg.textContent = `✓ Saved ${state.creators.length} creators`;
-  setTimeout(() => $('#dlg-manage').close(), 900);
+  if (!(await ownerSave())) return;
+  jsonStart = $('#json').value; jsonOf = state.docUpdateTime;
+  ownerSay(`✓ Saved ${state.creators.length} creators`, 'ok');
+  jsonClose = setTimeout(() => $('#dlg-manage').close(), 900);
 }
 function downloadJson() {
   const blob = new Blob([JSON.stringify({ updatedAt: state.updatedAt, creators: state.creators.map(clean) }, null, 2)], { type: 'application/json' });
@@ -842,3 +1286,62 @@ function downloadJson() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/* ═══════════════ ADMIN: BUTTONS ═══════════════ */
+// Everything here belongs to the owner. The sign-in button itself and the buttons in the table's rows are in app.js.
+function wireOwner() {
+  if (document.body.dataset.ownerWired) return;             // once, even if this file were loaded twice
+  document.body.dataset.ownerWired = '1';
+  const on = (sel, ev, fn) => $(sel).addEventListener(ev, fn);
+  // header
+  on('#fetch-btn', 'click', fetchAll);
+  on('#fetch-stop', 'click', stopFetching);
+  on('#manage-btn', 'click', openManage);
+  on('#add-btn', 'click', () => openEdit(null));
+  on('#visitors-btn', 'click', openVisitors);
+  on('#review-btn', 'click', openReview);
+  // edit
+  on('#edit-form', 'submit', (e) => { e.preventDefault(); saveEdit(); });
+  on('#e-delete', 'click', deleteEdit);
+  on('#e-name', 'input', lockTypedName);
+  // JSON
+  on('#json-apply', 'click', () => whileBusy($('#json-apply'), applyJson));
+  on('#json-download', 'click', downloadJson);
+  on('#json-copy', 'click', async () => { if (await copyText($('#json').value)) ownerSay('✓ Copied', 'ok'); else ownerSay("Couldn't copy. Click in the text, then press Ctrl+A and Ctrl+C.", 'err'); });
+  // A click next to a window closes it (app.js), but not when that would throw away something you typed.
+  // (capture = this runs before the listener in app.js)
+  const keepOpen = (sel, changed, text) => $(sel).addEventListener('click', (e) => { if (clickedBeside(e.currentTarget, e) && changed()) { e.stopImmediatePropagation(); ownerSay(text); } }, true);
+  keepOpen('#dlg-edit', () => EDIT_BOXES.some(([boxes]) => editTyped(boxes)), 'Not saved yet. Press Save, or Cancel to drop it.');
+  keepOpen('#dlg-manage', () => $('#json').value !== jsonStart, 'Not saved yet. Press Apply, or ✕ to drop it.');
+  // visitors
+  on('#vis-body', 'click', (e) => {
+    if (e.target.closest('[data-vis-cr]')) { $('#dlg-visitors').close(); return; }
+    if (e.target.closest('#vis-more-btn')) { showAllVisits(); return; }
+    const day = e.target.closest('#vis-days button'), range = e.target.closest('#vis-range button');
+    if (day) { vis.day = day.dataset.d === 'typ' ? 'typ' : Number(day.dataset.d); $('#vis-hourly').innerHTML = visHourlyHtml(vis.A, vis.typical); }
+    if (range) { vis.range = range.dataset.r === 'all' ? 'all' : Number(range.dataset.r); renderVisitors(); }
+  });
+  setInterval(() => refreshVisitors().catch(() => {}), 60e3);
+  // review
+  on('#rev-add', 'click', () => whileBusy($('#rev-add'), reviewAdd).then(updateReviewButtons));
+  on('#rev-dismiss', 'click', () => whileBusy($('#rev-dismiss'), reviewDismiss).then(updateReviewButtons));
+  on('#rev-body', 'change', (e) => { if (e.target.matches('[data-pick]')) updateReviewButtons(); });
+  on('#rev-body', 'click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset, run = (fn) => whileBusy(b, fn);
+    if (b.id === 'rev-all') { for (const r of $$('#rev-body .rev-row')) { const c = rev.cands.find((x) => (x.channelId || x.key) === r.dataset.key); $('[data-pick]', r).checked = !!(c && c.channelId && c.looksGD !== false); } updateReviewButtons(); }
+    else if (b.id === 'rev-more') { rev.all = true; renderReview(); }
+    else if (b.id === 'rev-retry') run(async () => { await loadReviewData(true); renderReview(); });
+    else if (d.undo) run(() => reviewUndo(Number(d.undo)));
+    else if (d.delSugg) run(() => deleteSuggestion(d.delSugg));
+    else if (d.remove) run(() => removeCreator(Number(d.remove)));
+    else if (d.driftStop) run(() => driftStop(Number(d.driftStop)));
+    else if (d.driftKeep) run(() => driftKeep(d.driftKeep));
+  });
+  $('#rev-body').tabIndex = -1;                             // so it can take the focus when a clicked button disappears
+  for (const m of ['#rev-msg', '#json-msg']) $(m).setAttribute('role', 'status');
+  // closing the tab while it's saving or fetching, or with a change that couldn't be saved: the browser asks first
+  window.addEventListener('beforeunload', (e) => { if (ownerSaving || unsaved || state.fetching) e.preventDefault(); });
+}
+wireOwner();
+loadGsi().catch(() => {});                                  // (signIn says so if it really can't load)

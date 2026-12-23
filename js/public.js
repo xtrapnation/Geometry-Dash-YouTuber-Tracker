@@ -12,7 +12,9 @@ function suggestionId(url) {
   m = /youtube\.com\/(?:c|user)\/([^/?#\s]+)/i.exec(url); if (m) return 'u_' + m[1].toLowerCase();
   return null;
 }
+let sugClosing = 0, sugNo = 0;       // sugNo: which opening of the form this is. A late answer to an earlier one is ignored
 function openSuggest() {
+  clearTimeout(sugClosing); sugNo++;
   $('#sug-url').value = ''; $('#sug-note').value = '';
   $('#sug-msg').textContent = ''; $('#sug-msg').className = 'msg';
   $('#sug-send').disabled = false;
@@ -21,12 +23,13 @@ function openSuggest() {
 }
 async function sendSuggestion() {
   const msg = $('#sug-msg');
-  const say = (text, kind) => { msg.textContent = text; msg.className = 'msg ' + (kind || ''); };
+  const no = sugNo, say = (text, kind) => { if (no !== sugNo) return; msg.textContent = text; msg.className = 'msg ' + (kind || ''); };
   let url = $('#sug-url').value.trim();
+  if (/^@[^\s/?#]+$/.test(url)) url = 'youtube.com/' + url;      // just the @name is fine
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
   url = url.replace(/^http:/i, 'https:').replace(/^https:\/\/(www\.|m\.)?youtube\.com/i, 'https://www.youtube.com');
   const id = suggestionId(url);
-  if (!id || !/^https:\/\/(www\.youtube\.com|youtu\.be)\//i.test(url)) { say('That doesn\'t look like a YouTube channel link. Paste a link like https://www.youtube.com/@channel', 'err'); return; }
+  if (!id || !/^https:\/\/(www\.youtube\.com|youtu\.be)\//i.test(url)) { say('That doesn\'t look like a YouTube channel. Paste a link like https://www.youtube.com/@channel, or type its @name.', 'err'); return; }
   const have = trackedBy(url);
   if (have) { say(`${have.name} is already on the tracker.`, 'ok'); return; }
   const sent = (() => { try { return JSON.parse(localStorage.getItem('gd-sugg') || '[]').filter((t) => t > Date.now() - 864e5); } catch (e) { return []; } })();
@@ -40,14 +43,14 @@ async function sendSuggestion() {
     if (res.ok) {
       try { localStorage.setItem('gd-sugg', JSON.stringify([...sent, Date.now()])); } catch (e) {}
       say('Thanks! The channel will be checked tonight and reviewed soon after.', 'ok');
-      setTimeout(() => $('#dlg-suggest').close(), 2200);
+      if (no === sugNo) sugClosing = setTimeout(() => $('#dlg-suggest').close(), 2200);
       return;
     }
     if (res.status === 409) say('Someone already suggested this channel. It\'s in the queue.', 'ok');
     else if (res.status === 403) say('Suggestions aren\'t switched on yet. Please try again later.', 'err');
     else say('Couldn\'t send that right now. Please try again in a minute.', 'err');
   } catch (e) { say('Couldn\'t send that right now. Check your connection and try again.', 'err'); }
-  $('#sug-send').disabled = false;
+  if (no === sugNo) $('#sug-send').disabled = false;
 }
 
 /* ═══════════════ VISITOR COUNTING (anonymous) ═══════════════ */
@@ -62,6 +65,11 @@ async function sendSuggestion() {
 const VISIT_TABS = { creators: 1, rankings: 2, uploads: 4, compare: 8, milestones: 16, favourites: 32 };
 const visitEarly = { tb: 0, co: 0, se: 0, cv: [] };     // what happened before counting started (first page load)
 let visitOn = false, visitSearchTimer = 0, visitLastSearch = '';
+// The visit so far is kept in the browser's storage, so a reload carries on with it. When that's full it's kept in
+// memory instead: with only an old record to go by, every few seconds would look like the start of a new visit.
+let visitUnsaved = null;
+const loadVisit = () => { if (visitUnsaved) return visitUnsaved; try { return JSON.parse(localStorage.getItem('gd-visit') || 'null'); } catch (e) { return null; } };
+const saveVisit = (x) => { try { localStorage.setItem('gd-visit', JSON.stringify(x)); visitUnsaved = null; } catch (e) { visitUnsaved = x; } };
 function visitApply(x, kind, val) {
   if (kind === 'view') x.tb |= VISIT_TABS[val] || 0;
   else if (kind === 'search') x.se = Math.min(999, x.se + 1);
@@ -73,10 +81,10 @@ function visitApply(x, kind, val) {
 function trackVisit(kind, val) {
   try {
     if (!visitOn) { visitApply(visitEarly, kind, val); return; }
-    const cur = JSON.parse(localStorage.getItem('gd-visit') || 'null');
+    const cur = loadVisit();
     if (!cur?.x) return;
     visitApply(cur.x, kind, val);
-    localStorage.setItem('gd-visit', JSON.stringify(cur));
+    saveVisit(cur);
   } catch (e) {}
 }
 // a search counts once the box has settled for 1.5 s on 2+ characters (only the count is kept, never the text)
@@ -108,8 +116,9 @@ function startVisitCounting() {
     if (q.has('me')) {
       localStorage.setItem('gd-notrack', '1');
       q.delete('me'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
-      setTimeout(() => toast("This device won't be counted in the visitor numbers any more."), 800);
+      setTimeout(() => toast("This browser won't be counted in the visitor numbers any more."), 800);
     }
+    if (localStorage.getItem('gd-notrack') && $('#not-me')) $('#not-me').innerHTML = "<p><b>This browser isn't counted.</b></p>";
     // never count local copies of the site (testing), only the real one
     if (!/github\.io$/.test(location.hostname) || localStorage.getItem('gd-notrack') || navigator.webdriver || /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|embedly/i.test(navigator.userAgent)) return;
   } catch (e) { return; }
@@ -117,16 +126,15 @@ function startVisitCounting() {
   const rnd = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 20);
   let vid = localStorage.getItem('gd-vid');
   const firstEver = !vid;
-  if (!vid) { vid = rnd(); localStorage.setItem('gd-vid', vid); }
-  const load = () => { try { return JSON.parse(localStorage.getItem('gd-visit') || 'null'); } catch (e) { return null; } };
-  const save = (x) => { try { localStorage.setItem('gd-visit', JSON.stringify(x)); } catch (e) {} };
+  // (a new visitor whose id can't be kept isn't counted: they'd look like somebody new every time)
+  if (!vid) try { vid = rnd(); localStorage.setItem('gd-vid', vid); } catch (e) { return; }
   // until the Firestore rule allows the extra fields, fall back to the basic record (checked again after a day)
   const basicOnly = () => { const t = Number(localStorage.getItem('gd-vbasic') || 0); return t && Date.now() - t < 864e5; };
   const post = (id, fields) => fetch(`${FS_ROOT}/visits?documentId=${id}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
   const send = (v) => {
     const xs = JSON.stringify(v.x || null);
     if (v.n > 40 || (v.sent === Math.round(v.active) && v.sx === xs) || localStorage.getItem('gd-notrack')) return;
-    const n = v.n++; v.sent = Math.round(v.active); v.sx = xs; save(v);
+    const n = v.n++; v.sent = Math.round(v.active); v.sx = xs; saveVisit(v);
     const base = { v: { stringValue: vid }, s: { stringValue: v.id }, t: { integerValue: String(v.start) }, d: { integerValue: String(Math.round(v.active)) },
       n: { integerValue: String(n) }, m: { booleanValue: matchMedia('(pointer: coarse)').matches }, nw: { booleanValue: !!v.nw } };
     const x = v.x || {};
@@ -144,12 +152,15 @@ function startVisitCounting() {
     const x = { r: visitSource(), l: land, tb: 0, co: 0, se: 0, cv: [], lg: (navigator.language || '').slice(0, 12), z: z.slice(0, 40) };
     if (early) { x.tb = early.tb; x.co = early.co; x.se = early.se; x.cv = early.cv.slice(0, 8); }
     x.tb |= VISIT_TABS[land] || 0;
-    const v = { id: rnd(), start: now, last: now, active: 0, n: 0, sent: -1, nw, x }; save(v); send(v); return v;
+    const v = { id: rnd(), start: now, last: now, active: 0, n: 0, sent: -1, nw, x }; saveVisit(v); send(v); return v;
   };
-  let v = load();
-  if (!v || Date.now() - v.last > GAP) v = begin(Date.now(), firstEver, visitEarly);
-  else if (v.x) { for (const k of ['tb']) v.x[k] |= visitEarly[k]; v.x.co = Math.min(999, v.x.co + visitEarly.co); v.x.se = Math.min(999, v.x.se + visitEarly.se);
-    for (const id of visitEarly.cv) if (!v.x.cv.includes(id) && v.x.cv.length < 8) v.x.cv.push(id); save(v); }   // a reload in the same visit
+  const v = loadVisit();
+  if (!v || Date.now() - v.last > GAP) begin(Date.now(), firstEver, visitEarly);
+  else if (v.x) {   // a reload in the same visit
+    v.x.tb |= visitEarly.tb; v.x.co = Math.min(999, v.x.co + visitEarly.co); v.x.se = Math.min(999, v.x.se + visitEarly.se);
+    for (const id of visitEarly.cv) if (!v.x.cv.includes(id) && v.x.cv.length < 8) v.x.cv.push(id);
+    saveVisit(v);
+  }
   // the ?ref= tag has done its job: take it out of the address so a copied link doesn't carry it on
   try {
     const u = new URL(location.href);
@@ -166,12 +177,12 @@ function startVisitCounting() {
   // stopping 2 minutes after the last input. Leaving the page adds the part since the last tick.
   let lastFlush = Date.now(), mark = document.visibilityState === 'visible' ? Date.now() : 0;
   const accrue = (now) => {
-    if (!mark) return load();
+    if (!mark) return loadVisit();
     const until = Math.min(now, lastInput + 120e3);
-    let cur = load();
+    let cur = loadVisit();
     if (until > mark) {
       if (!cur || now - cur.last > GAP) cur = begin(now, false, { tb: VISIT_TABS[state.view] || 0, co: 0, se: 0, cv: [] });   // back after a long break with the tab still open
-      cur.active += (until - mark) / 1000; cur.last = now; save(cur);
+      cur.active += (until - mark) / 1000; cur.last = now; saveVisit(cur);
     }
     mark = now;
     return cur;

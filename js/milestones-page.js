@@ -5,7 +5,7 @@
 
 const ms = { t: 'upcoming', sort: 'eta', min: 0 };
 const MS_TABS = ['upcoming', 'recent', 'predictions'], MS_SORTS = ['pct', 'left', 'eta'];
-const MS_LIST_MAX = 50;
+const MS_LIST_MAX = 50, MS_GROUP_MAX = 25;   // rows in Upcoming, and per group in Predictions (until "Show all")
 const msOpts = { small: true };  // the website also shows steps below 50K (5K, 10K, 20K …); the bot never posts those
 
 function openMilestones(opts = {}) {
@@ -41,12 +41,13 @@ function msInfo(c) {
   const days = rate ? Math.ceil(left / rate.perDay) : null;
   // YouTube shows counts rounded down to 3 significant figures, so the real count can be up to one
   // "step" higher than shown: within one step of the milestone, it may come sooner than estimated.
-  return { c, subs, next, prev, left, step, pct: (subs - prev) / (next - prev), rate, days, soon: left <= step };
+  const known = c.subGrowth28d != null || c.subGrowth7d != null;   // false: less than 7 days of history
+  return { c, subs, next, prev, left, step, pct: (subs - prev) / (next - prev), rate, days, known, soon: left <= step };
 }
-const msCandidates = () => state.creators.filter((c) => !isGone(c) && c.subscribers != null && c.subscribers >= Math.max(1000, ms.min));
-const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
-function etaText(days, soon = false) {
-  if (days == null) return { main: '—', sub: 'not growing' };
+// Everyone with 1,000 subscribers or more, and where they stand
+const msStandings = perList(() => state.creators.filter((c) => !isGone(c) && c.subscribers >= 1000).map(msInfo).filter(Boolean));
+function etaText(days, soon = false, known = true) {
+  if (days == null) return { main: '—', sub: known ? 'not growing' : 'not enough history yet' };
   if (days > 730) return { main: '2+ years', sub: 'at the current pace' };
   const when = new Date(Date.now() + days * 864e5);
   const inTxt = days < 14 ? `in ${plural(days, 'day')}` : days < 60 ? `in ~${Math.round(days / 7)} weeks` : `in ~${Math.round(days / 30.4)} months`;
@@ -63,32 +64,45 @@ function renderMilestones() {
   $('#ms-sort-wrap').hidden = ms.t !== 'upcoming';
   if (!$('#dlg-creator').open) setHash(milestonesHash());
   const box = $('#ms-list'), note = $('#ms-note');
-  if (!state.source) { box.innerHTML = '<div class="empty-note">Loading…</div>'; note.textContent = ''; return; }
+  if (!state.source || state.source === 'none') {
+    setHtml(box, `<div class="empty-note">${state.source ? "Not available: the creator list didn't load." : 'Loading…'}</div>`); setHtml(note, '');
+    return;
+  }
   if (ms.t === 'recent') { renderRecentMilestones(); return; }
-  const all = msCandidates().map(msInfo).filter(Boolean);
+  const all = msStandings().filter((x) => x.subs >= ms.min);
   if (ms.t === 'upcoming') {
     const by = { pct: (a, b) => b.pct - a.pct || b.subs - a.subs, left: (a, b) => a.left - b.left || b.subs - a.subs,
       eta: (a, b) => (a.days ?? Infinity) - (b.days ?? Infinity) || b.pct - a.pct }[ms.sort];
     const rows = all.sort(by).slice(0, MS_LIST_MAX);
-    note.innerHTML = `The ${rows.length} creators ${ms.sort === 'eta' ? 'expected to reach' : 'closest to'} their next milestone${ms.min ? ' (50K+ subscribers)' : ''}. Dates are <b>estimates</b> from recent average daily growth.`;
-    box.innerHTML = rows.length ? `<div class="ms-row ms-headrow" aria-hidden="true"><span>Creator</span><span>Next</span><span>Remaining</span><span>Progress</span><span>Estimate</span></div>`
-      + rows.map(upcomingRow).join('') : '<div class="empty-note">No creators to show.</div>';
+    setHtml(note, rows.length ? `The ${rows.length} creators ${ms.sort === 'eta' ? 'expected to reach their next milestone soonest' : 'closest to their next milestone'}${ms.min ? ' (50K+ subscribers)' : ''}. Progress counts from their last one. Dates are <b>estimates</b> from recent average daily growth.` : '');
+    setHtml(box, rows.length ? `<div class="ms-row ms-headrow" aria-hidden="true"><span>Creator</span><span>Next</span><span>Remaining</span><span>Progress</span><span>Estimate</span></div>`
+      + rows.map(upcomingRow).join('') : '<div class="empty-note">No creators to show.</div>');
     return;
   }
   // predictions: everyone with an estimate in the next year, grouped by when
   const est = all.filter((x) => x.days != null && x.days <= 365).sort((a, b) => a.days - b.days || b.subs - a.subs);
-  const groups = [['Next 7 days', 7], ['Next 30 days', 30], ['Next 3 months', 91], ['Later this year', 365]];
+  const groups = [['Next 7 days', 7], ['Next 30 days', 30], ['Next 3 months', 91], ['Within a year', 365]];
   let from = -1, html = '';
   for (const [label, to] of groups) {
     const g = est.filter((x) => x.days > from && x.days <= to); from = to;
     if (!g.length) continue;
-    html += `<div class="ms-group"><h3>${label}<span>${g.length.toLocaleString()}</span></h3>${g.slice(0, 25).map(predictionRow).join('')}${g.length > 25 ? `<div class="empty-note">and ${(g.length - 25).toLocaleString()} more</div>` : ''}</div>`;
+    const now = msOpen.has(label) ? g.length : MS_GROUP_MAX, rowsOf = (list) => list.map(predictionRow).join('');
+    msRest.set(label, () => rowsOf(g.slice(now)));
+    html += `<div class="ms-group"><h3>${label}<span>${g.length.toLocaleString()}</span></h3>${rowsOf(g.slice(0, now))}${g.length > now ? `<button type="button" class="btn sm" data-ms-more="${label}">Show all ${g.length.toLocaleString()}</button>` : ''}</div>`;
   }
-  note.innerHTML = `<b>Estimates only.</b> Based on each creator's average daily growth over the last 28 days (or 7 days until there's 28 days of history). YouTube rounds public subscriber counts, so dates can be off, and growth changes. Channels that aren't growing get no estimate.`;
-  box.innerHTML = html || '<div class="empty-note">No estimates yet. They need a few days of growth history.</div>';
+  setHtml(note, `<b>Estimates only.</b> Based on each creator's average daily growth over the last 28 days (7 days for creators with less than 28 days of history). YouTube rounds public subscriber counts, so dates can be off, and growth changes. Channels that aren't growing, or were added less than a week ago, get no estimate.`);
+  setHtml(box, html || '<div class="empty-note">No estimates yet. They need a few days of growth history.</div>');
+}
+// Predictions: "Show all" under a group adds the rest of its rows, and that group stays open from then on
+const msOpen = new Set(), msRest = new Map();   // the opened groups; group → makes its other rows
+function showWholeGroup(btn) {
+  const box = btn.closest('.ms-group'), at = $$('.ms-who', box).length;
+  btn.insertAdjacentHTML('beforebegin', msRest.get(btn.dataset.msMore)()); btn.remove();
+  msOpen.add(btn.dataset.msMore);
+  $$('.ms-who', box)[at]?.focus({ preventScroll: true });   // the button is gone: carry on from the first new row
 }
 function upcomingRow(x) {
-  const { c, subs, next, left, step, pct, days, soon } = x, eta = etaText(days, soon);
+  const { c, subs, next, left, step, pct, days, soon, known } = x, eta = etaText(days, soon, known);
   const approx = step > 1 ? `<span title="YouTube rounds counts, so this can be off by up to ${fmtN(step)}">~</span>` : '';
   return `<div class="ms-row">${msWho(c, `${fmtSubs(subs)} subscribers`)}
     <span class="ms-next">${msPill(next)}</span>
@@ -97,54 +111,68 @@ function upcomingRow(x) {
     <span class="ms-eta" data-label="Estimate"${soon ? ' title="YouTube rounds counts down, so the real count may already be closer"' : ''}><span><b>${eta.main}</b><small>${eta.sub}</small></span></span></div>`;
 }
 function predictionRow(x) {
-  const { c, subs, next, days, rate, soon } = x, eta = etaText(days, soon);
-  return `<div class="ms-row ms-pred">${msWho(c, `${fmtSubs(subs)} now · +${fmtN(Math.round(rate.perDay))}/day (${rate.basis} average)`)}
+  const { c, subs, next, days, rate, soon } = x, eta = etaText(days, soon), perDay = Math.round(rate.perDay);
+  return `<div class="ms-row ms-pred">${msWho(c, `${fmtSubs(subs)} now · ${perDay ? '+' + fmtN(perDay) : 'less than 1'}/day (${rate.basis} average)`)}
     <span class="ms-next">${msPill(next)}</span>
     <span class="ms-eta"><span><b>${eta.main}</b><small>${eta.sub}</small></span></span></div>`;
 }
 
 // Recently achieved: the first snapshot at or above each milestone. A creator who dips back under and
 // passes it again isn't counted twice (only a new highest count can cross a milestone).
+// The nightly job keeps the newest ones in a small file. The whole history (a big download) is only needed when that
+// file is missing, or when someone's numbers were fetched by hand after it was made: they may have passed one since.
+let msFile = null, msFileP = null;      // that file; false = it isn't there
+const msNeedsHistory = () => msFile === false || (!!state.statsAt && state.creators.some((c) => c.addedAt && c.fetchedAt > state.statsAt));
+function loadMilestones() {
+  return msFileP || (msFileP = getJson(CONFIG.milestonesUrl).then((f) => { msFile = Array.isArray(f?.events) ? f : false; }).catch((e) => {
+    msFileP = null;
+    if (msFile) return;   // (a tab that's been open since yesterday) the older one will do
+    if (e.reason === 'offline' || e.reason === 'timeout') return { failed: e };   // the bigger files wouldn't get through either
+    msFile = false;
+  }));
+}
+// Every milestone passed, newest first: from that file ({ since, events }), or worked out from the history ({ daily, weekly })
+function passedMilestones(from) {
+  const events = [], known = new Map();
+  for (const [id, m, day] of from.events || []) { if (!known.has(id)) known.set(id, []); known.get(id).push([m, dayMs(day)]); }
+  for (const c of state.creators) {
+    if (!c.channelId || isGone(c)) continue;
+    if (from.events) { for (const [m, t] of known.get(c.channelId) || []) events.push({ c, m, t }); continue; }
+    let high = null;
+    for (const [t, subs] of seriesFor(from, c, 'all')) {
+      if (subs == null) continue;
+      if (high != null && subs > high) for (const m of GDMilestones.crossed(high, subs, msOpts)) events.push({ c, m, t });
+      if (high == null || subs > high) high = subs;
+    }
+  }
+  events.sort((a, b) => b.t - a.t || b.m - a.m);
+  return { events, since: from.events ? from.since : Object.keys(from.weekly).sort()[0] || Object.keys(from.daily).sort()[0] || null };
+}
 let msRecentCache = null;
 async function renderRecentMilestones() {
   const box = $('#ms-list'), note = $('#ms-note');
-  if (!historyData) box.innerHTML = '<div class="empty-note">Loading history…</div>';
-  note.textContent = '';
-  const h = await loadHistory();
+  if (!(msNeedsHistory() ? historyData : msFile)) { setHtml(box, '<div class="empty-note">Loading…</div>'); setHtml(note, ''); }
+  let from = msNeedsHistory() ? null : await loadMilestones() || msFile;
+  if (!from) from = await loadHistory();
   if (ms.t !== 'recent' || state.view !== 'milestones') return;
-  if (h.failed) { box.innerHTML = `<div class="empty-note">Couldn't load the history. ${esc(loadErrorText(h.failed))} <button type="button" class="btn sm" data-ms-retry>Try again</button></div>`; return; }
-  if (!msRecentCache || msRecentCache.v !== dataVersion) {
-    const events = [];
-    for (const c of state.creators) {
-      if (!c.channelId || isGone(c)) continue;
-      const pts = seriesFor(h, c, 'all');
-      let high = null;
-      for (const [t, subs] of pts) {
-        if (subs == null) continue;
-        if (high != null && subs > high) for (const m of GDMilestones.crossed(high, subs, msOpts)) events.push({ c, m, t });
-        if (high == null || subs > high) high = subs;
-      }
-    }
-    events.sort((a, b) => b.t - a.t || b.m - a.m);
-    const days = Object.keys(h.daily).sort(), weeks = Object.keys(h.weekly).sort();
-    msRecentCache = { v: dataVersion, events, since: weeks[0] || days[0] || null };
-  }
+  if (from.failed) { setHtml(note, ''); setHtml(box, `<div class="empty-note">Couldn't load the history. ${esc(loadErrorText(from.failed))} <button type="button" class="btn sm" data-ms-retry>Try again</button></div>`); return; }
+  if (msRecentCache?.v !== dataVersion || msRecentCache.from !== from) msRecentCache = { v: dataVersion, from, ...passedMilestones(from) };
   const list = msRecentCache.events.filter((e) => e.m >= ms.min).slice(0, 100);
-  const since = msRecentCache.since ? fmtDate(dayMs(msRecentCache.since)) : null;
-  note.innerHTML = `Milestones passed since the tracker's history began${since ? ` (${since})` : ''}, newest first. The date is the first nightly snapshot at or above the milestone.`;
-  box.innerHTML = list.length ? `<div class="ms-row ms-rec ms-headrow" aria-hidden="true"><span>Creator</span><span>Milestone</span><span>First recorded</span><span>Now</span><span></span></div>`
+  const since = msRecentCache.since ? dayText(msRecentCache.since) : null;
+  setHtml(note, `Milestones passed since the tracker's history began${since ? ` (${since})` : ''}, newest first. The date is the first nightly snapshot at or above the milestone.`);
+  setHtml(box, list.length ? `<div class="ms-row ms-rec ms-headrow" aria-hidden="true"><span>Creator</span><span>Milestone</span><span>First recorded</span><span>Now</span><span></span></div>`
     + list.map(({ c, m, t }) => `<div class="ms-row ms-rec">${msWho(c, c.type === 'shorts' ? 'Shorts' : 'Longform')}
       <span class="ms-next">${msPill(m)}</span>
-      <span class="ms-date" data-label="First recorded">${fmtDate(t)}</span>
+      <span class="ms-date" data-label="First recorded">${dayText(isoDay(t))}</span>
       <span class="ms-now" data-label="Now">${fmtSubs(c.subscribers)}</span>
       <button type="button" class="btn sm ms-share" data-ms-share="${esc(creatorKey(c))}" data-m="${m}" aria-label="Share ${esc(c.name)} reaching ${fmtN(m)}">Share</button></div>`).join('')
-    : '<div class="empty-note">No milestones passed in the tracked history yet.</div>';
+    : '<div class="empty-note">No milestones passed in the tracked history yet.</div>');
 }
 async function shareMilestone(key, m) {
   const c = findCreator(key); if (!c) return;
   const text = `${c.name} reached ${fmtN(m)} subscribers on YouTube! 🎉`, url = creatorLink(c);
   if (navigator.share && matchMedia('(hover: none)').matches) { try { await navigator.share({ title: text, text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  if (await copyText(`${text} ${url}`)) toast('Copied. Paste it anywhere to share.', 'ok');
+  if (await copyText(`${text} ${url}`)) toast('Copied. Paste it anywhere to share.', 'ok'); else toast("Couldn't copy. Open the creator and copy the address bar instead.", 'err');
 }
 
 // controls
@@ -158,5 +186,6 @@ $('#ms-size').addEventListener('click', (e) => { const b = e.target.closest('[da
 $('#ms-sort').addEventListener('change', (e) => { ms.sort = e.target.value; renderMilestones(); });
 $('#ms-list').addEventListener('click', (e) => {
   const s = e.target.closest('[data-ms-share]'); if (s) { shareMilestone(s.dataset.msShare, Number(s.dataset.m)); return; }
+  const more = e.target.closest('[data-ms-more]'); if (more) { showWholeGroup(more); return; }
   if (e.target.closest('[data-ms-retry]')) renderMilestones();
 });

@@ -73,8 +73,18 @@ async function run() {
     try { execFileSync('git', ['diff', '--cached', '--quiet']); }
     catch {
       execFileSync('git', ['commit', '-m', `Milestone bot: ${opened} announced`], { stdio: 'inherit' });
-      execFileSync('git', ['pull', '--rebase', '--autostash'], { stdio: 'inherit' });
-      execFileSync('git', ['push'], { stdio: 'inherit' });
+      // somebody else can push at the same moment, or the connection can fail: try again a few times
+      for (let attempt = 1; ; attempt++) {
+        try {
+          execFileSync('git', ['pull', '--rebase', '--autostash'], { stdio: 'inherit' });
+          execFileSync('git', ['push'], { stdio: 'inherit' });
+          break;
+        } catch (e) {
+          if (attempt === 4) throw e;
+          try { execFileSync('git', ['rebase', '--abort'], { stdio: 'ignore' }); } catch { /* there was nothing to undo */ }
+          await new Promise((r) => setTimeout(r, attempt * 5000));
+        }
+      }
     }
   }
   if (errors) process.exitCode = 1;

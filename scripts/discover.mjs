@@ -2,7 +2,7 @@
 // Runs after the nightly stats update (GitHub Actions). Never changes the creator list itself.
 //
 //   • every night: checks channels visitors suggested with the site's "Suggest a channel" form
-//     (Firestore collection `suggestions`), then deletes those suggestions
+//     (Firestore collection `suggestions`), then deletes the ones that were dealt with; the others stay for the next night
 //   • once a week: searches YouTube for this week's GD videos and checks the channels behind them
 //
 // Each channel is checked the same way the big December 2026 import was: it counts only if most of its
@@ -12,6 +12,8 @@
 //
 // Env: FIREBASE_SERVICE_ACCOUNT, YT_API_KEY, CANDIDATES_PATH (default backups/candidates.json),
 //      SEARCH=1 to force the weekly search, DRY_RUN=1 to change nothing in Firestore.
+//      HANDLED_PATH: a file for the suggestions that were dealt with. They're then only deleted by a second run,
+//      `node scripts/discover.mjs --clear`, after the review list they went into is safely in the repository.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -19,10 +21,11 @@ import path from 'node:path';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
-const YT_KEY = process.env.YT_API_KEY;
-if (!YT_KEY) { console.error('YT_API_KEY is not set (add it as a GitHub secret).'); process.exit(1); }
+const YT_KEY = process.env.YT_API_KEY, CLEAR = process.argv.includes('--clear');
+if (!YT_KEY && !CLEAR) { console.error('YT_API_KEY is not set (add it as a GitHub secret).'); process.exit(1); }
 const YT = 'https://www.googleapis.com/youtube/v3';
 const OUT = process.env.CANDIDATES_PATH || 'backups/candidates.json';
+const HANDLED = process.env.HANDLED_PATH || '';
 const DRY_RUN = process.env.DRY_RUN === '1';
 const MIN_SUBS = 1000;
 const MAX_CHECKS = 220;          // channels checked per run (2 quota units each)
@@ -79,19 +82,26 @@ async function yt(pathAndQuery, cost = 1) {
 const durSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ''); return m ? ((+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0)) : 0; };
 const packAvatar = (u) => { const m = /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\/([^=?#]+)=s\d+-c-k-c0x00ffffff-no-rj$/.exec(u || ''); return m ? m[1] : u; };
 
-// URL someone typed → channel id (handles, /channel/ links, video and Shorts links)
+// URL someone typed → channel id (handles, /channel/ links, video and Shorts links, old /user/ and /c/ links)
 async function channelFromUrl(url) {
   const u = String(url || '').trim();
+  const plain = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+  const lookUp = async (by, name) => (await yt(`channels?part=id&${by}=${encodeURIComponent(name)}`)).items?.[0]?.id || null;
   let m = /youtube\.com\/channel\/(UC[\w-]{22})/i.exec(u);
   if (m) return m[1];
   m = /youtube\.com\/(@[^/?#\s]+)/i.exec(u);
-  if (m) { let h = m[1]; try { h = decodeURIComponent(h); } catch {} return (await yt(`channels?part=id&forHandle=${encodeURIComponent(h)}`)).items?.[0]?.id || null; }
+  if (m) return lookUp('forHandle', plain(m[1]));
   m = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/))([\w-]{11})/i.exec(u);
   if (m) return (await yt(`videos?part=snippet&id=${m[1]}`)).items?.[0]?.snippet?.channelId || null;
   m = /youtube\.com\/user\/([^/?#\s]+)/i.exec(u);
-  if (m) return (await yt(`channels?part=id&forUsername=${encodeURIComponent(m[1])}`)).items?.[0]?.id || null;
+  if (m) return lookUp('forUsername', plain(m[1]));
+  // YouTube's API can't look up /c/Name links. Most of those channels got the same name as their @handle, so try that (then the
+  // old username). It could be another channel in rare cases: the link goes into the note, so it can be compared in Review.
+  m = OLD_LINK.exec(u);
+  if (m) return (await lookUp('forHandle', '@' + plain(m[1]))) || lookUp('forUsername', plain(m[1]));
   return null;
 }
+const OLD_LINK = /youtube\.com\/c\/([^/?#\s]+)/i;
 
 // ── Is it a GD channel? (same rules as the December 2026 import) ──
 const GD = new RegExp([
@@ -215,30 +225,37 @@ async function main() {
   const keep = new Map();
   for (const c of prev.candidates || []) {
     const key = c.channelId || c.key;
-    if (!key || tracked.has(c.channelId) || dismissed.has(key)) continue;
+    if (!key || tracked.has(key) || dismissed.has(key)) continue;          // (without a channelId the key can still be one: see cantAdd)
     keep.set(key, c);
   }
 
-  // 1. visitor suggestions
-  const toCheck = new Map();      // channelId → { source, note, url }
+  // 1. visitor suggestions. One is only deleted (at the very end) once it was dealt with: the channel was checked, is tracked or
+  //    was dismissed already, or stands in the review list with the reason why not. If YouTube doesn't answer or tonight's limit
+  //    is reached, it stays for the next night. After 14 days it goes to the review list unchecked, so nothing piles up.
+  const toCheck = new Map();      // channelId → { source, note, foundAt, from: the suggestions it came from }
+  const open = new Map();         // suggestions not dealt with yet: document name → { name, at, url, note }
+  const done = [];
+  const urlKey = (s) => 'url:' + String(s.url || '').slice(0, 200);
+  const dealtWith = (s) => { open.delete(s.name); done.push(s.name); };
+  const cantAdd = (s, problem, key = urlKey(s), url = s.url) => {
+    if (!dismissed.has(key) && !keep.get(key)?.channelId) keep.set(key, { key, channelId: null, url, name: url, source: 'visitor', note: s.note || keep.get(key)?.note || '', foundAt: s.at, problem });
+    dealtWith(s);
+  };
+  const NOT_FOUND = "couldn't find this channel on YouTube";
   let sugg = { documents: [] };
   if (sa) sugg = await (await fetch(`${ROOT}/suggestions?pageSize=300`, { headers: auth })).json();
-  const done = [];
   for (const d of sugg.documents || []) {
-    const f = fromFs({ mapValue: { fields: d.fields || {} } });
+    const s = { ...fromFs({ mapValue: { fields: d.fields || {} } }), name: d.name, at: d.createTime };
+    open.set(s.name, s);
     let id = null;
-    try { id = await channelFromUrl(f.url); } catch (e) { if (e.fatal) throw e; }
-    done.push(d.name);
-    if (!id) {
-      const key = 'url:' + String(f.url || '').slice(0, 200);
-      if (!dismissed.has(key)) keep.set(key, { key, channelId: null, url: f.url, name: f.url, source: 'visitor', note: f.note || '', foundAt: d.createTime, problem: "couldn't find this channel on YouTube" });
-      continue;
-    }
-    if (tracked.has(id) || dismissed.has(id)) continue;
-    const had = keep.get(id);
-    toCheck.set(id, { source: 'visitor', note: f.note || had?.note || '', foundAt: had?.foundAt || d.createTime });
+    try { id = await channelFromUrl(s.url); } catch (e) { if (e.fatal) throw e; continue; }
+    if (!id) { cantAdd(s, NOT_FOUND); continue; }
+    if (tracked.has(id) || dismissed.has(id)) { dealtWith(s); continue; }
+    const had = toCheck.get(id) || keep.get(id), old = OLD_LINK.exec(s.url);
+    const note = [s.note, old && `suggested as youtube.com/c/${old[1]}`].filter(Boolean).join(' · ');
+    toCheck.set(id, { source: 'visitor', note: note || had?.note || '', foundAt: had?.foundAt || s.at, from: [...(had?.from || []), s] });
   }
-  console.log(`Visitor suggestions: ${done.length}`);
+  console.log(`Visitor suggestions: ${open.size + done.length}`);
 
   // 2. weekly YouTube search (also re-checks the channels still waiting for review)
   const lastSearch = Date.parse(prev.lastSearchAt || 0) || 0;
@@ -267,17 +284,27 @@ async function main() {
     for (const it of j.items || []) info.set(it.id, it);
     await sleep(120);
   }
+  for (const [id, { from = [] }] of toCheck) {          // suggested, but there's nothing to check
+    const it = info.get(id);
+    for (const s of from) {
+      if (!it) cantAdd(s, NOT_FOUND);
+      else if (it.statistics?.hiddenSubscriberCount) cantAdd(s, `"${it.snippet?.title || 'this channel'}" hides its subscriber count, so it can't be ranked`, id, `https://www.youtube.com/channel/${id}`);
+    }
+  }
+  const suggested = (x) => (x.meta.from ? 1 : 0);       // new suggestions first, and of those the ones waiting longest
   const queue = idList
     .map((id) => ({ id, it: info.get(id), meta: toCheck.get(id) }))
     .filter((x) => x.it && !(x.it.statistics?.hiddenSubscriberCount))
     .filter((x) => x.meta.source === 'visitor' || (parseInt(x.it.statistics?.subscriberCount) || 0) >= MIN_SUBS)
-    .sort((a, b) => (b.meta.source === 'visitor') - (a.meta.source === 'visitor') || (parseInt(b.it.statistics.subscriberCount) || 0) - (parseInt(a.it.statistics.subscriberCount) || 0))
+    .sort((a, b) => suggested(b) - suggested(a) || (suggested(a) && Date.parse(a.meta.foundAt) - Date.parse(b.meta.foundAt))
+      || (b.meta.source === 'visitor') - (a.meta.source === 'visitor') || (parseInt(b.it.statistics.subscriberCount) || 0) - (parseInt(a.it.statistics.subscriberCount) || 0))
     .slice(0, MAX_CHECKS);
   let added = 0, rejected = 0;
   for (const { id, it, meta } of queue) {
     const ch = { id, title: it.snippet?.title || '', handle: it.snippet?.customUrl || '', description: it.snippet?.description || '' };
     let r;
     try { r = await checkChannel(ch, now); } catch (e) { if (e.fatal) throw e; continue; }
+    for (const s of meta.from || []) { keep.delete(urlKey(s)); dealtWith(s); }
     const subs = parseInt(it.statistics?.subscriberCount) || 0;
     const gd = looksGD(r);
     if (!gd && meta.source !== 'visitor') { keep.delete(id); rejected++; continue; }
@@ -295,7 +322,10 @@ async function main() {
   }
   console.log(`Checked ${added + rejected}: ${added} waiting for review, ${rejected} not GD enough. ~${units} quota units.`);
 
-  const candidates = [...keep.values()].filter((c) => !tracked.has(c.channelId)).sort((a, b) => (b.subs || 0) - (a.subs || 0));
+  for (const s of [...open.values()]) if (now - Date.parse(s.at) > 14 * DAY) cantAdd(s, "couldn't be checked for 14 days");
+  if (open.size) console.log(`${open.size} suggestions couldn't be checked tonight and stay for the next night`);
+
+  const candidates = [...keep.values()].filter((c) => !tracked.has(c.channelId || c.key)).sort((a, b) => (b.subs || 0) - (a.subs || 0));
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify({ updatedAt: new Date(now).toISOString(), lastSearchAt: doSearch ? new Date(now).toISOString() : prev.lastSearchAt || null, candidates }) + '\n');
   console.log(`Wrote ${candidates.length} candidates to ${OUT}`);
@@ -327,7 +357,21 @@ async function main() {
   console.log(`Drift check: ${driftChecked} tracked channels rechecked, ${flagged.size} flagged as maybe not GD any more`);
 
   // 4. processed suggestions are now in the candidates file → remove them from Firestore
-  if (!DRY_RUN) for (const name of done) await fetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE', headers: auth }).catch(() => {});
+  if (DRY_RUN) return;
+  if (HANDLED) fs.writeFileSync(HANDLED, JSON.stringify(done)); else await clear(done, auth);
 }
 
-main().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+// (a name with a % sign, from an old link, doesn't work in an address and would never get deleted: it goes in the request's body)
+async function clear(names, auth) {
+  for (const name of names) await (/[%?#\\]/.test(name)
+    ? fetch(`${ROOT}:commit`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ delete: name }] }) })
+    : fetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE', headers: auth })).catch(() => {});
+}
+async function clearHandled() {
+  if (!HANDLED || !fs.existsSync(HANDLED)) { console.log('No suggestions to clear'); return; }
+  const names = JSON.parse(fs.readFileSync(HANDLED, 'utf8'));
+  if (names.length) await clear(names, { Authorization: 'Bearer ' + (await getAccessToken(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT))) });
+  console.log(`Cleared ${names.length} suggestions that were dealt with`);
+}
+
+(CLEAR ? clearHandled() : main()).catch((e) => { console.error('FAILED:', e.message); process.exit(1); });

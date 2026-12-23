@@ -1,4 +1,5 @@
-// Loading and saving data: Firestore reads/writes, the nightly backup files, the local cache, and values worked out from the data (ranks, period readiness).
+// Loading data: from Firestore, the nightly files and the copy kept in this browser, and values worked out from the data (ranks, period readiness).
+// Saving is in admin.js: only the owner needs that.
 // Plain scripts that share one global scope, loaded in the order listed in index.html.
 'use strict';
 
@@ -18,16 +19,6 @@ function fromFs(v) {
   }
   return null;
 }
-function toFs(x) {
-  if (x == null) return { nullValue: null };
-  if (typeof x === 'boolean') return { booleanValue: x };
-  if (typeof x === 'number') return Number.isInteger(x) ? { integerValue: String(x) } : { doubleValue: x };
-  if (typeof x === 'string') return { stringValue: x };
-  if (Array.isArray(x)) return { arrayValue: { values: x.map(toFs) } };
-  const fields = {};
-  for (const [k, v] of Object.entries(x)) if (!k.startsWith('_') && v !== undefined) fields[k] = toFs(v);
-  return { mapValue: { fields } };
-}
 
 async function loadLive() {
   const doc = await getJson(FS_URL, { cache: 'no-store', timeout: 20000 });
@@ -40,14 +31,29 @@ async function loadBackup() {
   if (!Array.isArray(j.creators) || !j.creators.length) throw new Error('empty backup');
   return { creators: j.creators, updatedAt: j.updatedAt || null, docUpdateTime: j.docUpdateTime || null };
 }
+// The same list as loadBackup() in its packed form, about a third of the download. Most profile pictures aren't in
+// it (loadPictures gets those a moment later). If anything is wrong with it, the full file is used instead.
+async function loadNightly() {
+  try {
+    const j = await getJson(CONFIG.listUrl, { timeout: 25000 });
+    const creators = GDPack.unpack(j.list, j.pics);
+    if (!creators.length) throw new Error('empty list');
+    return { creators, updatedAt: j.updatedAt || null, docUpdateTime: j.docUpdateTime || null, packed: true };
+  } catch (e) {
+    if (e.reason) throw e;               // offline or too slow: the bigger file won't do better
+    console.warn('Packed list not used:', e.message);
+    return loadBackup();
+  }
+}
 const pacificDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 // Since v1.5 Firestore holds the creator list + settings, and the nightly file holds the stats.
 // Join them: a creator's stats come from the nightly file unless Firestore has newer ones
 // (creators added or fetched by hand since the last nightly update).
+// (backup can also be the list that's on screen or this browser's copy: then statsAt says how old its stats are)
 function mergeStats(list, backup) {
   const byCh = new Map(), byId = new Map();
   for (const b of backup?.creators || []) { if (b.channelId) byCh.set(b.channelId, b); if (Number.isInteger(b.id)) byId.set(b.id, b); }
-  const statsDay = backup?.updatedAt ? pacificDay(backup.updatedAt) : null;
+  const made = backup?.statsAt || backup?.updatedAt, statsDay = made ? pacificDay(made) : null;
   return list.map((c) => {
     const b = (c.channelId && byCh.get(c.channelId)) || ((x) => (x && x.url === c.url ? x : null))(byId.get(c.id));
     const o = { ...c };
@@ -69,18 +75,25 @@ async function loadLiveVersion() {
   const doc = await getJson(`${FS_URL}?mask.fieldPaths=updatedAt`, { cache: 'no-store', timeout: 8000 });
   return { updateTime: doc.updateTime, updatedAt: doc.fields?.updatedAt?.timestampValue || null };
 }
+// The copy of the list kept in this browser, so the next visit starts with something on screen.
 function loadLocal() {
   try {
     const raw = JSON.parse(localStorage.getItem(CONFIG.localKey));
-    const creators = Array.isArray(raw) ? raw : raw?.creators;
-    if (Array.isArray(creators) && creators.length) return { creators, updatedAt: raw.updatedAt || null, docUpdateTime: raw.docUpdateTime || null, statsAt: raw.statsAt || null };
+    const creators = raw?.list ? GDPack.unpack(raw.list, raw.pics) : Array.isArray(raw) ? raw : raw?.creators;   // (the last two: copies saved before v1.6)
+    if (!Array.isArray(creators) || !creators.some((c) => c.subscribers != null)) return null;   // (one without any stats is no use)
+    // (copies in the old format have every picture, from the same night as their stats)
+    return { creators, updatedAt: raw.updatedAt || null, docUpdateTime: raw.docUpdateTime || null, statsAt: raw.statsAt || null, picsAt: raw.picsAt || (raw.list ? null : raw.statsAt || null), oldFormat: !raw.list };
   } catch (e) {}
   return null;
 }
 function cacheLocal() {
-  // only cache copies known to match the live database version, so the next visit can show it instantly
-  if (!state.docUpdateTime) return;
-  try { localStorage.setItem(CONFIG.localKey, JSON.stringify({ updatedAt: state.updatedAt, docUpdateTime: state.docUpdateTime, statsAt: state.statsAt, creators: state.creators.map(clean) })); } catch (e) {}
+  // only cache copies known to match the live database version, with their stats, so the next visit can show it instantly
+  if (!state.docUpdateTime || !state.statsAt) return;
+  try {
+    const list = state.creators.map(clean);
+    localStorage.setItem(CONFIG.localKey, JSON.stringify({ updatedAt: state.updatedAt, docUpdateTime: state.docUpdateTime, statsAt: state.statsAt, picsAt: state.picsAt, list: GDPack.pack(list), pics: list.map((c) => c.avatar || 0) }));
+    localStorage.setItem(CONFIG.localAtKey, String(state.statsAt || 0));
+  } catch (e) {}   // storage full or switched off: the next visit just downloads the list again
 }
 // Fields no longer stored (growth now comes from the nightly history), dropped to save space.
 const DEAD_FIELDS = new Set(['prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30']);
@@ -90,103 +103,30 @@ function clean(c) {
   if (o.avatar) o.avatar = packAvatar(o.avatar);
   return o;
 }
-// What goes into Firestore: the creator's settings. Avatars live in backups/avatars.json and stats in the
-// nightly file; only stats newer than that file (new creators, ⟳ fetches) are saved, until the next night.
-function dbClean(c, keepStats) {
-  const o = clean(c);
-  delete o.avatar;
-  if (!keepStats || !keepStats.has(c.id)) for (const k of STAT_FIELDS) delete o[k];
-  return o;
+// Profile pictures the list came without: { channel id: picture }. From the file that goes with tonight's packed list
+// (`nightly`), or the bigger one with ids. Pictures are optional (initials show instead), so a failure gives null.
+async function loadAvatars(nightly) {
+  if (nightly?.packed) {
+    try {
+      const j = await getJson(CONFIG.picsUrl, { timeout: 30000, priority: 'low' });
+      if (j.updatedAt === nightly.updatedAt && j.pics.length === nightly.creators.length) return Object.fromEntries(nightly.creators.map((c, i) => [c.channelId, j.pics[i]]).filter(([id, p]) => id && p));
+    } catch (e) {}
+  }
+  try { return await getJson(CONFIG.avatarsUrl, { timeout: 30000, priority: 'low' }); } catch (e) { return null; }
 }
-// Which creators' stats go into Firestore: ones newer than the nightly file. If that's a lot (after a full
-// Fetch), only creators the nightly file doesn't have yet, so the document stays far below 1 MB.
-async function statsToKeep() {
-  if (!state.statsAt || !state.backupIds) {
-    try { const b = await loadBackup(); state.statsAt = Date.parse(b.updatedAt) || null; state.backupIds = new Set(b.creators.map((c) => c.channelId).filter(Boolean)); } catch (e) {}
-  }
-  const since = state.statsAt || Date.now() - 20 * 3600e3;
-  const fresh = state.creators.filter((c) => c.subscribers != null && (c.fetchedAt || 0) > since);
-  if (fresh.length <= 300 || !state.backupIds) return { keep: new Set(fresh.map((c) => c.id)), trimmed: 0 };
-  const keep = fresh.filter((c) => !c.channelId || !state.backupIds.has(c.channelId));
-  return { keep: new Set(keep.map((c) => c.id)), trimmed: fresh.length - keep.length };
-}
-async function loadAvatars() {
-  try { return await getJson(CONFIG.avatarsUrl); } catch (e) { return {}; } // pictures are optional: initials show instead
-}
-
-// Saves run one at a time. Each write carries the Firestore version we last saw, so if the daily
-// auto-update (or another tab) saved in the meantime, the write is rejected instead of overwriting it.
-// Then we pull the newer stats in, keep our own edits, and try once more.
-let saveChain = Promise.resolve();
-function persist() {
-  cacheLocal();
-  if (!state.token) { setSync('local'); return Promise.resolve(); }
-  saveChain = saveChain.then(() => writeDoc(true)).catch((e) => console.error(e));
-  return saveChain;
-}
-// Save the creator list to Firestore. The write only succeeds if the document hasn't changed since we read it
-// (currentDocument.updateTime); if someone else saved first, their newer stats are merged in and it retries once.
-async function writeDoc(retry) {
-  if (!state.docUpdateTime) {
-    toast("The live database didn't load, so changes can't be saved. Reload the page and try again.", 'err');
-    setSync('error');
-    return;
-  }
-  setSync('syncing');
-  const { keep, trimmed } = await statsToKeep();
-  if (trimmed && !state.trimToastShown) { state.trimToastShown = true; toast(`Saved. The ${trimmed.toLocaleString()} refreshed stats show for you now and for everyone after tonight's update.`, 'ok'); }
-  // "Updated … ago" means "when the stats were last refreshed", so edits (adding, renaming,
-  // deleting creators) leave it alone. Only a full Fetch sets state.updatedAt to now.
-  const qs = new URLSearchParams();
-  qs.append('updateMask.fieldPaths', 'creators');
-  if (state.updatedAt) qs.append('updateMask.fieldPaths', 'updatedAt');
-  qs.append('currentDocument.updateTime', state.docUpdateTime);
-  const fields = { creators: toFs(state.creators.map((c) => dbClean(c, keep))) };
-  if (state.updatedAt) fields.updatedAt = { timestampValue: state.updatedAt };
-  const res = await fetch(`${FS_URL}?${qs}`, {
-    method: 'PATCH',
-    headers: { Authorization: 'Bearer ' + state.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fields }),
-  });
-  if (res.ok) {
-    const doc = await res.json();
-    state.docUpdateTime = doc.updateTime;
-    setSync('synced');
-    renderUpdated();
-    cacheLocal();
-    return;
-  }
-  const err = await res.json().catch(() => ({}));
-  const status = err.error?.status || '';
-  if (retry && (status === 'FAILED_PRECONDITION' || res.status === 409 || res.status === 412)) {
-    const latest = await loadLive();
-    mergeNewerStats(latest.creators);
-    state.docUpdateTime = latest.updateTime;
-    if (latest.updatedAt && (!state.updatedAt || latest.updatedAt > state.updatedAt)) state.updatedAt = latest.updatedAt;
-    afterDataChange();
-    return writeDoc(false);
-  }
-  setSync('error');
-  if (res.status === 401) {
-    state.token = null;
-    setAdmin(false);
-    toast('Your sign-in expired. Sign in again and redo your last change.', 'err');
-  } else {
-    toast('Cloud save failed: ' + (err.error?.message || 'HTTP ' + res.status), 'err');
-  }
-}
-// Keep our edits (names, URLs, adds, deletes) but take any stats the server has that are newer than ours.
-function mergeNewerStats(server) {
-  const byId = new Map(server.map((s) => [s.id, s]));
-  for (const c of state.creators) {
-    const s = byId.get(c.id);
-    if (!s) continue;
-    // names / upload statuses the nightly job updated, unless they were edited in this tab
-    if (!state.touched.has(c.id) && s.url === c.url) for (const f of ['name', 'uploading', 'uploadingMode', 'nameLocked']) if (s[f] !== undefined) c[f] = s[f];
-    if ((s.fetchedAt || 0) <= (c.fetchedAt || 0)) continue;
-    for (const f of STAT_FIELDS) if (s[f] !== undefined) c[f] = s[f];
-    if (s.url === c.url && s.channelId) c.channelId = s.channelId;
-  }
+// Download the pictures that are missing (or all of them once a week, since a few change every night) and put them in.
+// → true if there were any. Creators added since last night don't count as missing: that file doesn't have theirs either.
+async function loadPictures(nightly) {
+  if (!state.creators.length || state.picsAt > (state.statsAt || 0)) return false;   // last night's are in already
+  const weekOld = Date.now() - (state.picsAt || 0) > 7 * 864e5;
+  if (!weekOld && !state.creators.some((c) => !c.avatar && state.backupIds?.has(c.channelId))) return false;
+  const pics = await loadAvatars(nightly);
+  if (!pics) return false;
+  Object.assign(state.pics, pics);
+  state.picsAt = Date.now();
+  for (const c of state.creators) if (pics[c.channelId]) c.avatar = pics[c.channelId];
+  showPictures();
+  return true;
 }
 
 /* ═══════════════ DERIVED DATA ═══════════════ */
@@ -205,13 +145,14 @@ function afterDataChange() {
   render();
   if (state.view === 'milestones') renderMilestones();
   else if (state.view === 'rankings') renderRankings();
+  else if (state.view === 'uploads') renderUploads();
 }
 // The creator count in the header subtitle (rounded down: "2,000+") and the search box ("Search 2,043 creators…")
 function renderCounts() {
   const n = state.creators.length;
   if (!n) return;
   $('#brand-count').textContent = n >= 100 ? `${(Math.floor(n / 100) * 100).toLocaleString()}+` : n.toLocaleString();
-  $('#search').placeholder = `Search ${n.toLocaleString()} creators…`;
+  $('#search').placeholder = state.favOnly ? 'Search your favourites…' : `Search ${n.toLocaleString()} creators…`;
 }
 // ── Rank movement over the chosen period ──
 // Compared only among creators that have growth for the period (so newly added channels don't make
@@ -238,9 +179,15 @@ function findCreator(key) {
   return creatorIndex.get(String(key)) || null;
 }
 
+// When the nightly update runs (just after midnight in California), in the reader's own time, like "10:00"
+function nightTime() {
+  const day = new Date().toISOString().slice(0, 10), hour = (t) => Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' }));
+  const t = [7, 8].map((h) => Date.parse(`${day}T0${h}:00:00Z`)).find((x) => hour(x) === 0);      // (summer and winter time)
+  return new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+if ($('#night-at')) $('#night-at').textContent = `around ${nightTime()} your time`;     // in the Legend (not in an older copy of the page)
 // ── "This period fills in on …" banner ──
-const periodReady = (w) => state.creators.some((c) => c[`subGrowth${w}d`] != null || c[`viewGrowth${w}d`] != null)
-  || (w === 1 && state.creators.some((c) => c.prevSubscribers != null));
+const periodReady = (w) => state.creators.some((c) => c[`subGrowth${w}d`] != null || c[`viewGrowth${w}d`] != null);
 function periodReadyDate(w) {
   // the nightly update runs at midnight Pacific; it needs a snapshot from w days earlier
   const t = Date.parse(CONFIG.historyStart + 'T12:00:00Z') + w * 864e5;
@@ -249,13 +196,13 @@ function periodReadyDate(w) {
 function renderPeriodNote() {
   $$('.win-pick [data-win]').forEach((b) => {
     const w = Number(b.dataset.win);
-    const soon = !!state.source && !periodReady(w);
+    const soon = !!state.source && state.source !== 'none' && !periodReady(w);
     b.classList.toggle('soon', soon);
     b.title = soon ? `${winLabel(w)} growth starts showing on ${periodReadyDate(w)}` : '';
   });
   const note = $('#period-note');
   const w = winKey();
-  if (!state.source || periodReady(w)) { note.hidden = true; return; }
+  if (!state.source || state.source === 'none' || periodReady(w)) { note.hidden = true; return; }
   const daysHave = Math.max(0, Math.floor((Date.now() - Date.parse(CONFIG.historyStart + 'T08:00:00Z')) / 864e5));
   const due = periodReadyDate(w);
   const overdue = daysHave >= w;
@@ -263,8 +210,8 @@ function renderPeriodNote() {
   note.innerHTML = `
     <span class="pn-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
     <span>${overdue
-      ? `<b>${name} growth</b> should appear after the next nightly update (midnight Pacific).`
-      : `<b>${name} growth starts filling in on ${due}.</b> It needs ${w} days of daily snapshots, which are saved every night at midnight Pacific. Until then, growth shows "—" for this period.`}</span>
+      ? `<b>${name} growth</b> should appear after the next nightly update (around ${nightTime()} your time).`
+      : `<b>${name} growth starts filling in on ${due}.</b> It needs ${w} days of daily snapshots. Until then, growth shows "—" for this period.`}</span>
     ${overdue ? '' : `<span class="pn-meter"><span><i style="width:${Math.min(100, (daysHave / w) * 100)}%"></i></span>${Math.min(daysHave, w)} of ${w} days</span>`}
     <button class="btn sm" type="button" data-win-switch="1">Show 24h</button>`;
   note.hidden = false;

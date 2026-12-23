@@ -5,9 +5,12 @@ on:
     # Midnight Pacific Time, to line up with YouTube Analytics days.
     # GitHub's clock is UTC and ignores daylight saving, so run at both possible times
     # (07:05 UTC = midnight PDT in summer, 08:05 UTC = midnight PST in winter).
-    # The first step skips whichever run isn't the first one of that Pacific day.
+    # The third start, three hours later, is there for a night that went wrong (YouTube or GitHub down, or no start at all).
+    # The first step skips every start after that Pacific day's update is in, so a normal day still runs once. It also
+    # skips a start in the day's last hour (07:05 UTC in winter): the next night's "24h" would be one hour long.
     - cron: '5 7 * * *'
     - cron: '5 8 * * *'
+    - cron: '5 11 * * *'
   workflow_dispatch:         # "Run workflow" button in the Actions tab (always runs)
     inputs:
       search:
@@ -29,6 +32,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0             # full history, so the first run can rebuild past days from old backups
+          # The branch as it is now. Without this it's the commit from when the run was asked for, and a run that had
+          # to wait for another one would miss that day's update and do everything again.
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-node@v5
         with:
@@ -43,8 +49,9 @@ jobs:
             const day = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
             let last = null;
             try { last = JSON.parse(fs.readFileSync("backups/tracker-data.json", "utf8")).updatedAt; } catch (e) {}
-            const skip = last && day(last) === day(Date.now());
-            console.log(`Pacific today: ${day(Date.now())}, last update: ${last ? day(last) : "never"} -> ${skip ? "skip" : "run"}`);
+            const hour = new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" });
+            const skip = (last && day(last) === day(Date.now())) || hour === "23";
+            console.log(`Pacific now: ${day(Date.now())} ${hour}h, last update: ${last ? day(last) : "never"} -> ${skip ? "skip" : "run"}`);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `skip=${skip ? "true" : "false"}\n`);
           '
 
@@ -57,7 +64,7 @@ jobs:
           MILESTONE_OBSERVATIONS_PATH: ${{ runner.temp }}/milestone-observations.json
           BACKUP_PATH: backups/tracker-data.json
           HISTORY_PATH: backups/history.json   # daily subs/views per channel → 24h/7d/28d growth
-          SITE_HTML: index.html          # top-100 list written into the page for Google
+          SITE_HTML: index.html          # top-100 list written into the page for Google; data/, v/ and c/ are made next to it
           SITEMAP: sitemap.xml           # "last changed" date for Google
 
       - name: Queue subscriber milestones
@@ -66,6 +73,7 @@ jobs:
         # default branch, so they're let through explicitly; manual runs still have to be on the default branch.
         if: steps.gate.outputs.skip != 'true' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
         continue-on-error: true          # milestone errors must not block the tracker
+        timeout-minutes: 5               # and neither must a stuck step: tonight's numbers are saved after these three
         env:
           MILESTONE_OBSERVATIONS_PATH: ${{ runner.temp }}/milestone-observations.json
         run: |
@@ -75,16 +83,19 @@ jobs:
       - name: Look for new channels (visitor suggestions nightly, YouTube search weekly)
         if: steps.gate.outputs.skip != 'true'
         continue-on-error: true          # never blocks the stats update
+        timeout-minutes: 10              # (takes about 15 seconds)
         run: node scripts/discover.mjs
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
           CANDIDATES_PATH: backups/candidates.json
+          HANDLED_PATH: ${{ runner.temp }}/handled-suggestions.json
           SEARCH: ${{ github.event.inputs.search == 'true' && '1' || '' }}
 
       - name: Count visitors (private totals in Firestore, shown in the site's Visitors window)
         if: steps.gate.outputs.skip != 'true'
         continue-on-error: true          # never blocks the stats update
+        timeout-minutes: 5
         run: node scripts/analytics.mjs
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -96,12 +107,30 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for f in backups/tracker-data.json backups/history.json backups/history-weekly.json backups/avatars.json backups/highlights.json backups/view-fixes.json backups/auto-changes.json backups/candidates.json backups/drift.json bot/milestones-state.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
           if [ -d c ]; then git add -A c; fi   # creator pages (new, changed and removed)
-          if [ -d v ]; then git add -A v; fi   # creator profile extras: banner, recent videos
+          if [ -d v ]; then git add -A v; fi   # creator profile extras: banner, recent videos, own history
+          # the small files visitors download (one that couldn't be made is removed, so the folder can be empty)
+          if [ -d data ]; then git add -A data || echo "Nothing in data/ to add"; fi
           git diff --cached --quiet && exit 0
           git commit -m "Stats update $(TZ=America/Los_Angeles date +%Y-%m-%d)"
-          # if you pushed something while the job ran, put this commit on top of it instead of failing
-          git pull --rebase --autostash
-          git push
+          # If you pushed something while the job ran, put this commit on top of it instead of failing. Tried a few
+          # times, because your push can also land exactly between the pull and the push here.
+          for try in 1 2 3 4 5; do
+            if git pull --rebase --autostash && git push; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
+            if [ "$try" -lt 5 ]; then echo "That didn't work (try $try of 5), trying again in a moment"; sleep $((try * 5)); fi
+          done
+          echo "::error::Tonight's update couldn't be pushed. Press 'Run workflow' in the Actions tab to do it again (the later scheduled run also does)."
+          exit 1
+
+      # Only now: the review list they went into is safely in the repository. (Skipped when the step above failed.)
+      - name: Clear the visitor suggestions that were dealt with
+        if: steps.gate.outputs.skip != 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node scripts/discover.mjs --clear
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          HANDLED_PATH: ${{ runner.temp }}/handled-suggestions.json
 
       # Tells Bing/Yandex (IndexNow) which pages are new so they're crawled sooner. Free, no account.
       - name: Ping search engines

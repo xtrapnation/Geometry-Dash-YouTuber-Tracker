@@ -6,16 +6,21 @@
 const CONFIG = {
   project: 'gd-yt-tracker',
   doc: 'tracker/data',                       // ⚙️ per-site Firestore document
-  backupUrl: 'backups/tracker-data.json',    // committed daily by the GitHub Action
+  listUrl: 'data/creators.json',             // last night's list and stats, packed small (js/pack.js) → what visitors download
+  picsUrl: 'data/avatars.json',              // every profile picture, in the same order as that list
+  milestonesUrl: 'data/milestones.json',     // recently passed milestones
+  backupUrl: 'backups/tracker-data.json',    // the same list in full, committed daily by the GitHub Action (the fallback, and what the owner tools use)
   avatarsUrl: 'backups/avatars.json',        // channelId → avatar, kept out of Firestore to stay under its 1 MB limit
-  historyUrl: 'backups/history.json',        // daily subs/views, last 35 days (graphs)
-  weeklyUrl: 'backups/history-weekly.json',  // one snapshot a week, all time (graphs)
+  // Graphs use the creator's own small file (v/<channel id>.json). These hold everyone's history and are only the fallback:
+  historyUrl: 'backups/history.json',        // daily subs/views, last 35 days
+  weeklyUrl: 'backups/history-weekly.json',  // one snapshot a week, all time
   fixesUrl: 'backups/view-fixes.json',       // days where unlisted / re-listed videos were taken out of view gains
   highlightsUrl: 'backups/highlights.json',  // top uploads this week + biggest days
   candidatesUrl: 'backups/candidates.json',  // channels the nightly search found, for the owner to review
   changesUrl: 'backups/auto-changes.json',   // names / upload statuses the nightly job changed
   driftUrl: 'backups/drift.json',            // tracked channels that may not be mostly GD any more
   localKey: 'gd-tracker-v2-local',           // ⚙️ must be unique per site (all github.io sites share storage)
+  localAtKey: 'gd-tracker-v2-at',            // ⚙️ when that copy's stats were made (read by the script at the top of index.html)
   themeKey: 'gd-theme',
   clientId: '435236222119-ngk4j1an812ell5cee5tcf1o7r97nf20.apps.googleusercontent.com',
   owners: ['101152331708242621748'],
@@ -41,9 +46,9 @@ const FS_ROOT = `https://firestore.googleapis.com/v1/projects/${CONFIG.project}/
 const FS_URL = `${FS_ROOT}/${CONFIG.doc}`;
 const YT = 'https://www.googleapis.com/youtube/v3';
 
-// Newest first. The header button shows the first version.
-// Newest first. date = when it went live (YYYY-MM-DD), shown in the "What's new" list.
+// Newest first. The header button shows the first version. date = when it went live (YYYY-MM-DD), shown in the "What's new" list.
 const UPDATES = [
+  { version: '1.6', date: '2026-12-23', text: 'Loads much faster, especially on phones. Search also finds @handles and names in fancy letters. The Back button closes a creator instead of leaving the site. Better on phones and tablets, with a keyboard and in the light theme. Growth colours that start at 100 subscribers a day, totals that say how many creators they cover, and a page with every creator.' },
   { version: '1.5', date: '2026-12-15', text: 'Tabs for Creators, Rankings, Top uploads, Compare, Milestones and Favourites, compact rows, and links that keep every setting. Now tracking 2,000+ Geometry Dash YouTubers (1,000+ added). Creator pages with graphs, banners and recent videos, compare creators, favourites, stats & rankings, top uploads, shareable links and CSV export. Names and upload status now update automatically.' },
   { version: '1.4', date: '2026-11-27', text: 'Full redesign, stats now update automatically every day, much faster loading.' },
   { version: '1.3', date: '2026-05-01', text: 'Website redesign, added fastest growing channels, bug fixes.' },
@@ -65,7 +70,10 @@ const state = {
   creators: [],
   updatedAt: null,
   docUpdateTime: null,   // Firestore version we loaded; writes are rejected if someone saved since
-  source: null,          // null while loading, then 'live' | 'backup' | 'local', or 'none' if nothing loaded
+  // null while loading, then 'local' (this browser's copy) or 'nightly' (last night's file) until Firestore has answered,
+  // 'live' (checked against Firestore), 'backup' (Firestore can't be reached) or 'none' (nothing loaded)
+  source: null,
+  settled: false,        // true once start-up has completely finished: the final list is on screen
   loadError: null,       // why nothing loaded (see getJson), for the message in the table
   sortKey: 'subscribers', sortDir: -1,
   q: '', type: '',
@@ -81,8 +89,9 @@ const state = {
   editId: null,
   fetching: false, stopFetch: false,
   statsAt: null,         // when the nightly stats file was made; stats newer than this are saved to Firestore
+  pics: {},              // profile pictures known so far, by channel id (Firestore doesn't have them)
+  picsAt: null,          // when all of them were last downloaded
   backupIds: null,       // channel ids in the nightly file
-  touched: new Set(),    // creators edited in this tab (their settings win over the server's on a save conflict)
 };
 
 /* ═══════════════ HELPERS ═══════════════ */
@@ -90,24 +99,39 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '#');
+// Links that open a channel go to its id: the stored link can hold an old @handle that no longer works.
+const ytLink = (c) => (/^UC[\w-]{22}$/.test(c.channelId || '') ? 'https://www.youtube.com/channel/' + c.channelId : safeUrl(c.url));
 // The tab title names the open creator or comparison (handy in history, bookmarks and shared tabs).
 const BASE_TITLE = document.title;
 const setTitle = (what) => { document.title = what ? `${what} | GD YouTuber Tracker` : BASE_TITLE; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // fetch() with a time limit, so a slow or stuck server never leaves the page waiting forever.
 // Errors carry .status (HTTP code) or .reason ('timeout' / 'offline' / 'network') for clearer messages.
-async function getJson(url, { timeout = 15000, cache = 'no-cache' } = {}) {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeout);
-  try {
-    const res = await fetch(url, { cache, signal: ctl.signal });
+// 'no-cache' asks the server if the file changed (if not, nothing is downloaded again).
+async function getJson(url, { timeout = 15000, cache = 'no-cache', priority } = {}) {
+  const early = window.gdEarly?.[url];     // already on its way (see the script at the top of index.html); used once
+  if (early) delete window.gdEarly[url];
+  const ctl = new AbortController();
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => { no(Object.assign(new Error('timeout'), { name: 'AbortError' })); ctl.abort(); }, timeout); });
+  const get = async () => {
+    const res = await (early || fetch(url, { cache, signal: ctl.signal, ...(priority ? { priority } : {}) }));
     if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { status: res.status });
-    return await res.json();
-  } catch (e) {
-    if (e.status) throw e;
+    return res.json();
+  };
+  try { return await Promise.race([get(), late]); }
+  catch (e) {
+    if (e.status || e.name === 'SyntaxError') throw e;   // an error page, or a file that got here but isn't valid
     const reason = e.name === 'AbortError' ? 'timeout' : navigator.onLine === false ? 'offline' : 'network';
     throw Object.assign(new Error(reason), { reason });
   } finally { clearTimeout(timer); }
 }
+// Run something once the browser has nothing better to do
+const whenIdle = (fn, timeout = 4000) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout }) : setTimeout(fn, 1200));
+// Load one of the site's scripts or stylesheets that isn't in index.html, with the same ?v= as this file
+const ASSET_V = (/\?v=[^&]+/.exec(document.currentScript?.src || '') || [''])[0];
+const loadScript = (src) => new Promise((res, rej) => { document.head.append(Object.assign(document.createElement('script'), { src, async: true, onload: () => res(), onerror: () => rej(new Error("couldn't load " + src)) })); });
+const loadStyle = (href) => new Promise((res, rej) => { document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: () => res(), onerror: () => rej(new Error("couldn't load " + href)) })); });
 // a short sentence for a failed load ("… Check your connection." etc.)
 const loadErrorText = (e) => (e?.reason === 'offline' ? "You're offline." : e?.reason === 'timeout' ? 'The server took too long to answer.' : e?.status >= 500 ? 'The server had a problem.' : "Couldn't connect.");
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -119,49 +143,45 @@ const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s24
 const packAvatar = (u) => { const m = /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\/([^=?#]+)=s\d+-c-k-c0x00ffffff-no-rj$/.exec(u || ''); return m ? m[1] : u; };
 const smallAvatar = (u) => (u ? avatarUrl(u).replace(/=s\d+-/, '=s88-') : '');
 
+// 1.5K, 12K, 3.4M. Each unit starts where the one below would round up to a thousand: 999,500 is "1M", never "1000K".
+// (scripts/creator-page.mjs writes numbers the same way)
 function fmtN(n) {
   if (n == null) return '—';
-  const a = Math.abs(n);
-  let s;
-  if (a >= 1e9) s = (a / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
-  else if (a >= 1e6) s = (a / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
-  else if (a >= 1e3) s = Math.round(a / 1e3) + 'K';
-  else s = a.toLocaleString();
-  return (n < 0 ? '-' : '') + s;
+  const a = Math.abs(n), cut = (x, d) => x.toFixed(d).replace(/\.?0+$/, '');
+  const s = a >= 999.5e6 ? cut(a / 1e9, 2) + 'B' : a >= 999.5e3 ? cut(a / 1e6, 2) + 'M' : a >= 9950 ? Math.round(a / 1e3) + 'K' : a >= 1e3 ? cut(a / 1e3, 1) + 'K' : a.toLocaleString('en-US');
+  return (n < 0 ? '−' : '') + s;
 }
+// Always three digits, like YouTube (9.99K, 10.0K, 100K, 1.00M).
 function fmtSubs(n) {
   if (n == null) return '—';
   const a = Math.abs(n);
   let s;
-  if (a >= 10e6) s = (a / 1e6).toFixed(1) + 'M';
-  else if (a >= 1e6) s = (a / 1e6).toFixed(2) + 'M';
-  else if (a >= 1e5) s = Math.round(a / 1e3) + 'K';
-  else if (a >= 1e4) s = (a / 1e3).toFixed(1) + 'K';
+  if (a >= 9.995e6) s = (a / 1e6).toFixed(1) + 'M';
+  else if (a >= 999.5e3) s = (a / 1e6).toFixed(2) + 'M';
+  else if (a >= 99.95e3) s = Math.round(a / 1e3) + 'K';
+  else if (a >= 9.995e3) s = (a / 1e3).toFixed(1) + 'K';
   else if (a >= 1e3) s = (a / 1e3).toFixed(2) + 'K';
-  else s = a.toLocaleString();
-  return (n < 0 ? '-' : '') + s;
+  else s = a.toLocaleString('en-US');
+  return (n < 0 ? '−' : '') + s;
 }
 const fmtG = (n) => (n == null ? '—' : n === 0 ? '0' : (n > 0 ? '+' : '−') + fmtN(Math.abs(n)));
-// Growth over the selected period (24h / 7d / 28d), computed nightly from daily history.
-// For 24h, fall back to "change since the previous update" until the history exists.
+// A percentage: "+0.4%", "−12%". Too little for one decimal is "0%", not "+0.0%"
+const fmtPct = (p) => { const s = Math.abs(p).toFixed(Math.abs(p) >= 9.95 ? 0 : 1); return s === '0.0' ? '0%' : `${p > 0 ? '+' : '−'}${s}%`; };
+// Growth over the selected period (24h / 7d / 28d), computed nightly from daily history. null = "—" (not known yet, or reset)
 const winKey = () => state.uploadWin;
 const winLabel = (w = winKey()) => (w === 1 ? '24h' : w + 'd');
-// The fallback only applies to creators the nightly job hasn't processed yet (field missing entirely);
-// null means "—" on purpose, e.g. after a growth reset.
-const subDelta = (c) => (c[`subGrowth${winKey()}d`] !== undefined ? c[`subGrowth${winKey()}d`]
-  : winKey() === 1 && c.prevSubscribers != null && c.subscribers != null ? c.subscribers - c.prevSubscribers : null);
-const viewDelta = (c) => (c[`viewGrowth${winKey()}d`] !== undefined ? c[`viewGrowth${winKey()}d`]
-  : winKey() === 1 && c.prevTotalViews != null && c.totalViews != null ? c.totalViews - c.prevTotalViews : null);
+const subDelta = (c) => c[`subGrowth${winKey()}d`] ?? null;
+const viewDelta = (c) => c[`viewGrowth${winKey()}d`] ?? null;
 // Views grow ~100× faster than subs, so they get a 100× scale (otherwise every view pill is pink).
 function tier(n, scale = 1) {
   if (n == null) return 't-none';
   if (n < 0) return 't-neg';
   if (n === 0) return 't-zero';
-  if (n >= 200000 * scale) return 't-mega';
-  if (n >= 100000 * scale) return 't-100k';
-  if (n >= 50000 * scale) return 't-big';
-  if (n >= 25000 * scale) return 't-good';
-  if (n >= 10000 * scale) return 't-small';
+  if (n >= 10000 * scale) return 't-mega';
+  if (n >= 5000 * scale) return 't-100k';
+  if (n >= 1000 * scale) return 't-big';
+  if (n >= 500 * scale) return 't-good';
+  if (n >= 100 * scale) return 't-small';
   return 't-none';
 }
 function timeAgo(ts) {
@@ -171,14 +191,19 @@ function timeAgo(ts) {
   if (m < 60) return m + 'm ago';
   const h = Math.floor(m / 60);
   if (h < 24) return h + 'h ago';
-  const d = Math.floor(h / 24);
-  return d === 1 ? 'yesterday' : d + 'd ago';
+  const d = Math.floor(h / 24), mo = Math.max(2, Math.floor(d / 30.4));
+  return d === 1 ? 'yesterday' : d < 60 ? d + 'd ago' : mo < 24 ? mo + 'mo ago' : Math.floor(d / 365) + 'y ago';
 }
 function toast(text, kind = '') {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
   el.textContent = text;
-  $('#toasts').append(el);
-  setTimeout(() => el.remove(), kind === 'err' ? 7000 : 3500);
+  // an open window covers the whole page, so messages go inside it until it's closed
+  const box = $('#toasts'), win = $$('dialog[open]').pop();
+  if (win && !win.contains(box)) { win.append(box); win.addEventListener('close', () => document.body.append(box), { once: true }); }
+  for (const t of [...box.children]) if (t.textContent === text) t.remove();       // the same message twice: only the new one
+  box.append(el);
+  setTimeout(() => el.remove(), Math.max(kind === 'err' ? 7000 : 3500, text.length * 80));     // long ones stay long enough to read
 }
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 function setSync(s) { $('#sync-dot').className = 'sync-dot ' + s; }
