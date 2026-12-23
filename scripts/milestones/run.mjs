@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { crossings, detect, eligible, loadState, MIN, rankCreators, readJson, saveState } from './core.mjs';
+import { SITE_URL, pageNames, rankCreators as bySize } from '../creator-page.mjs';
 
 // Modes:
 //   detect   queue milestones crossed since the last run (runs before the nightly commit)
@@ -23,6 +24,10 @@ function gh(args, opts = {}) {
 }
 // creator names are shown as plain text: no @mentions, links or formatting from a channel name
 const plain = (t) => String(t ?? '').replace(/[\\`*_~[\]()<>#|!]/g, '\\$&').replace(/@/g, '@\u200b');
+// for a post: the creator's own page (c/<handle>), which shows their picture when it's shared. ?ref= says in the Visitors
+// window that somebody came from it
+const trackerUrl = (id) => `${SITE_URL}#c=${id}`;
+const shareLinks = (creators) => { const names = pageNames(bySize(creators)); return (c) => (names.has(c.channelId) ? `${SITE_URL}c/${names.get(c.channelId)}?ref=milestone` : trackerUrl(c.channelId)); };
 const marker = (key) => `<!-- gd-milestone:${key} -->`;   // hidden in each issue, so a milestone is never announced twice
 
 async function run() {
@@ -43,14 +48,14 @@ async function run() {
   }
   if (mode === 'preview') {
     const { render, caption } = await import('./card.mjs');
-    const out = arg || 'milestone-previews';
+    const out = arg || 'milestone-previews', link = shareLinks(snapshot.creators);
     const jobs = eligible(state, snapshot, PER_RUN);
     if (!jobs.length) { console.log('Nothing to preview'); return; }
     await fs.mkdir(out, { recursive: true });
     for (const { key, creator, event } of jobs) {
       const file = out + '/' + key.replace(':', '-');
       await fs.writeFile(file + '.png', await render(creator, event));
-      await fs.writeFile(file + '.txt', caption(creator, event) + '\n');
+      await fs.writeFile(file + '.txt', caption(creator, event, link(creator)) + '\n');
     }
     console.log(`Rendered ${jobs.length} preview(s)`);
     return;
@@ -61,7 +66,7 @@ async function run() {
   const owner = process.env.GITHUB_REPOSITORY_OWNER;
   if (!repo || !owner) throw new Error('GITHUB_REPOSITORY is not set (notify runs in GitHub Actions)');
   const card = await import('./card.mjs');
-  const ctx = { repo, owner, card, tmp: await fs.mkdtemp(path.join(os.tmpdir(), 'cards-')) };
+  const ctx = { repo, owner, card, link: shareLinks(snapshot.creators), tmp: await fs.mkdtemp(path.join(os.tmpdir(), 'cards-')) };
   setupRelease();
   let errors = 0;
   const opened = await announce(state, snapshot, ctx).catch((e) => { errors++; console.error('Milestone issues:', e.message); return 0; });
@@ -93,7 +98,6 @@ async function run() {
 const short = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'K' : String(n));
 const cardName = (channelId, milestone) => `${channelId}-${milestone}.png`;
 const cardUrl = (ctx, file) => `https://github.com/${ctx.repo}/releases/download/${RELEASE}/${file}`;
-const trackerUrl = (id) => `https://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/#c=${id}`;
 
 // one-time setup: the release that stores the card images (safe to repeat)
 function setupRelease() {
@@ -121,7 +125,7 @@ async function announce(state, snapshot, ctx) {
       await fs.writeFile(file, await ctx.card.render(creator, event));
       gh(['release', 'upload', RELEASE, file, '--clobber']);
       const img = cardUrl(ctx, path.basename(file));
-      const text = ctx.card.caption(creator, event), name = plain(creator.name), n = event.milestone.toLocaleString('en-US');
+      const text = ctx.card.caption(creator, event, ctx.link(creator)), name = plain(creator.name), n = event.milestone.toLocaleString('en-US');
       const body = [
         marker(key),
         `@${ctx.owner} **${name}** just reached **${n} subscribers** (now #${creator.rank} on the tracker).`,
@@ -205,7 +209,7 @@ async function upcoming(state, snapshot, ctx) {
   }
 
   const rows = list.map((u) => `| [${plain(u.creator.name)}](${trackerUrl(u.creator.channelId)}) | #${u.creator.rank} | ${short(u.creator.subscribers)} | **${short(u.milestone)}** | ${u.need.toLocaleString('en-US')} | +${Math.round(u.perDay).toLocaleString('en-US')}/day | ${when(u)} | [card](${cardUrl(ctx, cardName(u.creator.channelId, u.milestone))}) |`);
-  const captions = list.map((u) => `**${plain(u.creator.name)} – ${short(u.milestone)}**\n~~~~\n${ctx.card.caption(u.creator, { milestone: u.milestone }).replace(/~~~~/g, '~ ~ ~ ~')}\n~~~~`);
+  const captions = list.map((u) => `**${plain(u.creator.name)} – ${short(u.milestone)}**\n~~~~\n${ctx.card.caption(u.creator, { milestone: u.milestone }, ctx.link(u.creator)).replace(/~~~~/g, '~ ~ ~ ~')}\n~~~~`);
   const body = [
     UPCOMING_MARK,
     `Creators expected to reach a subscriber milestone in the next ${UPCOMING_DAYS} days, based on their average daily growth. Rewritten every night; updated ${day(Date.now())}.`,

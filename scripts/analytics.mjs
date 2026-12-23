@@ -81,6 +81,16 @@ async function getAccessToken(sa) {
 }
 const val = (v) => (!v ? null : 'integerValue' in v ? Number(v.integerValue) : 'stringValue' in v ? v.stringValue : 'booleanValue' in v ? v.booleanValue : 'doubleValue' in v ? Number(v.doubleValue) : null);
 
+// Visits from ChatGPT came in under two names: links in its answers say "chatgpt.com", the browser's own note became
+// "chatgpt". js/visits.js has one name for both now; this does the same for older visits and older copies of the page.
+const SAME = { 'chatgpt.com': 'chatgpt', 'openai.com': 'chatgpt', 'chat.openai.com': 'chatgpt', 'google.com': 'google', 'bing.com': 'bing', 'perplexity.ai': 'perplexity', 'gemini.google.com': 'gemini', 'copilot.com': 'copilot', 'copilot.microsoft.com': 'copilot' };
+const place = (name) => (Object.hasOwn(SAME, name) ? SAME[name] : name);
+function onePlaceEach(A) {
+  for (const d of [A.days, A.months, A.part].flatMap((x) => Object.values(x))) {
+    for (const k of Object.keys(d.src || {})) if (place(k) !== k) { const n = d.src[k]; delete d.src[k]; bump(d.src, place(k), n); }
+  }
+  for (const r of Object.values(A.raw)) if (r[5]?.r) r[5].r = place(r[5].r);
+}
 // the extra fields of one record, merged with what earlier records of the same visit said
 const clip = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
 const num = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(999, Math.round(x))) : 0);
@@ -88,14 +98,14 @@ function mergeExtras(old, f) {
   if (!('r' in f) && !('tb' in f)) return old || null;                 // an older-style record
   const cv = clip(val(f.cv), 200).split(',').filter((id) => /^UC[\w-]{22}$/.test(id));
   return {
-    r: old?.r || clip(val(f.r), 24) || 'direct', l: old?.l || clip(val(f.l), 16) || 'creators',
+    r: old?.r || place(clip(val(f.r), 24)) || 'direct', l: old?.l || clip(val(f.l), 16) || 'creators',
     tb: (old?.tb || 0) | num(val(f.tb)), co: Math.max(old?.co || 0, num(val(f.co))), se: Math.max(old?.se || 0, num(val(f.se))),
     cv: [...new Set([...(old?.cv || []), ...cv])].slice(0, 8), lg: old?.lg || clip(val(f.lg), 12), z: old?.z || clip(val(f.z), 40),
   };
 }
-const TOP = { src: 40, land: 12, tabs: 8, cre: 60, lang: 30, tz: 60 };
+const TOP = { src: 40, land: 16, tabs: 8, cre: 60, lang: 30, tz: 60 };
 const CUT_TOP = { src: 10, land: 10, tabs: 8, cre: 15, lang: 10, tz: 10 };        // as many as the Visitors window shows
-const MONTH_TOP = { src: 25, land: 12, tabs: 8, cre: 60, lang: 25, tz: 25 };
+const MONTH_TOP = { src: 25, land: 16, tabs: 8, cre: 60, lang: 25, tz: 25 };
 const MAPS = Object.keys(TOP), SUMS = ['visitors', 'visits', 'newVisitors', 'seconds', 'mobile', 'detailed', 'opened', 'searches'];
 const TAB_BITS = { creators: 1, rankings: 2, uploads: 4, compare: 8, milestones: 16, favourites: 32 };
 // (names every JavaScript object already has, like "constructor", would turn the count into text: anyone can put one in a ?ref= link)
@@ -287,6 +297,7 @@ async function main() {
     for (const x of doc.fields?.exclude?.arrayValue?.values || []) if (x.stringValue) exclude.add(x.stringValue);
   } else if (cur.status !== 404) throw new Error('read analytics: HTTP ' + cur.status);
   for (const k of ['months', 'gone', 'part']) A[k] = A[k] || {};
+  onePlaceEach(A);
 
   // saves the totals; false (and nothing overwritten) if something else changed them meanwhile
   const save = async (json) => {

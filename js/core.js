@@ -19,6 +19,7 @@ const CONFIG = {
   candidatesUrl: 'backups/candidates.json',  // channels the nightly search found, for the owner to review
   changesUrl: 'backups/auto-changes.json',   // names / upload statuses the nightly job changed
   driftUrl: 'backups/drift.json',            // tracked channels that may not be mostly GD any more
+  labelsUrl: 'backups/label-fixes.json',      // language labels that look wrong, for the owner to check (written by hand)
   localKey: 'gd-tracker-v2-local',           // ⚙️ must be unique per site (all github.io sites share storage)
   localAtKey: 'gd-tracker-v2-at',            // ⚙️ when that copy's stats were made (read by the script at the top of index.html)
   themeKey: 'gd-theme',
@@ -48,6 +49,7 @@ const YT = 'https://www.googleapis.com/youtube/v3';
 
 // Newest first. The header button shows the first version. date = when it went live (YYYY-MM-DD), shown in the "What's new" list.
 const UPDATES = [
+  { version: '1.7', date: '2026-12-23', text: 'New pages with the most subscribed Geometry Dash YouTubers, in English and in Spanish. Creator pages say from which day their numbers are.' },
   { version: '1.6', date: '2026-12-23', text: 'Loads much faster, especially on phones. Search also finds @handles and names in fancy letters. The Back button closes a creator instead of leaving the site. Better on phones and tablets, with a keyboard and in the light theme. Growth colours that start at 100 subscribers a day, totals that say how many creators they cover, and a page with every creator.' },
   { version: '1.5', date: '2026-12-15', text: 'Tabs for Creators, Rankings, Top uploads, Compare, Milestones and Favourites, compact rows, and links that keep every setting. Now tracking 2,000+ Geometry Dash YouTubers (1,000+ added). Creator pages with graphs, banners and recent videos, compare creators, favourites, stats & rankings, top uploads, shareable links and CSV export. Names and upload status now update automatically.' },
   { version: '1.4', date: '2026-11-27', text: 'Full redesign, stats now update automatically every day, much faster loading.' },

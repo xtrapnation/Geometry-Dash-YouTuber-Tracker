@@ -107,6 +107,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for f in backups/tracker-data.json backups/history.json backups/history-weekly.json backups/avatars.json backups/highlights.json backups/view-fixes.json backups/auto-changes.json backups/candidates.json backups/drift.json bot/milestones-state.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
           if [ -d c ]; then git add -A c; fi   # creator pages (new, changed and removed)
+          for d in most-subscribed-geometry-dash-youtubers es; do if [ -d "$d" ]; then git add -A "$d"; fi; done   # the biggest creators
           if [ -d v ]; then git add -A v; fi   # creator profile extras: banner, recent videos, own history
           # the small files visitors download (one that couldn't be made is removed, so the folder can be empty)
           if [ -d data ]; then git add -A data || echo "Nothing in data/ to add"; fi

@@ -362,9 +362,10 @@ async function whileBusy(btn, fn) {
 }
 
 /* ═══════════════ ADMIN: REVIEW (new channels + automatic changes) ═══════════════ */
-// found / flagged / suggested: everything in the files. cands / drift / pending: what's still waiting (see sortReview).
+// found / flagged / suggested / doubts: everything in the files. cands / drift / pending / labels: what's still waiting
+// (see sortReview).
 const REV_NEW = 'the new channels';                          // (what the window calls them when they can't be loaded)
-const rev = { found: [], flagged: [], suggested: [], cands: [], pending: [], changes: [], drift: [], dismissed: null, missing: [], loaded: false, all: false, html: '' };
+const rev = { found: [], flagged: [], suggested: [], cands: [], pending: [], changes: [], drift: [], doubts: [], labels: [], dismissed: null, missing: [], loaded: false, all: false, html: '' };
 // one request at a time, and reuse the result for 30 seconds (opening the panel again shows it at once)
 let revLoadedAt = 0, revInFlight = null;
 function loadReviewData(force = false) {
@@ -378,16 +379,18 @@ async function fetchReviewData() {
   const missing = [], lost = (what) => { missing.push(what); return null; };
   const file = (what, url) => getJson(url).catch((e) => (e.status === 404 ? {} : lost(what)));
   const mine = (what, url) => ownerFetch(url).then((r) => (r.ok ? r.json() : lost(what))).catch(() => lost(what));
-  const [cands, changes, drift, dis, sugg] = await Promise.all([
+  const [cands, changes, drift, labels, dis, sugg] = await Promise.all([
     file(REV_NEW, CONFIG.candidatesUrl),
     file('the automatic changes', CONFIG.changesUrl),
     file('the channels that may not be GD any more', CONFIG.driftUrl),
+    file('the labels that look wrong', CONFIG.labelsUrl),
     mine('the ones you dismissed before', `${FS_URL}?mask.fieldPaths=reviewDismissed`),
     mine("visitors' suggestions", `${FS_ROOT}/suggestions?pageSize=300`),
   ]);
   if (cands) rev.found = cands.candidates || [];
   if (changes) rev.changes = changes.changes || [];
   if (drift) rev.flagged = drift.flagged || [];
+  if (labels) rev.doubts = labels.labels || [];
   if (dis) rev.dismissed = new Set(fromFs(dis.fields?.reviewDismissed) || []);
   if (sugg) rev.suggested = (sugg.documents || []).map((d) => ({ name: d.name, at: d.createTime, ...fromFs({ mapValue: { fields: d.fields || {} } }) }));
   rev.missing = missing; rev.loaded = true;
@@ -404,10 +407,11 @@ function sortReview() {
   rev.cands = no ? rev.found.filter((c) => { const key = c.channelId || c.key; return !no.has(key) && !known.has(key) && !tracked(c.url); }) : [];
   rev.pending = rev.suggested.filter((x) => !tracked(x.url));
   rev.drift = no ? rev.flagged.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('drift:' + x.channelId) && c.uploading !== 'no'; }) : [];
+  rev.labels = no ? rev.doubts.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('label:' + x.channelId) && (c.language || 'English') === x.from; }) : [];
 }
 function showReviewBadge() {
   sortReview();
-  const n = rev.cands.length + rev.pending.length + rev.drift.length + state.creators.filter(isGone).length;
+  const n = rev.cands.length + rev.pending.length + rev.drift.length + rev.labels.length + state.creators.filter(isGone).length;
   const b = $('#review-badge'); b.textContent = n; b.hidden = !n;
 }
 async function openReview() {
@@ -458,12 +462,17 @@ function reviewHtml() {
       <button class="btn sm" type="button" data-drift-stop="${c.id}" title="Keep them on the list, marked as no longer uploading GD">Stopped GD</button>
       <button class="btn sm" type="button" data-remove="${c.id}">Remove</button>
       <button class="btn sm ghost" type="button" data-drift-keep="${esc(x.channelId)}" title="They're fine, don't flag them again">Keep</button></div>`; }).join('');
+  const labels = rev.labels.map((x) => { const c = findCreator(x.channelId);
+    return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · ${esc(x.from)} → <b>${esc(x.to)}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span>
+      <button class="btn sm" type="button" data-label-fix="${esc(x.channelId)}">Change</button>
+      <button class="btn sm ghost" type="button" data-label-keep="${esc(x.channelId)}" title="It's right, don't ask again">Keep</button></div>`; }).join('');
   const waiting = cand || `<div class="rev-empty">${!rev.dismissed ? 'Not shown: without the list of channels you dismissed before, those would all look new.'
     : rev.missing.includes(REV_NEW) ? 'Not loaded.' : 'Nothing waiting. The nightly update checks visitor suggestions, and searches YouTube for new GD channels once a week.'}</div>`;
   return `
     ${rev.missing.length ? `<div class="rev-change drift"><span class="what"><b>Couldn't load ${rev.missing.join(', ')}.</b> That part may be missing or out of date.</span><button class="btn sm" type="button" id="rev-retry">Try again</button></div>` : ''}
     ${gone ? `<div class="rev-sec">YouTube can't find these channels (${goneList.length})</div>${gone}` : ''}
     ${drift ? `<div class="rev-sec">May not be GD any more (${rev.drift.length})</div>${drift}` : ''}
+    ${labels ? `<div class="rev-sec">Language labels that look wrong (${rev.labels.length})${rev.labels.length > 1 ? '<button class="btn sm" type="button" id="rev-labels">Change all</button>' : ''}</div>${labels}` : ''}
     <div class="rev-sec">New channels (${rev.cands.length})${rev.cands.length ? '<button class="btn sm" type="button" id="rev-all">Select the GD ones</button>' : ''}</div>
     ${waiting}
     ${rev.pending.length ? `<div class="rev-sec">Suggested by visitors, checked tonight (${rev.pending.length})</div>${pend}` : ''}
@@ -578,6 +587,18 @@ async function driftStop(id) {
 }
 async function driftKeep(channelId) {
   if (!requireOwner() || !(await addDismissed(['drift:' + channelId]))) return;
+  renderReview();
+}
+async function labelFix(list) {
+  if (!list.length || !canChange()) return;
+  for (const x of list) findCreator(x.channelId).language = x.to;
+  afterDataChange();
+  const one = list.length === 1 && findCreator(list[0].channelId);
+  if (await ownerSave(one || undefined)) ownerSay(one ? `✓ ${one.name} is ${list[0].to} now` : `✓ Changed ${list.length} labels`, 'ok');
+  renderReview();
+}
+async function labelKeep(channelId) {
+  if (!requireOwner() || !(await addDismissed(['label:' + channelId]))) return;
   renderReview();
 }
 async function deleteSuggestion(name) {
@@ -869,9 +890,11 @@ function renderVisitors() {
 
 // Where visitors come from, what they use and who they look at (visits recorded since this detail was added)
 const VIS_SRC = { direct: 'Direct / bookmark', google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo', yandex: 'Yandex', youtube: 'YouTube',
-  reddit: 'Reddit', discord: 'Discord', x: 'X / Twitter', github: 'GitHub', chatgpt: 'ChatGPT', perplexity: 'Perplexity', tiktok: 'TikTok',
-  facebook: 'Facebook', instagram: 'Instagram', gdbrowser: 'GDBrowser', 'creator page': 'A creator page on this site' };
-const VIS_LAND = { creators: 'Creators list', creator: 'A creator (shared link)', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare',
+  reddit: 'Reddit', discord: 'Discord', x: 'X / Twitter', github: 'GitHub', chatgpt: 'ChatGPT', gemini: 'Gemini', copilot: 'Copilot', claude: 'Claude', perplexity: 'Perplexity', tiktok: 'TikTok',
+  facebook: 'Facebook', instagram: 'Instagram', gdbrowser: 'GDBrowser', 'creator page': 'A creator page on this site',
+  milestone: 'A milestone post', ytprofile: 'Your YouTube profile', ytsecond: 'Your second channel' };
+const VIS_LAND = { creators: 'Creators list', 'creator page': "A creator's page", 'all creators': 'List of all creators', 'most subscribed': 'Most subscribed page', spanish: 'Spanish page',
+  creator: 'A creator (shared link)', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare',
   milestones: 'Milestones', favourites: 'Favourites' };
 const VIS_TABS = { creators: 'Creators', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare', milestones: 'Milestones', favourites: 'Favourites' };
 function visitDetailHtml(rows, bars) {
@@ -1264,6 +1287,9 @@ async function applyJson() {
     ownerSay('✗ ' + e.message, 'err'); return;
   }
   const old = state.creators, before = old.length;
+  // another tracker's list in this window would replace this one (it has happened)
+  const here = new Set(old.flatMap((c) => [c.channelId, chKey(c.url)]).filter(Boolean)), shared = list.filter((c) => here.has(c.channelId) || here.has(chKey(c.url))).length;
+  if (before > 50 && shared < Math.min(before, list.length) / 2 && !confirm(`Only ${shared} of these ${list.length} creators are on this tracker. This looks like the list of another site, and it would replace this one. Continue anyway?`)) return;
   if (list.length < before * 0.9 && !confirm(`This replaces ${before} creators with ${list.length}. That removes ${before - list.length}. Continue?`)) return;
   let next = Math.max(0, ...list.map((c) => (Number.isInteger(c.id) ? c.id : 0))) + 1;
   const seen = new Set();
@@ -1337,6 +1363,9 @@ function wireOwner() {
     else if (d.remove) run(() => removeCreator(Number(d.remove)));
     else if (d.driftStop) run(() => driftStop(Number(d.driftStop)));
     else if (d.driftKeep) run(() => driftKeep(d.driftKeep));
+    else if (d.labelFix) run(() => labelFix(rev.labels.filter((x) => x.channelId === d.labelFix)));
+    else if (d.labelKeep) run(() => labelKeep(d.labelKeep));
+    else if (b.id === 'rev-labels' && confirm(`Change the language of all ${rev.labels.length} channels in this list?`)) run(() => labelFix(rev.labels.slice()));
   });
   $('#rev-body').tabIndex = -1;                             // so it can take the focus when a clicked button disappears
   for (const m of ['#rev-msg', '#json-msg']) $(m).setAttribute('role', 'status');

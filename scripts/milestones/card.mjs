@@ -70,7 +70,7 @@ export async function render(creator, event, getAvatar = avatarImage) {
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
-export function caption(creator, event) {
+export function caption(creator, event, link) {
   const name = graphemes(clean(creator.name)).slice(0, 52).join('');
-  return `🎉 ${name} hit ${event.milestone.toLocaleString('en-US')} subscribers on YouTube!\nRank #${creator.rank} on the GD YouTuber Tracker.\n\nhttps://xtrapnation.github.io/Geometry-Dash-YouTuber-Tracker/#c=${creator.channelId}\n#GeometryDash`;
+  return `🎉 ${name} hit ${event.milestone.toLocaleString('en-US')} subscribers on YouTube!\nRank #${creator.rank} on the GD YouTuber Tracker.\n\n${link}\n#GeometryDash`;
 }

@@ -11,6 +11,7 @@
 //   backups/auto-changes.json   names / upload statuses this job changed (shown to the owner on the site)
 //   data/, v/                   smaller files only the website uses, made from the ones above (scripts/site-data.mjs)
 //   c/                          one page per creator for search engines (scripts/creator-page.mjs)
+//   most-subscribed-…/, es/     the biggest creators, in English and Spanish (scripts/list-pages.mjs)
 // Stats for a creator only stay in Firestore until the first nightly run after it was added.
 //
 // Automatic fields:
@@ -31,7 +32,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { SITE_URL, CHANNEL_ID, isGone, esc, fmtN, fmtSubs, fmtG, ytLink, rankCreators, pageNames, writeCreatorPages } from './creator-page.mjs';
+import { CHANNEL_ID, isGone, esc, fmtN, fmtSubs, fmtG, ytLink, rankCreators, pageNames, writeCreatorPages, writeSitemap } from './creator-page.mjs';
+import { writeListPages } from './list-pages.mjs';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const DOC = process.env.FS_DOC || 'tracker/data';
@@ -888,14 +890,13 @@ async function main() {
   };
   // 5b. Everything else that's made from the list: the website's small files, the page itself (top 100, tiles, top
   //     movers: for search engines and the first paint), the profile files, the creator pages and the sitemap
-  const changedPages = new Set();
   const writeSite = () => {
     extra('data/avatars.json', 'avatars.json', () => siteData.writePictures(dataDir, { updatedAt, creators }));
     // (read back from the files written above, so running scripts/site-data.mjs by hand gives exactly the same result)
     const nights = extra('The history for the website', 'milestones.json', () => siteData.readHistory(dir));
     if (nights) extra('data/milestones.json', 'milestones.json', () => siteData.writeMilestones(dataDir, creators, nights));
     const histories = nights && extra("Each creator's own history (v/)", null, () => siteData.creatorHistories(creators, nights));
-    let pages = [];
+    let pages = [], lists = [];
     if (process.env.SITE_HTML) {
       const site = path.dirname(process.env.SITE_HTML); let profiles;
       try { writeStaticTop(process.env.SITE_HTML, creators, pageNames(rankCreators(creators))); }
@@ -904,14 +905,10 @@ async function main() {
       catch (err) { console.log('::warning::Profile files skipped:', err.message); }
       try { pages = writeCreatorPages(path.join(site, 'c'), creators, profiles); }
       catch (err) { console.log('::warning::Creator pages skipped:', err.message); }
+      try { lists = writeListPages(site, creators); }
+      catch (err) { console.log('::warning::The lists of the biggest creators skipped:', err.message); }
     }
-    for (const pg of pages) if (pg.changed) changedPages.add(pg.slug);
-    if (process.env.SITEMAP) {
-      const day = new Date().toISOString().slice(0, 10);
-      const urls = [`  <url>\n    <loc>${SITE_URL}</loc>\n    <lastmod>${day}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>`]
-        .concat(pages.map((pg) => `  <url>\n    <loc>${SITE_URL}c/${pg.slug}</loc>${changedPages.has(pg.slug) ? `\n    <lastmod>${day}</lastmod>` : ''}\n  </url>`));
-      fs.writeFileSync(process.env.SITEMAP, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
-    }
+    if (process.env.SITEMAP) writeSitemap(process.env.SITEMAP, [{ path: '', changed: true }, ...lists, ...pages]);
   };
   writeBackup(null);
   writeSite();
