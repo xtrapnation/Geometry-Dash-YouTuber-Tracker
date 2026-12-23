@@ -19,6 +19,6 @@ The site is plain HTML, CSS and JavaScript on GitHub Pages, without a build step
 | `scripts/` | the nightly update and everything it makes |
 | `backups/` | the full list and its history |
 | `data/`, `v/` | small files the site downloads |
-| `c/`, `es/`, `most-subscribed-geometry-dash-youtubers/` | pages for search engines and shared links |
+| `c/`, `es/`, `ru/`, `most-subscribed-geometry-dash-youtubers/`, `geometry-dash-youtubers-to-watch/` | pages for search engines and shared links |
 
 Made by [xtrapnation](https://www.youtube.com/channel/UCnGNaXrIYZHJa1S-uQmL01g) and Claude. Not affiliated with RobTop Games or YouTube.

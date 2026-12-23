@@ -8,9 +8,9 @@
 // scripts/list-pages.mjs writes them every night together with its own. The two files import each other, so nothing
 // from there may be used here before a function is called.
 
-import { SITE_URL, TYPE, esc, full, fmtN, fmtSubs, dateText, newest, breadcrumbs, top, OWN } from './creator-page.mjs';
+import { SITE_URL, esc, full, fmtSubs, dateText, newest, breadcrumbs, top, OWN } from './creator-page.mjs';
 import { LIST_PAGE_CSS, inWords, rows, table, data, otherLists } from './list-pages.mjs';
-import { TOP_LIST, WATCH_LIST, GILLA_LIST, RUSSIAN_LIST, SOURCE, aboutGilla, isUploading } from './lists.mjs';
+import { WATCH_LIST, GILLA_LIST, RUSSIAN_LIST, SOURCE, aboutGilla, isUploading } from './lists.mjs';
 
 const SIZE = 100, WATCH_SIZE = 25;
 const OTHER_GAME = { name: 'Gorilla Tag', top: '/gorilla-tag/most-subscribed-gorilla-tag-youtubers/', watch: '/gorilla-tag/gorilla-tag-youtubers-to-watch/' };
@@ -20,7 +20,6 @@ const GAME_WORDS_ARE = 'Geometry Dash (or something in it, such as a level, a de
 // …and not another big game as well (the game's name is a popular hashtag under Lego, Roblox and Clash Royale videos)
 const OTHER_GAMES = /clash ?royale|brawl ?stars|minecraft|roblox|fortnite|\bgta ?[56v]?\b|hello ?neighbor/i;
 const aboutTheGame = ([, title]) => GAME_WORDS.test(title) && !OTHER_GAMES.test(title);
-// The same test as makesGilla in scripts/lists.mjs, for one video
 
 // The newest video goes under the channel's name on phones
 const VIDEO_CSS = `

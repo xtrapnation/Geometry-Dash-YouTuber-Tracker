@@ -16,7 +16,6 @@ import { TOP_LIST, SPANISH_LIST, WATCH_LIST, RUSSIAN_LIST, GILLA_LIST, isSpanish
 export const SITE_URL = 'https://channelranks.com/geometry-dash/';
 export const CHANNEL_ID = /^UC[\w-]{22}$/;
 export const isGone = (c) => (c.goneChecks || 0) >= 2;
-export { TOP_LIST, SPANISH_LIST, isSpanish };      // (from scripts/lists.mjs)
 
 // ── Text and numbers ──────────────────────────────────────
 // The same formats as the site (js/core.js), so a number looks the same everywhere. Each unit starts where the one
@@ -155,7 +154,7 @@ export const OWN = { UCz_yk8mDSAnxJq0ar66L4sw: "the channel of Geometry Dash's d
 const KNOWN_AS = {
   UCn_9mH91rLWez9SZ6AdjfYg: ['Checky'], UCIPKDdl4776Bmw7lJYvZzLg: ['GarfieldSam7'], UC_BXQNOzX7ALIf8FkDqOahQ: ['EVW'], UCFDsxSlQXpLLpVScy2NmbcQ: ['TheRealGDColon'],
   UCseHDTIJ6ecGo2WcNAFLFCg: ['MoldyMacaroniX', 'CreatorMoldy'], UCfHX3ok3eN4oHGWvR1PCOlA: ['TheRealSdslayer'], UCofE7Ujnz00NLiyqhkq9sEQ: ['MrTopi'], 'UChMfJ8DarrVRUeyg-pioHuQ': ['TriDeapthBear'],
-  UC1Vqw9ZWph_NyNbRl7T1OUA: ['TDiamond', 'TheDiamondPizza'], UCP5wwq4_TAqJZHaU7_oLj4w: ['Technical49'], UCHAMs3YDbZGZ2r_Cn_1TsRw: ['JamAttack'], UC6iiHtBlTCwINZjoJ48hv2A: ['SuperUndercoverHackerMonkeyMan'],
+  UC1Vqw9ZWph_NyNbRl7T1OUA: ['TDiamond', 'TheDiamondPizza'], UCP5wwq4_TAqJZHaU7_oLj4w: ['Technical49'], UCHAMs3YDbZGZ2r_Cn_1TsRw: ['JamAttack'],
 };
 // A name in ordinary letters, for page titles: a few channels write theirs in a fancy Unicode font (𝗙𝗿𝘆𝘇𝘇 → Fryzz)
 const plain = (c) => String(c.name || '').normalize('NFKC').replace(/\p{Cs}/gu, '').replace(/\s+/g, ' ').trim() || 'YouTube channel';
@@ -166,7 +165,7 @@ const isEmpty = (c) => isGone(c) || c.videoCount === 0;
 const YEAR = 365 * 864e5;
 
 // What a creator makes, since when and the last upload, in words: different on every page. Never a video's title: here it
-// would be this site saying it, and some are rude or accuse somebody. The titles are in the list of videos.
+// would be this site saying it. The titles are in the list of videos.
 function about(c, p) {
   const l = languageOf(c), kind = `${l && l !== 'English' ? `${l}-language ` : ''}${c.type === 'shorts' ? 'Shorts' : 'longform'} channel`, long = (t) => dateText(t, 'en-US', 'long');
   const since = p.createdAt ? `, on YouTube since ${new Date(p.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}` : '';
@@ -179,9 +178,10 @@ function about(c, p) {
 // similar creators, alike: the same kind and language too · profile: what v/<channel id>.json has (handle, channel
 // start, recent videos); may be missing · twin: another creator has the same name · lists: the ones there are (lists.mjs)
 export function creatorPage({ c, name, rank, total, near = [], alike = false, profile, twin = false, lists = new Map() }) {
-  const p = profile || {}, url = SITE_URL + 'c/' + name, yt = ytLink(c), all = full(total), called = plain(c), shown = String(c.name || '').trim() || called, gone = isGone(c), has = gone ? 'had' : 'has', also = KNOWN_AS[c.channelId] || [];
+  const p = profile || {}, url = SITE_URL + 'c/' + name, yt = ytLink(c), all = full(total), called = plain(c), shown = String(c.name || '').trim() || called, gone = isGone(c), has = gone ? 'had' : 'has';
   const at = p.handle || (/youtube\.com\/(@[^/?#\s]+)/i.exec(c.url || '') || [])[1] || '';
   let handle = at; try { handle = decodeURIComponent(at); } catch { /* a stray %: show it as it is */ }
+  const also = (KNOWN_AS[c.channelId] || []).filter((n) => ![shown, handle.slice(1)].some((x) => x.toLowerCase() === n.toLowerCase()));   // (not the name or handle it has now)
   const windows = WINDOWS.filter(([d]) => c[`subGrowth${d}d`] != null || c[`viewGrowth${d}d`] != null);
   const recent = (c.videoCount === 0 ? [] : p.videos || []).filter((v) => v?.[0]).slice(0, 5);
   const newVideos = recent[0]?.[2] && (c.fetchedAt || 0) - recent[0][2] > YEAR ? 'Latest videos' : 'Recent videos';
