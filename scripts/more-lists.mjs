@@ -8,7 +8,7 @@
 // scripts/list-pages.mjs writes them every night together with its own. The two files import each other, so nothing
 // from there may be used here before a function is called.
 
-import { SITE_URL, TYPE, esc, full, fmtN, fmtSubs, dateText, newest, breadcrumbs, top } from './creator-page.mjs';
+import { SITE_URL, TYPE, esc, full, fmtN, fmtSubs, dateText, newest, breadcrumbs, top, OWN } from './creator-page.mjs';
 import { LIST_PAGE_CSS, inWords, rows, table, data, otherLists } from './list-pages.mjs';
 import { TOP_LIST, WATCH_LIST, GILLA_LIST, RUSSIAN_LIST, SOURCE, aboutGilla, isUploading } from './lists.mjs';
 
@@ -57,7 +57,7 @@ export function watchPage({ ranked, names, lists, profiles }, uploading) {
   if (!shorts.length && !long.length) return null;
   const h1 = 'Geometry Dash YouTubers to watch right now', title = `${h1} (${month(at)})`;
   const desc = `Geometry Dash YouTubers who uploaded in the last 30 days, biggest first, each with their newest video. Long videos: ${long.slice(0, 3).map((c) => c.name).join(', ')}. Shorts: ${shorts.slice(0, 3).map((c) => c.name).join(', ')}.`;
-  const first = [[long[0], 'for long videos'], [shorts[0], 'for Shorts']].filter(([c]) => c).map(([c, what]) => `${who(c)} ${what} (${inWords(c.subscribers, 'million')} subscribers)`);
+  const biggest = (l) => l.find((c) => !OWN[c.channelId]), first = [[biggest(long), 'for long videos'], [biggest(shorts), 'for Shorts']].filter(([c]) => c).map(([c, what]) => `${who(c)} ${what} (${inWords(c.subscribers, 'million')} subscribers)`);
   const part = (id, heading, channels) => (channels.length ? `<h2 id="${id}">${heading}</h2>
 ${withVideo('Newest video', channels, link, (c) => { const language = (c.language || 'English').trim(); return videoCell(videos(c)[0], /^english$/i.test(language) ? '' : ` · ${esc(language)}`); })}
 ` : '');
@@ -99,7 +99,7 @@ export function russianPage({ ranked, names, lists }, ours) {
   const FORMAT = { shorts: 'Shorts', regular: 'Длинные видео' }, active = ours.filter((c) => isUploading(c, at) && c.uploading !== 'no').slice(0, 10);
   return `${top({ title, short: title, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'russian', up, lang: 'ru', intro: `Подписчики, просмотры и их прирост у ютуберов Geometry Dash. Каналов в трекере: ${num(ranked.length)}. Обновляется каждую ночь.` })}<h1>${title}</h1>
 <p class="say">По данным на ${date} самый популярный русскоязычный ютубер Geometry Dash — ${who(a)} (${subs(a.subscribers)} подписчиков).${more.length > 1 ? ` Дальше идут ${inARow(more.map((c) => `${who(c)} (${subs(c.subscribers)})`), 'и')}.` : ''} Среди каналов на всех языках больше всего подписчиков у ${who(ranked[0])} (${subs(ranked[0].subscribers)}).</p>
-${active.length > 2 ? `<p class="go">Новые видео за последние 30 дней выходили на каналах ${inARow(active.map(who), 'и')}.</p>\n` : ''}${table(['№', 'Канал', 'Подписчики', 'Формат', 'Последнее видео'], rows(list, link, (c) => [FORMAT[c.type] || FORMAT.regular, c.lastUploadAt ? dateText(c.lastUploadAt, 'ru-RU') : '—'], { main: (c) => subs(c.subscribers) }))}
+${active.length > 2 ? `<p class="go">Самые крупные каналы, на которых за последние 30 дней выходили новые видео: ${inARow(active.map(who), 'и')}.</p>\n` : ''}${table(['№', 'Канал', 'Подписчики', 'Формат', 'Последнее видео'], rows(list, link, (c) => [FORMAT[c.type] || FORMAT.regular, c.lastUploadAt ? dateText(c.lastUploadAt, 'ru-RU') : '—'], { main: (c) => subs(c.subscribers) }))}
 <h2>Топ-10 каналов по Geometry Dash в мире</h2>
 <ol class="list">${ranked.slice(0, 10).map((c, i) => `<li><a href="${esc(link(c))}" hreflang="en"><i>${i + 1}</i><b>${esc(c.name)}</b><span>${subs(c.subscribers)}</span></a></li>`).join('\n')}</ol>
 <p class="m">Страницы каналов — на английском.</p>

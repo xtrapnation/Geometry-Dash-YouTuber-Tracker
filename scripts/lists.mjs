@@ -25,7 +25,7 @@ export function available(ranked, profiles = new Map()) {
   const add = (where, least, list) => { if (where && list.length >= least) out.set(where, list); };
   add(TOP_LIST, 10, here);
   add(WATCH_LIST, 20, here.filter((c) => isUploading(c, now) && profiles.get(c.channelId)?.videos?.length));
-  add(GILLA_LIST, 25, here.filter((c) => makesGilla(profiles.get(c.channelId))));
+  add(GILLA_LIST, 25, here.filter((c) => now - c.lastUploadAt <= 180 * 864e5 && makesGilla(profiles.get(c.channelId))));      // (not the ones that stopped)
   add(SPANISH_LIST, 10, here.filter(isSpanish));
   add(RUSSIAN_LIST, 10, here.filter(isRussian));
   return out;
@@ -36,5 +36,5 @@ const TERMS = 'https://www.youtube.com/t/terms', PRIVACY = 'https://policies.goo
 export const SOURCE = {
   en: `The numbers come from the YouTube Data API (<a href="${TERMS}">YouTube's terms</a>, <a href="${PRIVACY}">Google's privacy policy</a>). The order and the labels are made here, not by YouTube.`,
   es: `Los números vienen de la API de datos de YouTube (<a href="${TERMS}">condiciones de YouTube</a>, <a href="${PRIVACY}">política de privacidad de Google</a>). El orden y las etiquetas son nuestros, no de YouTube.`,
-  ru: `Данные получены через YouTube Data API (<a href="${TERMS}">условия YouTube</a>, <a href="${PRIVACY}">политика конфиденциальности Google</a>). Порядок и метки — наши, а не YouTube.`,
+  ru: `Данные получены через YouTube Data API (<a href="${TERMS}">условия использования YouTube</a>, <a href="${PRIVACY}">политика конфиденциальности Google</a>). Места в списке и формат каналов определяем мы, а не YouTube.`,
 };

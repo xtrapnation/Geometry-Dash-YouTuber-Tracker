@@ -149,7 +149,7 @@ export const TYPE = { shorts: 'Shorts', regular: 'Longform' };
 const COUNTED = 'Visits are counted without personal data: <a href="../#what-we-count">what we count</a>.';
 const UPLOADS = { yes: 'Active', rare: 'Uploads rarely', no: 'Inactive' };
 // The games' own channels (one on each tracker) aren't YouTubers like the others
-const OWN = { UCz_yk8mDSAnxJq0ar66L4sw: "the channel of Geometry Dash's developer", UCyOG9f8likyOBaPg7RmeUIw: 'the official Geometry Dash channel' };
+export const OWN = { UCz_yk8mDSAnxJq0ar66L4sw: "the channel of Geometry Dash's developer", UCyOG9f8likyOBaPg7RmeUIw: 'the official Geometry Dash channel' };
 // Other names a creator's channel is or was known by, for whoever searches the old one. By hand: only channel names that
 // two sources (or the channel itself) confirm, never what somebody is really called.
 const KNOWN_AS = {
@@ -165,15 +165,13 @@ const languageOf = (c) => { const l = (c.language || 'English').trim(); return /
 const isEmpty = (c) => isGone(c) || c.videoCount === 0;
 const YEAR = 365 * 864e5;
 
-// What a creator makes, since when and the newest video, in words: different on every page
-function about(c, p, videos) {
+// What a creator makes, since when and the last upload, in words: different on every page. Never a video's title: here it
+// would be this site saying it, and some are rude or accuse somebody. The titles are in the list of videos.
+function about(c, p) {
   const l = languageOf(c), kind = `${l && l !== 'English' ? `${l}-language ` : ''}${c.type === 'shorts' ? 'Shorts' : 'longform'} channel`, long = (t) => dateText(t, 'en-US', 'long');
   const since = p.createdAt ? `, on YouTube since ${new Date(p.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}` : '';
   const count = c.videoCount == null ? '' : c.videoCount ? `, with ${plural(c.videoCount, 'public video')}` : ', with no public videos right now';
-  const [, title, at] = videos[0] || [], last = c.lastUploadAt;
-  // (when there was an upload after the newest video that's known here, only its date)
-  const latest = String(title || '').trim() && at && !(last - at > 864e5) ? ` The newest is “${esc(title.trim())}” from ${long(at)}.`
-    : last ? ` Its last upload was on ${long(last)}${c.fetchedAt - last > YEAR ? ', more than a year ago' : ''}.` : '';
+  const last = c.lastUploadAt, latest = last ? ` Its last upload was on ${long(last)}${c.fetchedAt - last > YEAR ? ', more than a year ago' : ''}.` : '';
   return `${isGone(c) ? 'It was' : "It's"} ${/^(?!uk)[aeiou]/i.test(kind) ? 'an' : 'a'} ${esc(kind)}${since}${count}.${c.videoCount === 0 ? '' : latest}`;
 }
 
@@ -238,9 +236,9 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
   const image = c.avatar && `<meta property="og:image" content="${esc(c.avatar)}"><meta property="og:image:alt" content="${esc(called)}'s YouTube profile picture"><meta name="twitter:card" content="summary">`;
   return `${top({ title, short: `${called} – GD YouTuber Tracker`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined })}<div class="id">${c.avatar ? `<img src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
 ${handle || also.length ? `<p class="m">${[esc(handle), also.length && `also known as ${esc(also.join(' and '))}`].filter(Boolean).join(' · ')}</p>` : ''}
-<p class="tags"><span>${TYPE[c.type] || TYPE.regular}</span>${l && `<span>${esc(l)}</span>`}${UPLOADS[c.uploading] ? `<span>${UPLOADS[c.uploading]}</span>` : ''}${gone ? '<span class="x">Unavailable</span>' : ''}</p></div></div>
+<p class="tags"><span>${TYPE[c.type] || TYPE.regular}</span>${l && `<span>${esc(l)}</span>`}${UPLOADS[c.uploading] && !(c.uploading === 'no' && c.uploads28d) ? `<span>${UPLOADS[c.uploading]}</span>` : ''}${gone ? '<span class="x">Unavailable</span>' : ''}</p></div></div>
 <p class="say">${say}</p>
-<p class="say">${about(c, p, recent)}</p>
+<p class="say">${about(c, p)}</p>
 ${gone ? `<p class="note">YouTube can't find this channel${c.goneSince ? ` since ${dateText(c.goneSince)}` : ''} (deleted, terminated or hidden). The numbers are from before that.</p>\n` : ''}<dl class="cards">
 ${cards}
 </dl>

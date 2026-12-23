@@ -137,7 +137,7 @@ ${shortList(world.slice(0, 10), link)}</section></div>
 <p class="m">Las páginas de los canales están en inglés.</p>
 <h2>Cómo funciona esta lista</h2>
 <p>El tracker sigue a ${full(ranked.length)} canales de Geometry Dash, y ${full(ours.length)} de ellos son en español. “En español” se refiere al idioma de los videos, no al país de quien los hace. Un canal entra en la lista si la mayor parte de lo que sube es de Geometry Dash, o si se hizo conocido por eso; los que ya no suben videos siguen en ella.</p>
-<p>Los números vienen de YouTube cada noche. YouTube redondea los suscriptores, así que dos canales con números muy parecidos pueden cambiar de lugar.</p>
+<p>Los números se actualizan cada noche con datos de YouTube. YouTube redondea los suscriptores, así que dos canales con números muy parecidos pueden cambiar de lugar.</p>
 <p>¿Falta alguien? <a class="in" href="${up}#suggest" hreflang="en">Sugiere un canal</a> (en inglés).</p>
 <p class="btns"><a class="btn p" href="${up}" hreflang="en">Abrir el tracker (en inglés)</a></p>
 ${otherLists(lists, up, SPANISH_LIST, 'es')}
