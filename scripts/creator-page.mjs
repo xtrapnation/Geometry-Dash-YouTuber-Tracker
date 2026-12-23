@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOP_LIST, SPANISH_LIST, WATCH_LIST, RUSSIAN_LIST, VIEWED_LIST, GILLA_LIST, isSpanish, isRussian, available, SOURCE } from './lists.mjs';
+import { TOP_LIST, SPANISH_LIST, WATCH_LIST, RUSSIAN_LIST, GILLA_LIST, isSpanish, isRussian, available, SOURCE } from './lists.mjs';
 
 export const SITE_URL = 'https://channelranks.com/geometry-dash/';
 export const CHANNEL_ID = /^UC[\w-]{22}$/;
@@ -166,7 +166,7 @@ function about(c, p, videos) {
   // (when there was an upload after the newest video that's known here, only its date)
   const latest = String(title || '').trim() && at && !(last - at > 864e5) ? ` The newest is “${esc(title.trim())}” from ${long(at)}.`
     : last ? ` Its last upload was on ${long(last)}${c.fetchedAt - last > YEAR ? ', more than a year ago' : ''}.` : '';
-  return `${isGone(c) ? 'It was' : "It's"} ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${esc(kind)}${since}${count}.${c.videoCount === 0 ? '' : latest}`;
+  return `${isGone(c) ? 'It was' : "It's"} ${/^(?!uk)[aeiou]/i.test(kind) ? 'an' : 'a'} ${esc(kind)}${since}${count}.${c.videoCount === 0 ? '' : latest}`;
 }
 
 // c: the creator with stats and picture · name: the page's own name (pageNames) · near: [{ name, title, subscribers }]
@@ -217,7 +217,7 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
   const similar = list(`Similar-sized ${other}Geometry Dash ${alike && c.type === 'shorts' ? 'Shorts channels' : other ? 'channels' : 'YouTubers'}`, near.map((n) => [n.name, n.title, `${fmtSubs(n.subscribers)} subscribers`]));
   const link = (where, text, lang) => (lists.has(where) ? `<a class="more" href="../${where}"${lang ? ` hreflang="${lang}" lang="${lang}"` : ''}>${text}<span aria-hidden="true"> →</span></a>\n` : '');
   const others = link(TOP_LIST, 'Most subscribed Geometry Dash YouTubers') + link(WATCH_LIST, 'Geometry Dash YouTubers to watch')
-    + (lists.get(GILLA_LIST)?.includes(c) ? link(GILLA_LIST, 'Gilla YouTubers') : '')
+    + (lists.get(GILLA_LIST)?.slice(0, 100).includes(c) ? link(GILLA_LIST, 'Gilla YouTubers') : '')
     + (isSpanish(c) ? link(SPANISH_LIST, 'Youtubers de Geometry Dash en español', 'es') : isRussian(c) ? link(RUSSIAN_LIST, 'Ютуберы Geometry Dash на русском', 'ru') : '');
   // who it is and the main facts in one sentence, with the full numbers and their date: what search engines and AI
   // answers can quote. (Without any videos nothing shows what the channel is about, so it isn't called a YouTuber.)
@@ -225,7 +225,7 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
   const named = `${esc(shown)}${handle ? ` (${esc(handle)})` : ''}`, is = gone ? 'was' : 'is';
   const say = OWN[c.channelId] ? `${named} ${is} ${OWN[c.channelId]}, with ${numbers} channels in this tracker.`
     : c.videoCount === 0 ? `${named} ${has} ${numbers} channels in this tracker.`
-    : `${named} ${is} a Geometry Dash YouTuber with ${numbers} in this tracker.`;
+    : `${named} ${has} ${numbers} Geometry Dash YouTubers in this tracker.`;
 
   const image = c.avatar && `<meta property="og:image" content="${esc(c.avatar)}"><meta property="og:image:alt" content="${esc(called)}'s YouTube profile picture"><meta name="twitter:card" content="summary">`;
   return `${top({ title, short: `${called} – GD YouTuber Tracker`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined })}<div class="id">${c.avatar ? `<img src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
@@ -238,7 +238,7 @@ ${cards}
 </dl>
 <p class="btns"><a class="btn p" href="../#c=${esc(c.channelId)}">See graphs &amp; compare<span aria-hidden="true"> →</span></a><a class="btn" href="${esc(yt)}">Open on YouTube</a></p>
 ${growth}${videos}${similar}${others}<a class="more" href="./">All ${all} creators<span aria-hidden="true"> →</span></a>
-<footer>${SOURCE.en} YouTube rounds subscriber counts, so small changes can take a few days to show. ${COUNTED}</footer>
+<footer>${SOURCE.en} Growth and averages are worked out here from YouTube's numbers. YouTube rounds subscriber counts, so small changes can take a few days to show. ${COUNTED}</footer>
 </main></body></html>
 `;
 }
@@ -257,7 +257,7 @@ export function allCreatorsPage(ranked, names, lists = new Map()) {
   const all = full(ranked.length), url = SITE_URL + 'c/', biggest = ranked[0], size = 100;
   const title = `List of all ${all} Geometry Dash YouTubers | GD YouTuber Tracker`;
   const desc = `Every Geometry Dash YouTuber in the tracker, starting with ${biggest.name} (${fmtSubs(biggest.subscribers)} subscribers): rank, subscribers and a page ${ranked.some((c) => c.subGrowth1d != null || c.subGrowth7d != null) ? 'with daily growth ' : ''}for each of them.`;
-  const links = [[TOP_LIST, 'most subscribed'], [VIEWED_LIST, 'most viewed'], [WATCH_LIST, 'YouTubers to watch'], [GILLA_LIST, 'Gilla YouTubers'], [SPANISH_LIST, 'en español', 'es'], [RUSSIAN_LIST, 'на русском', 'ru']]
+  const links = [[TOP_LIST, 'most subscribed'], [WATCH_LIST, 'YouTubers to watch'], [GILLA_LIST, 'Gilla YouTubers'], [SPANISH_LIST, 'en español', 'es'], [RUSSIAN_LIST, 'на русском', 'ru']]
     .filter(([where]) => lists.has(where)).map(([where, text, lang]) => `<a class="in" href="../${where}"${lang ? ` hreflang="${lang}" lang="${lang}"` : ''}>${text}</a>`);
   const ld = [{ '@type': 'CollectionPage', '@id': url, url, name: title, isPartOf: WEBSITE, mainEntity: { '@type': 'ItemList', name: 'Geometry Dash YouTubers by subscribers', numberOfItems: ranked.length, itemListOrder: 'https://schema.org/ItemListOrderDescending' } }, breadcrumbs(['All creators', url])];
   const row = (c, rank) => { const name = names.get(c.channelId), text = `<i>${full(rank)}</i><b>${esc(c.name)}</b><span>${fmtSubs(c.subscribers)}</span>`; return `<li>${name ? `<a href="${name}">${text}</a>` : `<div>${text}</div>`}`; };
@@ -299,6 +299,9 @@ export function writeCreatorPages(dir, creators, profiles = new Map()) {
   // Who to show as similar: the same kind (Shorts or longform) and language, when there are enough of those. Never the empty ones.
   const shown = withPage.filter((c) => !isEmpty(c)), kind = (c) => `${c.type === 'shorts'} ${languageOf(c).toLowerCase()}`;
   for (const c of shown) { if (!kinds.has(kind(c))) kinds.set(kind(c), []); kinds.get(kind(c)).push(c); }
+  // A language with too few for a list of its own is shown among the English ones, so other pages link to those creators too
+  for (const [k, few] of kinds) { const most = kinds.get(`${k.split(' ')[0]} english`); if (few.length < 7 && most && most !== few) most.push(...few); }
+  for (const l of kinds.values()) l.sort((a, b) => place.get(a) - place.get(b));
   const write = (name, html) => {
     const file = path.join(dir, name + '.html'), old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
     if (old !== html) fs.writeFileSync(file, html);

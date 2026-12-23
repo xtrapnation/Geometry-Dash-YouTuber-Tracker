@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SITE_URL, WEBSITE, TYPE, esc, full, fmtSubs, dateText, newest, rankCreators, pageNames, breadcrumbs, top } from './creator-page.mjs';
-import { TOP_LIST, WATCH_LIST, VIEWED_LIST, GILLA_LIST, SPANISH_LIST, RUSSIAN_LIST, available, isUploading, SOURCE } from './lists.mjs';
+import { TOP_LIST, WATCH_LIST, GILLA_LIST, SPANISH_LIST, RUSSIAN_LIST, available, isUploading, SOURCE } from './lists.mjs';
 import { morePages } from './more-lists.mjs';
 // (more-lists.mjs imports this file as well, and is read first: it can use what's exported here inside its functions only)
 
@@ -51,15 +51,14 @@ ${body}
 </tbody></table>`;
 export const shortList = (list, link) => `<ol class="list">${list.map((c, i) => `<li><a href="${esc(link(c))}"><i>${i + 1}</i><b>${esc(c.name)}</b><span>${fmtSubs(c.subscribers)}</span></a></li>`).join('\n')}</ol>`;
 // What the page is, for search engines. The list itself is in the table, so only its length is in here.
-export const data = ({ title, url, at, lang, count }) => ({ '@type': 'CollectionPage', '@id': url, url, name: title, isPartOf: WEBSITE, inLanguage: lang, dateModified: new Date(at).toISOString().slice(0, 10),
-  mainEntity: { '@type': 'ItemList', name: title, numberOfItems: count, itemListOrder: 'https://schema.org/ItemListOrderDescending' } });
+export const data = ({ title, url, at, lang, count, ordered = true }) => ({ '@type': 'CollectionPage', '@id': url, url, name: title, isPartOf: WEBSITE, inLanguage: lang, dateModified: new Date(at).toISOString().slice(0, 10),
+  mainEntity: { '@type': 'ItemList', name: title, numberOfItems: count, itemListOrder: ordered ? 'https://schema.org/ItemListOrderDescending' : undefined } });
 
 // ── Links between the lists ───────────────────────────────
 // Every list: its address, the language it's in, its short name in the tracker's footer, and its name on the other lists
 const LISTS = [
   [TOP_LIST, 'en', 'Top 100 most subscribed Geometry Dash YouTubers', { en: 'Top 100 most subscribed Geometry Dash YouTubers', es: 'Top 100 mundial de youtubers de Geometry Dash', ru: 'Топ-100 ютуберов Geometry Dash в мире' }],
   [WATCH_LIST, 'en', 'YouTubers to watch', { en: 'Geometry Dash YouTubers to watch', es: 'Youtubers de Geometry Dash para ver ahora', ru: 'Каких ютуберов Geometry Dash смотреть' }],
-  [VIEWED_LIST, 'en', 'Most viewed', { en: 'Most viewed Geometry Dash YouTubers', es: 'Youtubers de Geometry Dash con más vistas', ru: 'Ютуберы Geometry Dash по числу просмотров' }],
   [GILLA_LIST, 'en', 'Gilla YouTubers', { en: 'Gilla YouTubers', es: 'Youtubers de Gilla', ru: 'Ютуберы по Gilla' }],
   [SPANISH_LIST, 'es', 'En español', { en: 'Youtubers de Geometry Dash en español', es: 'Youtubers de Geometry Dash en español', ru: 'Испаноязычные ютуберы Geometry Dash' }],
   [RUSSIAN_LIST, 'ru', 'На русском', { en: 'Русскоязычные ютуберы Geometry Dash', es: 'Youtubers rusoparlantes de Geometry Dash', ru: 'Русскоязычные ютуберы Geometry Dash' }],
@@ -81,7 +80,7 @@ const who = (c) => `<b>${esc(c.name)}</b>`;
 
 export function mostSubscribedPage({ ranked, names, lists }) {
   const here = lists.get(TOP_LIST), list = here.slice(0, SIZE), at = newest(ranked), url = SITE_URL + TOP_LIST, up = '../', link = (c) => `${up}c/${names.get(c.channelId)}`, all = full(ranked.length);
-  const title = `Top ${list.length} Most Subscribed Geometry Dash YouTubers (${new Date(at).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })})`, name = `Top ${list.length} most subscribed Geometry Dash YouTubers`;
+  const title = `Top ${list.length} Most Subscribed Geometry Dash YouTubers (${new Date(at).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })})`, name = `Top ${list.length} most subscribed Geometry Dash YouTubers`;
   const desc = `The ${list.length} most subscribed Geometry Dash YouTubers, updated every night: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. With Shorts or longform, language and last upload.`;
   const million = (c) => inWords(c.subscribers, 'million'), developer = (l) => l[0].channelId === DEVELOPER;
   const [a, b, c] = developer(list) ? list.slice(1) : list, date = dateText(at, 'en-US', 'long');
@@ -104,8 +103,8 @@ ${shortList(l.slice(0, 10), link)}</section>`;
 ${table(['#', 'Channel', 'Subscribers', 'Type', 'Language', 'Last upload'], rows(list, link, (x) => [TYPE[x.type] || TYPE.regular, esc((x.language || 'English').trim()), x.lastUploadAt ? dateText(x.lastUploadAt) : '—']))}
 <div class="two">${tens.join('\n')}</div>
 <h2>How this list works</h2>
-<p>These are the ${list.length} biggest of the ${all} GD YouTubers in the tracker, by subscribers. A channel is tracked when Geometry Dash is most of what it uploads, or what it became known for; ones that have stopped stay on the list. Shorts or Longform is what a channel mainly uploads.</p>
-<p>New channels are found with a weekly YouTube search and through suggestions from visitors, and are checked by hand before they are added. Is somebody missing? <a class="in" href="${up}#suggest">Suggest a channel</a>.</p>
+<p>These are the ${list.length} biggest of the ${all} GD YouTubers in the tracker, by subscribers. A channel is tracked when Geometry Dash is most of what it uploads, or what it became known for; ones that have stopped stay on the list. Shorts or Longform is the kind of video that got a channel most of its recent views.</p>
+<p>The first list was mostly put together by a script that looks at what a channel uploads. New channels come from a weekly YouTube search and from visitors, and a person decides about each one. Is somebody missing? <a class="in" href="${up}#suggest">Suggest a channel</a>.</p>
 <p>The numbers come from YouTube every night. YouTube rounds subscriber counts, so channels that are close together can swap places.</p>
 <p>The tracker is made by <a class="in" href="https://www.youtube.com/channel/${MAKER}">xtrapnation</a> and Claude${maker < 0 ? '' : `. xtrapnation's own channel is ${maker < SIZE ? 'on this list' : 'in the tracker'} too, ranked by the same numbers as everybody else`}. Not affiliated with the game's developer or YouTube.</p>
 <p class="btns"><a class="btn p" href="${up}">Open the tracker<span aria-hidden="true"> →</span></a><a class="btn" href="${up}c/">All ${all} creators</a></p>
@@ -120,7 +119,7 @@ ${otherLists(lists, up, TOP_LIST)}
 export function spanishPage({ ranked, names, lists }) {
   const ours = lists.get(SPANISH_LIST), world = lists.get(TOP_LIST), list = ours.slice(0, SIZE), at = newest(ranked), url = SITE_URL + SPANISH_LIST, up = '../../', link = (c) => `${up}c/${names.get(c.channelId)}`;
   const title = 'Youtubers de Geometry Dash en español con más suscriptores', million = (c) => inWords(c.subscribers, 'millones');
-  const desc = `Los ${list.length} youtubers de Geometry Dash en español con más suscriptores: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. También, los que siguen subiendo videos. Se actualiza cada noche.`;
+  const desc = `Los ${list.length} youtubers de Geometry Dash en español con más suscriptores: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. También los que siguen subiendo videos. Se actualiza cada noche.`;
   const date = dateText(at, 'es-419', 'long'), [a, b, c] = list, first = world[0], place = world.indexOf(a) + 1;
   // still there: a video in the last 30 days, and not one the owner marked because it stopped making videos of this game
   const active = ours.filter((x) => isUploading(x, at) && x.uploading !== 'no').slice(0, 10);
@@ -135,6 +134,7 @@ ${shortList(active, link)}</section>
 ` : ''}<section><h2>Los 10 canales de Geometry Dash más grandes del mundo</h2>
 <p>En todos los idiomas. La lista completa: <a class="in" href="${up}${TOP_LIST}" hreflang="en">top 100 mundial</a> (en inglés).</p>
 ${shortList(world.slice(0, 10), link)}</section></div>
+<p class="m">Las páginas de los canales están en inglés.</p>
 <h2>Cómo funciona esta lista</h2>
 <p>El tracker sigue a ${full(ranked.length)} canales de Geometry Dash, y ${full(ours.length)} de ellos son en español. “En español” se refiere al idioma de los videos, no al país de quien los hace. Un canal entra en la lista si la mayor parte de lo que sube es de Geometry Dash, o si se hizo conocido por eso; los que ya no suben videos siguen en ella.</p>
 <p>Los números vienen de YouTube cada noche. YouTube redondea los suscriptores, así que dos canales con números muy parecidos pueden cambiar de lugar.</p>
@@ -183,9 +183,10 @@ export function writeListPages(site, creators, profiles = new Map()) {
   if (lists.has(TOP_LIST)) write(TOP_LIST, mostSubscribedPage(ctx));
   if (lists.has(SPANISH_LIST)) write(SPANISH_LIST, spanishPage(ctx));
   for (const [where, html] of morePages(ctx)) write(where, html);
+  const made = new Set(out.map((p) => p.path));
   // (two lists are made from the profiles: when those couldn't be read, their pages stay as they are)
-  if (lists.has(TOP_LIST)) for (const [where, lang] of LISTS) {
-    if (!where || lists.has(where) || (!profiles.size && [WATCH_LIST, GILLA_LIST].includes(where))) continue;
+  if (made.has(TOP_LIST)) for (const [where, lang] of LISTS) {
+    if (!where || made.has(where) || (!profiles.size && [WATCH_LIST, GILLA_LIST].includes(where))) continue;
     const old = read(fileOf(where));
     if (old && !/http-equiv="refresh"/.test(old)) { fs.writeFileSync(fileOf(where), forwardPage(where, lang)); console.log(`${where}: not enough creators any more, it goes to the top list now`); }
   }

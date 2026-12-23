@@ -2,7 +2,6 @@
 //
 //   to watch      the biggest channels that uploaded in the last 30 days, with their newest video: 25 with long videos
 //                 and 25 with Shorts
-//   most viewed   by total views instead of subscribers
 //   gilla         the biggest YouTubers making Gilla videos (Gorilla Tag only)
 //   russian       the biggest Russian-language channels, in Russian
 //
@@ -11,7 +10,7 @@
 
 import { SITE_URL, TYPE, esc, full, fmtN, fmtSubs, dateText, newest, breadcrumbs, top } from './creator-page.mjs';
 import { LIST_PAGE_CSS, inWords, rows, table, data, otherLists } from './list-pages.mjs';
-import { TOP_LIST, WATCH_LIST, VIEWED_LIST, GILLA_LIST, RUSSIAN_LIST, SOURCE } from './lists.mjs';
+import { TOP_LIST, WATCH_LIST, GILLA_LIST, RUSSIAN_LIST, SOURCE, aboutGilla, isUploading } from './lists.mjs';
 
 const SIZE = 100, WATCH_SIZE = 25;
 const OTHER_GAME = { name: 'Gorilla Tag', top: '/gorilla-tag/most-subscribed-gorilla-tag-youtubers/', watch: '/gorilla-tag/gorilla-tag-youtubers-to-watch/' };
@@ -22,7 +21,6 @@ const GAME_WORDS_ARE = 'Geometry Dash (or something in it, such as a level, a de
 const OTHER_GAMES = /clash ?royale|brawl ?stars|minecraft|roblox|fortnite|\bgta ?[56v]?\b|hello ?neighbor/i;
 const aboutTheGame = ([, title]) => GAME_WORDS.test(title) && !OTHER_GAMES.test(title);
 // The same test as makesGilla in scripts/lists.mjs, for one video
-const aboutGilla = ([, title]) => /\bgilla/i.test(String(title).replace(/#\S+/g, ''));
 
 // The newest video goes under the channel's name on phones
 const VIDEO_CSS = `
@@ -49,9 +47,9 @@ ${otherLists(lists, up, here, 'en')}
 const otherTop = () => `<a href="${OTHER_GAME.top}">most subscribed ${OTHER_GAME.name} YouTubers</a>`;
 
 // ── To watch ──────────────────────────────────────────────
-// Some channels moved on to something else, or never were about the game: at least one in three of the newest videos
+// Some channels moved on to something else, or never were about the game: at least one in four of the newest videos
 // (up to 15 are kept) has to name it. Below that, a channel is still in the tracker and in the other lists.
-const stillAboutIt = (videos) => videos.filter(aboutTheGame).length * 3 >= videos.length;
+const stillAboutIt = (videos) => videos.filter(aboutTheGame).length * 4 >= videos.length;
 
 export function watchPage({ ranked, names, lists, profiles }, uploading) {
   const videos = (c) => profiles.get(c.channelId).videos, at = newest(ranked), url = SITE_URL + WATCH_LIST, up = '../', link = (c) => `${up}c/${names.get(c.channelId)}`;
@@ -63,30 +61,13 @@ export function watchPage({ ranked, names, lists, profiles }, uploading) {
   const part = (id, heading, channels) => (channels.length ? `<h2 id="${id}">${heading}</h2>
 ${withVideo('Newest video', channels, link, (c) => { const language = (c.language || 'English').trim(); return videoCell(videos(c)[0], /^english$/i.test(language) ? '' : ` · ${esc(language)}`); })}
 ` : '');
-  const ld = [data({ title, url, at, lang: 'en', count: long.length + shorts.length }), breadcrumbs(['YouTubers to watch', url])];
+  const ld = [data({ title, url, at, lang: 'en', count: long.length + shorts.length, ordered: false }), breadcrumbs(['YouTubers to watch', url])];
   return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + VIDEO_CSS, total: ranked.length, page: 'to watch', up })}<h1>${h1}</h1>
-<p class="say">As of ${dateText(at, 'en-US', 'long')}, the biggest Geometry Dash channel${first.length > 1 ? 's' : ''} with new videos ${first.length > 1 ? 'are' : 'is'} ${inARow(first)}. Everyone below uploaded in the last 30 days. The order is by subscribers, not our opinion.</p>
+<p class="say">As of ${dateText(at, 'en-US', 'long')}, the biggest Geometry Dash YouTuber${first.length > 1 ? 's' : ''} still active ${first.length > 1 ? 'are' : 'is'} ${inARow(first)}. Everyone below uploaded in the last 30 days. The order is by subscribers, not our opinion.</p>
 ${first.length > 1 ? '<p class="go">Two lists: <a class="in" href="#long">channels with long videos</a> and <a class="in" href="#shorts">Shorts channels</a>.</p>\n' : ''}${part('long', 'Channels with long videos', long)}${part('shorts', 'Shorts channels', shorts)}<h2>How this list works</h2>
-<p>These are the ${WATCH_SIZE} biggest channels of each kind that uploaded in the last 30 days and are still about the game: at least one in three of their newest videos has ${GAME_WORDS_ARE} in the title, and no other big game. A channel that stops uploading leaves the list by itself.</p>
+<p>These are the ${WATCH_SIZE} biggest channels of each kind that uploaded in the last 30 days and are still about the game: at least one in four of their newest videos has ${GAME_WORDS_ARE} in the title, and no other big game. A channel that stops uploading leaves the list by itself.</p>
 <p>It goes by subscribers only, so it says who is big and uploading, not who is best. Smaller channels can be just as much fun: they are all in the tracker.</p>
 ${ending({ up, total: ranked.length, lists, here: WATCH_LIST, other: `<a href="${OTHER_GAME.watch}">${OTHER_GAME.name} YouTubers to watch</a>` })}`;
-}
-
-// ── Most viewed ───────────────────────────────────────────
-const viewsInWords = (n) => fmtN(n).replace('B', ' billion').replace('M', ' million');
-
-export function mostViewedPage({ ranked, names, lists }, byViews) {
-  const list = byViews.slice(0, SIZE), at = newest(ranked), url = SITE_URL + VIEWED_LIST, up = '../', link = (c) => `${up}c/${names.get(c.channelId)}`, [a, ...more] = list.slice(0, 3);
-  const h1 = 'Most viewed Geometry Dash YouTubers', title = `${h1} (${month(at)})`;
-  const desc = `The ${list.length} most viewed Geometry Dash YouTubers by total channel views, updated every night: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtN(c.totalViews)})`).join(', ')}.`;
-  const ld = [data({ title, url, at, lang: 'en', count: list.length }), breadcrumbs(['Most viewed', url])];
-  return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'most viewed', up })}<h1>${h1}</h1>
-<p class="say">As of ${dateText(at, 'en-US', 'long')}, the most viewed Geometry Dash channel is ${who(a)} with ${viewsInWords(a.totalViews)} views${more.length ? `, followed by ${inARow(more.map((c) => `${who(c)} (${viewsInWords(c.totalViews)})`))}` : ''}.</p>
-${table(['#', 'Channel', 'Total views', 'Subscribers', 'Type'], rows(list, link, (c) => [fmtSubs(c.subscribers), TYPE[c.type] || TYPE.regular], { main: (c) => fmtN(c.totalViews) }))}
-<h2>How this list works</h2>
-<p>These are the channels with the most views of the ${full(ranked.length)} in the tracker. The number is the one YouTube gives for a whole channel: all its public videos together, Shorts and long ones, also those about other games.</p>
-<p>Many views and many subscribers aren't the same thing, so the order differs from the <a class="in" href="${up}${TOP_LIST}">most subscribed Geometry Dash YouTubers</a>.</p>
-${ending({ up, total: ranked.length, lists, here: VIEWED_LIST, other: otherTop() })}`;
 }
 
 // ── Gilla ─────────────────────────────────────────────────
@@ -100,7 +81,7 @@ export function gillaPage({ ranked, names, lists, profiles }, makers) {
 <p class="say">As of ${dateText(at, 'en-US', 'long')}, the most subscribed YouTuber making Gilla videos is ${who(a)} with ${million(a)} subscribers${more.length ? `, followed by ${inARow(more.map((c) => `${who(c)} (${million(c)})`))}` : ''}.</p>
 ${withVideo('Newest Gilla video', list, link, (c) => videoCell(profiles.get(c.channelId).videos.find(aboutGilla)))}
 <h2>How this list works</h2>
-<p>Gilla (or Gilla VR) is a virtual reality game that many Geometry Dash YouTubers play as well. A channel is in this list when at least three of its newest videos have Gilla in the title; hashtags don't count. When it moves on to other games, it leaves the list by itself.</p>
+<p>Gilla (or Gilla VR) is a virtual reality game that many Geometry Dash YouTubers play as well. These are the ${list.length} biggest channels with Gilla in the title of at least three of their newest videos; hashtags don't count. A channel that moves on to other games leaves the list by itself.</p>
 <p>The order is by subscribers, and those are for the whole channel, not only for its Gilla videos. It says who is biggest, not who is best.</p>
 ${ending({ up, total: ranked.length, lists, here: GILLA_LIST, other: otherTop() })}`;
 }
@@ -113,17 +94,17 @@ export function russianPage({ ranked, names, lists }, ours) {
   const list = ours.slice(0, SIZE), at = newest(ranked), url = SITE_URL + RUSSIAN_LIST, up = '../../', link = (c) => `${up}c/${names.get(c.channelId)}`, [a, ...more] = list.slice(0, 3);
   const subs = (n) => n.toLocaleString('ru-RU', n < 1000 ? {} : { notation: 'compact', minimumSignificantDigits: 3, maximumSignificantDigits: 3 }), num = (n) => n.toLocaleString('ru-RU', { useGrouping: 'always' });
   const title = 'Русскоязычные ютуберы Geometry Dash: топ по подписчикам', date = dateText(at, 'ru-RU', 'long').replace(/\sг\.$/, ' года');
-  const desc = `Топ русскоязычных ютуберов Geometry Dash по числу подписчиков, обновляется каждую ночь: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} – ${subs(c.subscribers)}`).join(', ')}`;
+  const desc = `Топ русскоязычных ютуберов Geometry Dash по числу подписчиков, обновляется каждую ночь: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} — ${subs(c.subscribers)}`).join(', ')}`;
   const ld = [data({ title, url, at, lang: 'ru', count: list.length }), breadcrumbs(['Русскоязычные ютуберы Geometry Dash', url])];
-  const FORMAT = { shorts: 'Shorts', regular: 'Длинные видео' };
-  return `${top({ title, short: title, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'russian', up, lang: 'ru', intro: `Подписчики, просмотры и прирост ютуберов Geometry Dash. Каналов в трекере: ${num(ranked.length)}. Обновляется каждую ночь.` })}<h1>${title}</h1>
-<p class="say">По данным на ${date} самый популярный русскоязычный ютубер Geometry Dash — ${who(a)} (${subs(a.subscribers)} подписчиков).${more.length > 1 ? ` Дальше идут ${inARow(more.map((c) => `${who(c)} (${subs(c.subscribers)})`), 'и')}.` : ''}</p>
-${table(['№', 'Канал', 'Подписчики', 'Формат', 'Последнее видео'], rows(list, link, (c) => [FORMAT[c.type] || FORMAT.regular, c.lastUploadAt ? dateText(c.lastUploadAt, 'ru-RU') : '—'], { main: (c) => subs(c.subscribers) }))}
+  const FORMAT = { shorts: 'Shorts', regular: 'Длинные видео' }, active = ours.filter((c) => isUploading(c, at) && c.uploading !== 'no').slice(0, 10);
+  return `${top({ title, short: title, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'russian', up, lang: 'ru', intro: `Подписчики, просмотры и их прирост у ютуберов Geometry Dash. Каналов в трекере: ${num(ranked.length)}. Обновляется каждую ночь.` })}<h1>${title}</h1>
+<p class="say">По данным на ${date} самый популярный русскоязычный ютубер Geometry Dash — ${who(a)} (${subs(a.subscribers)} подписчиков).${more.length > 1 ? ` Дальше идут ${inARow(more.map((c) => `${who(c)} (${subs(c.subscribers)})`), 'и')}.` : ''} Среди каналов на всех языках больше всего подписчиков у ${who(ranked[0])} (${subs(ranked[0].subscribers)}).</p>
+${active.length > 2 ? `<p>Новые видео за последние 30 дней выходили на каналах ${inARow(active.map(who), 'и')}.</p>\n` : ''}${table(['№', 'Канал', 'Подписчики', 'Формат', 'Последнее видео'], rows(list, link, (c) => [FORMAT[c.type] || FORMAT.regular, c.lastUploadAt ? dateText(c.lastUploadAt, 'ru-RU') : '—'], { main: (c) => subs(c.subscribers) }))}
 <h2>Топ-10 каналов по Geometry Dash в мире</h2>
 <ol class="list">${ranked.slice(0, 10).map((c, i) => `<li><a href="${esc(link(c))}" hreflang="en"><i>${i + 1}</i><b>${esc(c.name)}</b><span>${subs(c.subscribers)}</span></a></li>`).join('\n')}</ol>
-<p class="m">Страницы каналов – на английском.</p>
+<p class="m">Страницы каналов — на английском.</p>
 <h2>Как составлен этот список</h2>
-<p>Всего в трекере каналов по Geometry Dash: ${num(ranked.length)}, из них на русском языке: ${num(ours.length)}. Важен язык видео, а не страна автора. Канал попадает в список, если большинство его видео посвящено Geometry Dash или если он стал известен благодаря этой игре. Каналы, на которых больше не выходят видео, тоже остаются в списке. Данные обновляются с YouTube каждую ночь. YouTube округляет число подписчиков, поэтому близкие по размеру каналы могут меняться местами.</p>
+<p>Каналов по Geometry Dash в трекере: ${num(ranked.length)}, в том числе на русском языке — ${num(ours.length)}. Важен язык видео, а не страна автора. Канал попадает в список, если большинство его видео посвящено Geometry Dash или если он стал известен благодаря этой игре. Каналы, на которых больше не выходят видео, тоже остаются в списке. Данные берутся с YouTube и обновляются каждую ночь. YouTube округляет число подписчиков, поэтому близкие по размеру каналы могут меняться местами.</p>
 <p>Кого-то не хватает? <a class="in" href="${up}#suggest" hreflang="en">Предложите канал</a> (на английском).</p>
 <p class="btns"><a class="btn p" href="${up}" hreflang="en">Открыть трекер (на английском)</a></p>
 ${otherLists(lists, up, RUSSIAN_LIST, 'ru')}
@@ -135,7 +116,7 @@ ${otherLists(lists, up, RUSSIAN_LIST, 'ru')}
 // ctx: { ranked: everyone, biggest first · names: pageNames(ranked) · lists: available(…) · profiles }.
 // Returns [[address, html], …], only for the lists this game has and that have enough creators.
 export function morePages(ctx) {
-  return [[WATCH_LIST, watchPage], [VIEWED_LIST, mostViewedPage], [GILLA_LIST, gillaPage], [RUSSIAN_LIST, russianPage]].flatMap(([where, page]) => {
+  return [[WATCH_LIST, watchPage], [GILLA_LIST, gillaPage], [RUSSIAN_LIST, russianPage]].flatMap(([where, page]) => {
     const list = (where && ctx.lists.get(where) || []).filter((c) => ctx.names.has(c.channelId)), html = list.length ? page(ctx, list) : null;
     return html ? [[where, html]] : [];
   });

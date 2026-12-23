@@ -4,9 +4,9 @@
 
 export const TOP_LIST = 'most-subscribed-geometry-dash-youtubers/', SPANISH_LIST = 'es/youtubers-de-geometry-dash/';
 export const WATCH_LIST = 'geometry-dash-youtubers-to-watch/', RUSSIAN_LIST = 'ru/youtubery-geometry-dash/';
-// '' = this game doesn't have that list. No game has the one with the most views: YouTube's rules for its API don't allow
-// ranking channels by views without its approval.
-export const VIEWED_LIST = '', GILLA_LIST = '';
+// '' = this game doesn't have that list
+export const GILLA_LIST = '';
+// (a new one also needs its folder in the "Commit backup + page" step of .github/workflows/update-stats.yml)
 
 const gone = (c) => (c.goneChecks || 0) >= 2;
 const speaks = (language) => (c) => (c.language || '').trim().toLowerCase() === language;
@@ -14,8 +14,9 @@ export const isSpanish = speaks('spanish'), isRussian = speaks('russian');
 
 // Uploaded in the last 30 days (counted from the night the numbers are from)
 export const isUploading = (c, now) => !!c.lastUploadAt && now - c.lastUploadAt <= 30 * 864e5 && c.videoCount !== 0;
-// 3 or more of the newest videos (up to 15 are kept) have Gilla in the title; hashtags don't count
-export const makesGilla = (p) => (p?.videos || []).filter(([, title]) => /\bgilla/i.test(String(title).replace(/#\S+/g, ''))).length >= 3;
+// A video with Gilla in the title (hashtags don't count), and a channel with 3 or more among its newest videos (up to 15 are kept)
+export const aboutGilla = ([, title]) => /\bgilla/i.test(String(title).replace(/#\S+/g, ''));
+export const makesGilla = (p) => (p?.videos || []).filter(aboutGilla).length >= 3;
 
 // ranked: everyone with a subscriber count, biggest first (rankCreators) · profiles: Map of channel id → v/<id>.json
 // Returns a Map of address → the creators on it, biggest first, with only the lists that have enough of them.
@@ -24,7 +25,6 @@ export function available(ranked, profiles = new Map()) {
   const add = (where, least, list) => { if (where && list.length >= least) out.set(where, list); };
   add(TOP_LIST, 10, here);
   add(WATCH_LIST, 20, here.filter((c) => isUploading(c, now) && profiles.get(c.channelId)?.videos?.length));
-  add(VIEWED_LIST, 10, here.filter((c) => c.totalViews > 0).sort((a, b) => b.totalViews - a.totalViews));
   add(GILLA_LIST, 25, here.filter((c) => makesGilla(profiles.get(c.channelId))));
   add(SPANISH_LIST, 10, here.filter(isSpanish));
   add(RUSSIAN_LIST, 10, here.filter(isRussian));
