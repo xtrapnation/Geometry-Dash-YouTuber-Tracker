@@ -64,7 +64,7 @@ jobs:
           MILESTONE_OBSERVATIONS_PATH: ${{ runner.temp }}/milestone-observations.json
           BACKUP_PATH: backups/tracker-data.json
           HISTORY_PATH: backups/history.json   # daily subs/views per channel → 24h/7d/28d growth
-          SITE_HTML: index.html          # top-100 list written into the page for Google; data/, v/ and c/ are made next to it
+          SITE_HTML: index.html          # top-100 list written into the page for Google; data/, v/, c/ and the lists are made next to it
           SITEMAP: sitemap.xml           # "last changed" date for Google
 
       - name: Queue subscriber milestones
@@ -107,7 +107,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for f in backups/tracker-data.json backups/history.json backups/history-weekly.json backups/avatars.json backups/highlights.json backups/view-fixes.json backups/auto-changes.json backups/candidates.json backups/drift.json bot/milestones-state.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
           if [ -d c ]; then git add -A c; fi   # creator pages (new, changed and removed)
-          for d in most-subscribed-geometry-dash-youtubers es; do if [ -d "$d" ]; then git add -A "$d"; fi; done   # the biggest creators
+          # the lists with an address of their own (scripts/lists.mjs). One that isn't there (yet) is skipped.
+          for d in most-subscribed-geometry-dash-youtubers geometry-dash-youtubers-to-watch gilla-youtubers es ru; do
+            if [ -d "$d" ]; then git add -A "$d" || echo "Nothing in $d/ to add"; fi
+          done
           if [ -d v ]; then git add -A v; fi   # creator profile extras: banner, recent videos, own history
           # the small files visitors download (one that couldn't be made is removed, so the folder can be empty)
           if [ -d data ]; then git add -A data || echo "Nothing in data/ to add"; fi
@@ -137,6 +140,7 @@ jobs:
       - name: Ping search engines
         if: steps.gate.outputs.skip != 'true'
         continue-on-error: true          # never fails the stats update
+        timeout-minutes: 8               # (waits up to 6 for tonight's pages to be online)
         run: node scripts/indexnow.mjs
 
       - name: Install milestone card dependencies

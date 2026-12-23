@@ -11,7 +11,7 @@
 //   backups/auto-changes.json   names / upload statuses this job changed (shown to the owner on the site)
 //   data/, v/                   smaller files only the website uses, made from the ones above (scripts/site-data.mjs)
 //   c/                          one page per creator for search engines (scripts/creator-page.mjs)
-//   most-subscribed-…/, es/     the biggest creators, in English and Spanish (scripts/list-pages.mjs)
+//   most-subscribed-…/, es/, …  the lists with an address of their own (scripts/lists.mjs says which, scripts/list-pages.mjs makes them)
 // Stats for a creator only stay in Firestore until the first nightly run after it was added.
 //
 // Automatic fields:
@@ -25,7 +25,7 @@
 //   FS_PROJECT                Firestore project id   (default gd-yt-tracker)
 //   FS_DOC                    document path           (default tracker/data)
 //   BACKUP_PATH               where to write a JSON copy of the result (optional)
-//   SITE_HTML                 the site's index.html; its top 100 is rewritten, and data/, v/ and c/ are made next to it (optional)
+//   SITE_HTML                 the site's index.html; its top 100 and links to the lists are rewritten, and data/, v/ and c/ are made next to it (optional)
 //   DRY_RUN=1                 fetch + compute, but don't write to Firestore
 
 import crypto from 'node:crypto';
@@ -33,7 +33,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { CHANNEL_ID, isGone, esc, fmtN, fmtSubs, fmtG, ytLink, rankCreators, pageNames, writeCreatorPages, writeSitemap } from './creator-page.mjs';
-import { writeListPages } from './list-pages.mjs';
+import { writeListPages, listLinks } from './list-pages.mjs';
+import { available } from './lists.mjs';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const DOC = process.env.FS_DOC || 'tracker/data';
@@ -302,6 +303,8 @@ async function recentUploads(channelId, now) {
     }),
     // the 10 newest uploads that are 2+ days old (fresh videos haven't had time to get views), last 6 months
     medianIds: vids.filter(([, t]) => t <= now - 2 * 864e5 && t >= now - 180 * 864e5).slice(0, 10).map(([id]) => id),
+    // the 5 newest, however old: what a channel that rarely uploads shows on its own page
+    lastIds: [...vids].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id),
   };
 }
 
@@ -540,6 +543,16 @@ function writeStaticTop(file, creators, names) {
   console.log(`Wrote ${top.length} static rows into ${file}`);
 }
 
+// The links to the lists at the bottom of the page. Only the ones with a page made tonight; without any (or without the
+// markers) the page stays as it is.
+function writeListLinks(file, lists) {
+  const html = fs.readFileSync(file, 'utf8'), links = lists.size ? listLinks(lists) : '';
+  if (!links) { console.log(`No lists, so the links to them in ${file} stay as they are`); return; }
+  if (!/<!-- LISTS:START -->[\s\S]*?<!-- LISTS:END -->/.test(html)) { console.log(`No LISTS markers in ${file}, skipping the links to the lists`); return; }
+  const out = html.replace(/(<!-- LISTS:START -->)[\s\S]*?(<!-- LISTS:END -->)/, (_, start, end) => start + links + end);
+  if (out !== html) fs.writeFileSync(file, out);
+}
+
 // ── Main ──────────────────────────────────────────────────
 const readJson = (file, fallback) => { try { return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback; } catch { return fallback; } };
 const writeJson = (file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(data) + '\n'); };
@@ -657,8 +670,8 @@ async function main() {
     const av = s.avatar || c.avatar || avatars[e.id] || '';
     if (av && e.id) avatars[e.id] = packAvatar(av);
     if (s.recent) {
-      const { weekIds, uploadDays, uploadsKnownSince, medianIds, ...r } = s.recent;
-      e.uploadDays = new Set(uploadDays); e.uploadsKnownSince = uploadsKnownSince; e.medianIds = medianIds;
+      const { weekIds, uploadDays, uploadsKnownSince, medianIds, lastIds, ...r } = s.recent;
+      e.uploadDays = new Set(uploadDays); e.uploadsKnownSince = uploadsKnownSince; e.medianIds = medianIds; e.lastIds = lastIds;
       Object.assign(st, r);
       e.weekIds = weekIds;
     }
@@ -812,7 +825,8 @@ async function main() {
   // 4c. Highlights: this week's biggest uploads + the biggest single days in the daily history
   try {
     const weekIds = entries.flatMap((e) => e.weekIds || []);
-    const vids = await videoDetails([...new Set([...weekIds, ...entries.flatMap((e) => e.medianIds || [])])]);
+    const asked = new Set([...weekIds, ...entries.flatMap((e) => e.medianIds || [])]);
+    const vids = await videoDetails([...asked]);
     // views per new video: the median of the channel's last 10 uploads (2+ days old, last 6 months).
     // The median, so one viral video doesn't make the channel look bigger than it is.
     const viewsById = new Map(vids.filter((v) => v.dur > 0).map((v) => [v.v, v.views]));
@@ -824,10 +838,25 @@ async function main() {
       else { e.st.medianViews = null; e.st.medianOf = vs.length; }
     }
     console.log(`Views per new video: worked out for ${withMedian} channels`);
+    // The newest videos of channels that rarely upload, for their profiles. Only an extra: asked for last and kept out of
+    // everything else here, and when YouTube stops answering (or the quota is used up) the update goes on without them.
+    const quiet = [...new Set(entries.flatMap((e) => e.lastIds || []))].filter((id) => !asked.has(id)), missed = new Set(quiet), older = [];
+    try {
+      for (let i = 0; i < quiet.length; i += 50) {
+        const ids = quiet.slice(i, i + 50);
+        older.push(...await videoDetails(ids));
+        for (const id of ids) missed.delete(id);
+      }
+    } catch (err) { console.log(`::warning::${missed.size} videos of channels that rarely upload not read tonight: ${err.message}`); }
+    console.log(`Newest videos of channels that rarely upload: ${older.length} read`);
     // recent videos per channel for the creator profiles (only channels whose uploads were read tonight)
     const byCh = new Map();
-    for (const v of vids) { if (!v.c) continue; if (!byCh.has(v.c)) byCh.set(v.c, []); byCh.get(v.c).push(v); }
-    for (const e of entries) if (e.medianIds || e.weekIds) e.videos = byCh.get(e.id) || [];
+    for (const v of [...vids, ...older]) { if (!v.c) continue; if (!byCh.has(v.c)) byCh.set(v.c, []); byCh.get(v.c).push(v); }
+    for (const e of entries) {
+      if (!e.medianIds && !e.weekIds) continue;
+      // (with nothing at all because of a failure just now, last night's videos stay)
+      if (byCh.has(e.id) || !e.lastIds.some((id) => missed.has(id))) e.videos = byCh.get(e.id) || [];
+    }
     // top 10 of each: posted in the last 24h / 7d × Shorts (3 min or less) / longform. Saved as one list;
     // the site splits it again. Live streams and premieres that haven't started (no length yet) are left out.
     const week = new Set(weekIds);
@@ -898,19 +927,28 @@ async function main() {
     // (when this can't be made, last night's stays: the front page says which day its numbers are from)
     extra('data/front.json', null, () => siteData.writeFront(dataDir, { updatedAt, creators }, readJson(path.join(dataDir, 'milestones.json'), {}), readJson(path.join(dir, 'highlights.json'), {}).topUploads));
     const histories = nights && extra("Each creator's own history (v/)", null, () => siteData.creatorHistories(creators, nights));
-    let pages = [], lists = [];
+    let pages = [], lists = [];   // null: couldn't be made
     if (process.env.SITE_HTML) {
       const site = path.dirname(process.env.SITE_HTML); let profiles;
       try { writeStaticTop(process.env.SITE_HTML, creators, pageNames(rankCreators(creators))); }
       catch (err) { console.log('::warning::Static top 100 skipped:', err.message); }
       try { profiles = writeProfiles(path.join(site, 'v'), entries, now, histories); }
-      catch (err) { console.log('::warning::Profile files skipped:', err.message); }
+      catch (err) {
+        console.log('::warning::Profile files skipped:', err.message);
+        // last night's, for the pages below: some lists go by the videos in them
+        profiles = new Map(entries.filter((e) => CHANNEL_ID.test(e.id || '')).map((e) => [e.id, readJson(path.join(site, 'v', e.id + '.json'), null)]).filter(([, p]) => p));
+      }
       try { pages = writeCreatorPages(path.join(site, 'c'), creators, profiles); }
-      catch (err) { console.log('::warning::Creator pages skipped:', err.message); }
-      try { lists = writeListPages(site, creators); }
-      catch (err) { console.log('::warning::The lists of the biggest creators skipped:', err.message); }
+      catch (err) { pages = null; console.log('::warning::Creator pages skipped:', err.message); }
+      try { lists = writeListPages(site, creators, profiles); }
+      catch (err) { lists = null; console.log('::warning::The lists of creators skipped:', err.message); }
+      const made = new Set((lists || []).filter((p) => !p.hide).map((p) => p.path));
+      try { writeListLinks(process.env.SITE_HTML, new Map([...available(rankCreators(creators), profiles)].filter(([where]) => made.has(where)))); }
+      catch (err) { console.log('::warning::Links to the lists skipped:', err.message); }
     }
-    if (process.env.SITEMAP) writeSitemap(process.env.SITEMAP, [{ path: '', changed: true }, ...lists, ...pages]);
+    if (!process.env.SITEMAP) return;
+    if (pages && lists) writeSitemap(process.env.SITEMAP, [{ path: '', changed: true }, ...lists, ...pages]);
+    else console.log('::warning::Sitemap left as it was: not all of the pages in it could be made');   // (never one without them)
   };
   writeBackup(null);
   writeSite();

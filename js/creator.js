@@ -32,7 +32,7 @@ function renderUploads() {
     return `<div class="up-row"><span class="up-n">${i + 1}</span>
       <a class="up-thumb" href="${esc(url)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${thumbHtml(v.v)}<i>${fmtDur(v.dur)}</i></a>
       <div class="up-info"><a class="up-title" href="${esc(url)}" target="_blank" rel="noopener">${esc(v.t)}</a>
-        <a class="up-ch" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}">${avatarHtml(c)}${esc(c.name)} · ${timeAgo(v.at)}</a></div>
+        <a class="up-ch" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}">${avatarHtml(c)}${esc(c.name)} · ${timeAgo(v.at)}</a></div>
       <div class="up-views">${fmtN(v.views)}<small>views</small></div></div>`;
   }).join('') : `<div class="rev-empty">No ${ups.kind === 'shorts' ? 'Shorts' : 'longform videos'} posted in the ${ups.win === 1 ? 'past 24 hours' : 'past 7 days'}.</div>`;
   $('#up-note').textContent = h?.updatedAt ? `Views as of ${new Date(h.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Shorts = videos 3 minutes or shorter.` : '';
@@ -541,11 +541,8 @@ function setHash(h) {
   const hash = h ? '#' + h : '';
   if (location.hash !== hash || (!hash && location.href.endsWith('#'))) history.replaceState({ view: state.view }, '', hash || location.pathname + location.search);
 }
-// The link to share for a creator: their own page (c/<handle>, which has a preview card) once the nightly job made it
-function creatorLink(c) {
-  const slug = pageSlug(c);
-  return c.medianOf !== undefined && slug ? new URL('c/' + slug, CONFIG.siteUrl).href : CONFIG.siteUrl + '#c=' + encodeURIComponent(creatorKey(c));
-}
+// The link to share for a creator: their own page has a preview card
+const creatorLink = (c) => new URL(creatorHref(c), CONFIG.siteUrl).href;
 
 // Opening a creator from the page adds a step to the tab's history, so the Back button (or a phone's back gesture)
 // closes the window instead of leaving the site. The step remembers which tab is underneath (view), with its settings

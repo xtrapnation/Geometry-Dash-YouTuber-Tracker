@@ -154,7 +154,7 @@ function renderRankings() {
   }
   $('#rk-desc').textContent = desc;
   const jumpy = isSubs && w === 1 && L !== 'uploads' && L !== 'new' ? '<p class="ms-note">YouTube rounds subscriber counts, so daily gains come in jumps. 7 or 28 days is more accurate.</p>' : '';
-  setHtml($('#rk-list'), jumpy + '<div>' + (rows.length ? rows.map(({ c, val, sub }, i) => `<a class="rk-row" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}"><span class="n">${i + 1}</span>${avatarHtml(c)}<span class="nm"><b>${esc(c.name)}</b><small>${sub}</small></span>${val}</a>`).join('')
+  setHtml($('#rk-list'), jumpy + '<div>' + (rows.length ? rows.map(({ c, val, sub }, i) => `<a class="rk-row" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}"><span class="n">${i + 1}</span>${avatarHtml(c)}<span class="nm"><b>${esc(c.name)}</b><small>${sub}</small></span>${val}</a>`).join('')
     : `<div class="empty-note">${L === 'new' ? 'No creators added in the last 28 days (this fills in after the next nightly update).' : `Nothing here for ${wl} yet.`}</div>`) + '</div>');
 }
 
@@ -238,7 +238,7 @@ function renderMovers() {
   $('#movers-all').href = `#rankings?l=gains&k=${kind}&w=${w}`;
   const top = state.creators.filter((c) => !isGone(c)).map((c) => ({ c, d: delta(c) })).filter((x) => x.d != null && x.d > 0)
     .sort((a, b) => b.d - a.d).slice(0, MOVERS_MAX);
-  const html = top.length ? top.map(({ c, d }, i) => `<a class="mover" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}" title="${esc(c.name)}: ${fmtG(d)} ${kind === 'subs' ? 'subscribers' : 'views'} in ${winLabel()}"><span class="mover-rank">#${i + 1}</span>${avatarHtml(c)}<span class="mover-name">${esc(c.name)}</span><span class="pill green">${fmtG(d)}</span></a>`).join('')
+  const html = top.length ? top.map(({ c, d }, i) => `<a class="mover" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}" title="${esc(c.name)}: ${fmtG(d)} ${kind === 'subs' ? 'subscribers' : 'views'} in ${winLabel()}"><span class="mover-rank">#${i + 1}</span>${avatarHtml(c)}<span class="mover-name">${esc(c.name)}</span><span class="pill green">${fmtG(d)}</span></a>`).join('')
     : `<div class="mover-empty">No ${winLabel()} growth data yet. It builds up from the nightly updates.</div>`;
   if (list._html === html) return;   // the same creators and numbers as before
   setHtml(list, html);

@@ -54,7 +54,7 @@ function etaText(days, soon = false, known = true) {
   return { main: `~${fmtDate(when)}`, sub: inTxt + (soon ? ' or sooner' : '') };
 }
 const msPill = (m) => `<span class="ms-pill${GDMilestones.announceable(m) ? '' : ' small'}">${fmtN(m)}</span>`;
-const msWho = (c, sub) => `<a class="ms-who" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}"><span class="ms-rank">#${c._rank ?? '—'}</span>${avatarHtml(c)}<span class="ms-nm"><b>${esc(c.name)}</b><small>${sub}</small></span></a>`;
+const msWho = (c, sub) => `<a class="ms-who" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}"><span class="ms-rank">#${c._rank ?? '—'}</span>${avatarHtml(c)}<span class="ms-nm"><b>${esc(c.name)}</b><small>${sub}</small></span></a>`;
 
 function renderMilestones() {
   if (state.view !== 'milestones') return;
