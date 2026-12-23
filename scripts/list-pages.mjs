@@ -183,10 +183,10 @@ export function writeListPages(site, creators, profiles = new Map()) {
   if (lists.has(TOP_LIST)) write(TOP_LIST, mostSubscribedPage(ctx));
   if (lists.has(SPANISH_LIST)) write(SPANISH_LIST, spanishPage(ctx));
   for (const [where, html] of morePages(ctx)) write(where, html);
-  const made = new Set(out.map((p) => p.path));
+  const made = new Set(out.map((p) => p.path)), known = [...profiles.values()].some((p) => p?.videos?.length);
   // (two lists are made from the profiles: when those couldn't be read, their pages stay as they are)
   if (made.has(TOP_LIST)) for (const [where, lang] of LISTS) {
-    if (!where || made.has(where) || (!profiles.size && [WATCH_LIST, GILLA_LIST].includes(where))) continue;
+    if (!where || made.has(where) || (!known && [WATCH_LIST, GILLA_LIST].includes(where))) continue;
     const old = read(fileOf(where));
     if (old && !/http-equiv="refresh"/.test(old)) { fs.writeFileSync(fileOf(where), forwardPage(where, lang)); console.log(`${where}: not enough creators any more, it goes to the top list now`); }
   }

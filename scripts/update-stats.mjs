@@ -140,8 +140,8 @@ function writeProfiles(dir, entries, now, histories) {
       banner: e.profile ? p.banner : old.banner ?? null,
       // [video id, title, published (ms), views, length (s)], newest first, up to 15
       videos: e.videos
-        ? [...new Map(e.videos.map((v) => [v.v, v])).values()].filter((v) => v.at).sort((a, b) => b.at - a.at).slice(0, 15)
-          .map((v) => [v.v, v.t.slice(0, 120), v.at, v.views, v.dur ?? null])
+        ? [...new Map(e.videos.map((v) => [v.v, v])).values()].filter((v) => v.at).map((v) => [v.v, v.t.slice(0, 120), v.at, v.views, v.dur ?? null])
+          .concat((Array.isArray(old.videos) ? old.videos : []).filter((v) => e.missed?.includes(v?.[0]))).sort((a, b) => b[2] - a[2]).slice(0, 15)
         : old.videos || [],
       videosAt: e.videos ? now : old.videosAt ?? null,
       history: histories?.get(e.id),   // left out if it couldn't be made: the site then uses the full history files
@@ -854,8 +854,8 @@ async function main() {
     for (const v of [...vids, ...older]) { if (!v.c) continue; if (!byCh.has(v.c)) byCh.set(v.c, []); byCh.get(v.c).push(v); }
     for (const e of entries) {
       if (!e.medianIds && !e.weekIds) continue;
-      // (with nothing at all because of a failure just now, last night's videos stay)
-      if (byCh.has(e.id) || !e.lastIds.some((id) => missed.has(id))) e.videos = byCh.get(e.id) || [];
+      e.videos = byCh.get(e.id) || [];
+      e.missed = e.lastIds.filter((id) => missed.has(id));   // (not read because of a failure just now: last night's stay)
     }
     // top 10 of each: posted in the last 24h / 7d × Shorts (3 min or less) / longform. Saved as one list;
     // the site splits it again. Live streams and premieres that haven't started (no length yet) are left out.
