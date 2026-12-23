@@ -62,7 +62,7 @@ ${shortList(only('shorts'), link)}</section></div>
 <p>These are the biggest of the ${full(ranked.length)} channels in the tracker. A channel is in it when Geometry Dash is most of what it uploads, or what it became known for; ones that have stopped stay on the list. The numbers come from YouTube every night. YouTube rounds subscriber counts, so channels that are close together can swap places.</p>
 <p>Is somebody missing? <a class="in" href="${up}#suggest">Suggest a channel</a>.</p>
 <p class="btns"><a class="btn p" href="${up}">Open the tracker<span aria-hidden="true"> →</span></a><a class="btn" href="${up}c/">All ${full(ranked.length)} creators</a><a class="btn" href="${up}${SPANISH_LIST}" hreflang="es" lang="es">En español</a></p>
-<footer>The numbers come from the YouTube Data API. Visits are counted without personal data: <a href="${up}#what-we-count">what we count</a>.</footer>
+<footer>The numbers come from the YouTube Data API. Visits are counted without personal data: <a href="${up}#what-we-count">what we count</a>. Another game: <a href="/gorilla-tag/most-subscribed-gorilla-tag-youtubers/">most subscribed Gorilla Tag YouTubers</a>.</footer>
 </main></body></html>
 `;
 }
@@ -85,7 +85,7 @@ ${shortList(ranked.slice(0, 10), link)}
 <p>El tracker sigue a ${full(ranked.length)} canales de Geometry Dash, y ${full(ours.length)} de ellos son en español. Un canal aparece cuando Geometry Dash es la mayor parte de lo que sube, o aquello por lo que se hizo conocido; los que ya no suben videos siguen en la lista. Los números vienen de YouTube cada noche. YouTube redondea los suscriptores, así que dos canales muy parecidos pueden cambiar de lugar.</p>
 <p>¿Falta alguien? <a class="in" href="${up}#suggest" hreflang="en">Sugiere un canal</a> (en inglés).</p>
 <p class="btns"><a class="btn p" href="${up}" hreflang="en">Abrir el tracker (en inglés)</a><a class="btn" href="${up}${TOP_LIST}" hreflang="en">Top 100 mundial (en inglés)</a></p>
-<footer>Los números vienen de la API de datos de YouTube. Contamos las visitas sin datos personales: <a href="${up}#what-we-count" hreflang="en">qué contamos</a> (en inglés).</footer>
+<footer>Los números vienen de la API de datos de YouTube. Contamos las visitas sin datos personales: <a href="${up}#what-we-count" hreflang="en">qué contamos</a> (en inglés). Otro juego: <a href="/gorilla-tag/es/youtubers-de-gorilla-tag/">youtubers de Gorilla Tag</a>.</footer>
 </main></body></html>
 `;
 }

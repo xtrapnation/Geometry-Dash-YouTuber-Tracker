@@ -923,9 +923,26 @@ const VIS_SRC = { direct: 'Direct / bookmark', google: 'Google', bing: 'Bing', d
   facebook: 'Facebook', instagram: 'Instagram', gdbrowser: 'GDBrowser', 'creator page': 'A creator page on this site',
   milestone: 'A milestone post', ytprofile: 'Your YouTube profile', ytsecond: 'Your second channel' };
 const VIS_LAND = { creators: 'Creators list', 'creator page': "A creator's page", 'all creators': 'List of all creators', 'most subscribed': 'Most subscribed page', spanish: 'Spanish page', 'front page': 'ChannelRanks front page',
-  creator: 'A creator (shared link)', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare',
+  'top list': 'Most subscribed page', creator: 'A creator (shared link)', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare',
   milestones: 'Milestones', favourites: 'Favourites' };
 const VIS_TABS = { creators: 'Creators', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare', milestones: 'Milestones', favourites: 'Favourites' };
+// All trackers on channelranks.com count together. A page of the Gorilla Tag one has "gt " in front of its name.
+const landName = (l) => l === 'front page' || !VIS_LAND[l.replace(/^gt /, '')] ? VIS_LAND[l] || l : `${l.startsWith('gt ') ? 'Gorilla Tag' : 'Geometry Dash'}: ${VIS_LAND[l.replace(/^gt /, '')]}`;
+// …and somebody a visitor looked at can be from another tracker: its list is only fetched when such an id turns up
+const OTHER_TRACKERS = [['/gorilla-tag/', 'Gorilla Tag']];
+let visOthers = null;                                         // channel id → { name, at, game }
+async function loadVisOthers() {
+  visOthers = new Map();
+  await Promise.all(OTHER_TRACKERS.map(async ([at, game]) => {
+    try { const j = await (await fetch(at + 'data/creators.json')).json(); for (const c of GDPack.unpack(j.list, [])) if (c.channelId) visOthers.set(c.channelId, { name: c.name, at, game }); } catch (e) {}
+  }));
+  if (visOthers.size && $('#dlg-visitors').open) renderVisitors();
+}
+function visCreator(id) {
+  const c = findCreator(id); if (c) return `<a href="#c=${esc(c.channelId)}" data-vis-cr>${esc(c.name)}</a>`;
+  if (!visOthers) loadVisOthers();
+  const o = visOthers.get(id); return o ? `<a href="${o.at}#c=${esc(id)}" target="_blank" rel="noopener" title="${o.game}">${esc(o.name)}</a>` : '';
+}
 function visitDetailHtml(rows, bars) {
   const sum = (k) => rows.reduce((a, d) => a + (d[k] || 0), 0);
   const merge = (k) => { const m = {}; for (const d of rows) for (const [n, c] of Object.entries(d[k] || {})) m[n] = (m[n] || 0) + c; return Object.entries(m).sort((a, b) => b[1] - a[1]); };
@@ -943,7 +960,7 @@ function visitDetailHtml(rows, bars) {
     ${visGroup('Traffic', `${visits.toLocaleString()} visit${visits === 1 ? '' : 's'} with detail in this range`, `
       <div class="vis-cols">
         ${card('Where they come from', 'referring site or ?ref= tag', list(merge('src'), (k) => esc(VIS_SRC[k] || k)))}
-        ${card('First page', 'where the visit started', list(merge('land'), (k) => esc(VIS_LAND[k] || k)))}
+        ${card('First page', 'where the visit started', list(merge('land'), (k) => esc(landName(k)), undefined, 16))}
       </div>`)}
     ${visGroup('What visitors do', '', `
       <div class="vis-kpis four">
@@ -956,7 +973,7 @@ function visitDetailHtml(rows, bars) {
         ${card('Tabs used', 'share of visits', list(merge('tabs'), (k) => esc(VIS_TABS[k] || k), pct))}
         ${card('Visit length', '', bars([['under 10 s', lens[0]], ['10 s–1 min', lens[1]], ['1–5 min', lens[2]], ['5–30 min', lens[3]], ['30 min+', lens[4]]]))}
       </div>
-      ${visCard('Most viewed creators', 'creator windows opened, once per visit', `<div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => { const c = findCreator(id); return [c ? `<a href="#c=${esc(id)}" data-vis-cr>${esc(c.name)}</a>` : `<code>${esc(id.slice(0, 10))}…</code>`, n]; })) : '<div class="empty-note">No creators opened yet</div>'}</div>`)}`)}
+      ${visCard('Most viewed creators', 'creator windows opened, once per visit', `<div class="vis-buckets vis-cre">${cre.length ? bars(cre.map(([id, n]) => [visCreator(id) || `<code>${esc(id.slice(0, 10))}…</code>`, n])) : '<div class="empty-note">No creators opened yet</div>'}</div>`)}`)}
     ${visGroup('Audience', '', `
       <div class="vis-cols">
         ${card('Languages', 'browser setting', list(merge('lang'), (k) => esc(langName(k))))}
@@ -970,9 +987,9 @@ const VIS_SHOW = 50;                                          // rows before "Sh
 function visitRowsHtml(rows) {
   const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const tabs = (tb) => Object.entries(VISIT_TABS).filter(([, bit]) => tb & bit).map(([k]) => VIS_TABS[k]).join(', ');
-  const cres = (cv) => (cv || []).map((id) => findCreator(id)).filter(Boolean).map((c) => `<a href="#c=${esc(c.channelId)}" data-vis-cr>${esc(c.name)}</a>`).join(', ');
+  const cres = (cv) => (cv || []).map(visCreator).filter(Boolean).join(', ');
   return rows.map(([v, t, sec, mob, nw, x]) => { const out = vis.out.has(v); return `<tr${out ? ' class="out"' : ''}><td>${when.format(t)}</td><td>${fmtTime(sec)}</td><td><code>#${esc(v.slice(0, 6))}</code>${nw ? ' <span class="vis-new">new</span>' : ''}</td>
-    <td class="opt">${mob ? 'Phone' : 'Desktop'}</td><td>${x ? esc(VIS_SRC[x.r] || x.r) : '–'}</td><td class="opt">${x ? esc(VIS_LAND[x.l] || x.l) : '–'}</td>
+    <td class="opt">${mob ? 'Phone' : 'Desktop'}</td><td>${x ? esc(VIS_SRC[x.r] || x.r) : '–'}</td><td class="opt">${x ? esc(landName(String(x.l))) : '–'}</td>
     <td class="opt vis-wrap">${x ? esc(tabs(x.tb)) || '–' : '–'}</td><td class="vis-wrap">${x ? (x.co ? `${Number(x.co)}${x.cv?.length ? ': ' + cres(x.cv) : ''}` : '0') : '–'}</td><td class="opt">${x?.se ? Number(x.se) : x ? '0' : '–'}</td>
     <td><button class="btn sm ghost" type="button" data-vis-out="${esc(v)}" aria-label="${out ? 'Put back' : 'Remove'} visitor #${esc(v.slice(0, 6))}" title="${out ? 'Put this visitor back' : 'You or a robot? Removes every visit of this visitor'}">${out ? 'Undo' : 'Remove'}</button></td></tr>`; }).join('');
 }

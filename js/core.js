@@ -49,6 +49,7 @@ const YT = 'https://www.googleapis.com/youtube/v3';
 
 // Newest first. The header button shows the first version. date = when it went live (YYYY-MM-DD), shown in the "What's new" list.
 const UPDATES = [
+  { version: '1.9', date: '2026-12-23', text: 'Gorilla Tag has its own tracker now, at channelranks.com/gorilla-tag. The front page searches both games.' },
   { version: '1.8', date: '2026-12-23', text: 'The tracker has its own address: channelranks.com. Old links still work. Favourites are saved in your browser per address, so please add yours again.' },
   { version: '1.7', date: '2026-12-23', text: 'New pages with the most subscribed Geometry Dash YouTubers, in English and in Spanish. Creator pages say from which day their numbers are.' },
   { version: '1.6', date: '2026-12-23', text: 'Loads much faster, especially on phones. Search also finds @handles and names in fancy letters. The Back button closes a creator instead of leaving the site. Better on phones and tablets, with a keyboard and in the light theme. Growth colours that start at 100 subscribers a day, totals that say how many creators they cover, and a page with every creator.' },

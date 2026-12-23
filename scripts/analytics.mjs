@@ -103,9 +103,9 @@ function mergeExtras(old, f) {
     cv: [...new Set([...(old?.cv || []), ...cv])].slice(0, 8), lg: old?.lg || clip(val(f.lg), 12), z: old?.z || clip(val(f.z), 40),
   };
 }
-const TOP = { src: 40, land: 16, tabs: 8, cre: 60, lang: 30, tz: 60 };
-const CUT_TOP = { src: 10, land: 10, tabs: 8, cre: 15, lang: 10, tz: 10 };        // as many as the Visitors window shows
-const MONTH_TOP = { src: 25, land: 16, tabs: 8, cre: 60, lang: 25, tz: 25 };
+const TOP = { src: 40, land: 40, tabs: 8, cre: 60, lang: 30, tz: 60 };
+const CUT_TOP = { src: 10, land: 16, tabs: 8, cre: 15, lang: 10, tz: 10 };        // as many as the Visitors window shows
+const MONTH_TOP = { src: 25, land: 40, tabs: 8, cre: 60, lang: 25, tz: 25 };
 const MAPS = Object.keys(TOP), SUMS = ['visitors', 'visits', 'newVisitors', 'seconds', 'mobile', 'detailed', 'opened', 'searches'];
 const TAB_BITS = { creators: 1, rankings: 2, uploads: 4, compare: 8, milestones: 16, favourites: 32 };
 // (names every JavaScript object already has, like "constructor", would turn the count into text: anyone can put one in a ?ref= link)
