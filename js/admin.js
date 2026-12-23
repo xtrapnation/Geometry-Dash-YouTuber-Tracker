@@ -7,10 +7,7 @@
 function setAdmin(on) {
   state.isOwner = on;
   document.body.classList.toggle('is-admin', on);
-  const b = $('#auth-btn'), link = $('#owner-link');
-  b.textContent = on ? 'Sign out' : 'Sign in';
-  if (on) b.hidden = false;                                   // visitors never see it; where the owner signed in once it stays
-  if (link) link.textContent = on ? 'Sign out' : 'Owner sign-in';
+  signInLabels(on);
   if (!on) return;
   try { localStorage.setItem('gd-notrack', '1'); localStorage.setItem('gd-owner', '1'); } catch (e) {}     // not counted from now on, and the button stays at the top
   excludeThisBrowser().catch(() => {});
@@ -77,8 +74,17 @@ async function signedIn(resp) {
     who = await r.json();
   } catch (e) { ownerSay('Could not verify your account: ' + e.message, 'err'); return; }
   if (!CONFIG.owners.includes(who.sub)) { ownerSay(`Signed in as ${who.name || who.email || 'someone else'}, but this account isn't an owner.`, 'err'); return; }
-  state.token = resp.access_token;
-  state.tokenUntil = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
+  const x = { token: resp.access_token, until: Date.now() + (Number(resp.expires_in) || 3600) * 1000 };
+  try { sessionStorage.setItem(SIGNIN_KEY, JSON.stringify(x)); } catch (e) {}      // (without it a refresh signs you out, that's all)
+  await startOwner(x);
+}
+// After a refresh: carry on with the sign-in this tab had, if it still works. (Google or the database say no if it doesn't.)
+async function resumeSignIn() {
+  const x = savedSignIn(); if (x && !state.isOwner) await startOwner(x, true);
+}
+async function startOwner({ token, until }, resumed = false) {
+  state.token = token;
+  state.tokenUntil = until;
   setAdmin(true);
   const review = loadReviewData(true);
   let problem = null, missing = '';
@@ -87,7 +93,7 @@ async function signedIn(resp) {
   if (problem?.say) ownerSay(problem.say, 'err');
   else if (missing) { showNotice('error', missing); ownerSay(missing, 'err'); }
   else if (problem) ownerSay(`Signed in, but the newest list didn't load. ${loadErrorText(problem)} What you see may be out of date.`, 'err');
-  else if (!unsaved) ownerSay(ownerWindow() ? 'Signed in again. You can carry on.' : 'Signed in. Admin tools are on.', 'ok');
+  else if (!unsaved) { if (!resumed) ownerSay(ownerWindow() ? 'Signed in again. You can carry on.' : 'Signed in. Admin tools are on.', 'ok'); }
   else if (await ownerSave()) ownerSay('Signed in again, and your last change is saved now.', 'ok');
   await review;
   showReviewBadge();
@@ -112,6 +118,7 @@ async function loadNewestList() {
   return has < had * 0.9 ? `Signed in, but the database only has ${has.toLocaleString()} creators and last night it had ${had.toLocaleString()}. If you didn't remove them yourself, don't change anything yet: last night's list is still in backups/tracker-data.json.` : '';
 }
 function signOut() {
+  try { sessionStorage.removeItem(SIGNIN_KEY); } catch (e) {}
   state.token = null;
   setAdmin(false);
   setSync(state.source === 'live' ? 'synced' : 'local');

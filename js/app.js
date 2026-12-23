@@ -144,7 +144,8 @@ async function init() {
   onFirstList();
   state.settled = true;
   if (state.source !== 'none') retryMissingCreator();
-  if (ownerBrowser()) whenIdle(warmOwnerTools);
+  if (savedSignIn()) ownerTools().then(() => resumeSignIn()).catch((e) => { console.warn('Not signed in again:', e); signInLabels(state.isOwner); });
+  else if (ownerBrowser()) { signInLabels(state.isOwner); whenIdle(warmOwnerTools); }
   finishList({ ...got, changed: got.changed || local?.oldFormat });
 }
 
@@ -172,6 +173,16 @@ function forgetDownloads() { try { highlightsP = null; historyP = null; profiles
 // gd-owner: the owner has signed in here (gd-excl: the same, from before that mark existed). gd-notrack doesn't say so,
 // because any visitor can ask not to be counted.
 const ownerBrowser = () => { try { return !!(localStorage.getItem('gd-owner') || localStorage.getItem('gd-excl')); } catch (e) { return false; } };
+// Google's sign-in, kept for this tab only and no longer than it works (an hour), so a refresh or a look at another
+// tracker doesn't sign the owner out. js/admin.js saves it, goes on with it (resumeSignIn) and removes it at sign-out.
+const SIGNIN_KEY = 'gd-owner-signin';
+const savedSignIn = () => { try { const x = JSON.parse(sessionStorage.getItem(SIGNIN_KEY)); return x?.token && Date.now() < x.until - 6e4 ? x : null; } catch (e) { return null; } };
+function signInLabels(on) {
+  const top = $('#auth-btn'), foot = $('#owner-link');
+  top.textContent = on ? 'Sign out' : 'Sign in';
+  if (on) top.hidden = false;                                 // visitors never see it; where the owner signed in once it stays
+  if (foot) foot.textContent = on ? 'Sign out' : 'Owner sign-in';
+}
 let ownerToolsP = null;
 function ownerTools() {
   return ownerToolsP || (ownerToolsP = Promise.all([
@@ -184,11 +195,12 @@ function wireSignIn() {
   // The button at the top is for the owner's browsers; everyone else has a quiet one at the bottom of the page.
   const top = $('#auth-btn'), foot = $('#owner-link');
   top.hidden = !!foot && !ownerBrowser();
+  if (savedSignIn()) { signInLabels(true); warmOwnerTools(); }                  // (the rest follows once the list is there, see init)
   for (const b of [top, foot]) {
     if (!b) continue;
     // start before the click: browsers only let Google's window open for a moment after it
     for (const ev of ['pointerenter', 'focus', 'touchstart']) b.addEventListener(ev, warmOwnerTools, { once: true, passive: true });
-    b.addEventListener('click', () => ownerTools().then(() => (state.isOwner ? signOut() : signIn()),
+    b.addEventListener('click', () => ownerTools().then(() => (state.isOwner || savedSignIn() ? signOut() : signIn()),
       () => toast("Couldn't load the owner tools. Check your connection and try again.", 'err')));
   }
 }
