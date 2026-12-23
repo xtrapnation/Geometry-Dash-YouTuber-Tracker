@@ -8,6 +8,8 @@
 // No cookies, no IP addresses, no personal data: a random id kept in this browser tells repeat visits apart.
 // A visit starts when the page is opened after 30+ minutes away, so refreshing doesn't count as a new visit.
 // Time is only counted while the tab is in front and being used (a click, scroll or key in the last 2 minutes).
+// Nothing is sent before the first click, tap, key or mouse movement: robots that only open the page don't do any of
+// those, and each of them would be one more new visitor.
 // Each visit sends a small record when it starts and again when the tab is hidden or closed; the nightly job
 // adds them up (scripts/analytics.mjs). Your own visits aren't counted once you've signed in on that browser.
 // Besides time, a visit records: where it came from (the referring site's name only, or a ?ref= tag on the link),
@@ -82,15 +84,16 @@ function startVisitCounting() {
   const GAP = 30 * 60e3, TICK = 5e3;
   const rnd = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 20);
   let vid = localStorage.getItem('gd-vid');
-  const firstEver = !vid;
+  const before = loadVisit(), firstEver = !vid || !!(before?.hold && before.nw);      // (hold: here before, but never counted)
   // (a new visitor whose id can't be kept isn't counted: they'd look like somebody new every time)
   if (!vid) try { vid = rnd(); localStorage.setItem('gd-vid', vid); } catch (e) { return; }
   // until the Firestore rule allows the extra fields, fall back to the basic record (checked again after a day)
   const basicOnly = () => { const t = Number(localStorage.getItem('gd-vbasic') || 0); return t && Date.now() - t < 864e5; };
   const post = (id, fields) => fetch(`${VISITS_URL}?documentId=${id}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+  let waiting = !!before?.hold;                           // for the first sign of a person
   const send = (v) => {
     const xs = JSON.stringify(v.x || null);
-    if (v.n > 40 || (v.sent === Math.round(v.active) && v.sx === xs) || localStorage.getItem('gd-notrack')) return;
+    if (v.hold || v.n > 40 || (v.sent === Math.round(v.active) && v.sx === xs) || localStorage.getItem('gd-notrack')) return;
     const n = v.n++; v.sent = Math.round(v.active); v.sx = xs; saveVisit(v);
     const base = { v: { stringValue: vid }, s: { stringValue: v.id }, t: { integerValue: String(v.start) }, d: { integerValue: String(Math.round(v.active)) },
       n: { integerValue: String(n) }, m: { booleanValue: matchMedia('(pointer: coarse)').matches }, nw: { booleanValue: !!v.nw } };
@@ -109,7 +112,7 @@ function startVisitCounting() {
     const x = { r: visitSource(), l: land, tb: 0, co: 0, se: 0, cv: [], lg: (navigator.language || '').slice(0, 12), z: z.slice(0, 40) };
     if (early) { x.tb = early.tb; x.co = early.co; x.se = early.se; x.cv = early.cv.slice(0, 8); }
     x.tb |= VISIT_TABS[land] || 0;
-    const v = { id: rnd(), start: now, last: now, active: 0, n: 0, sent: -1, nw, x }; saveVisit(v); send(v); return v;
+    const v = { id: rnd(), start: now, last: now, active: 0, n: 0, sent: -1, nw, x, hold: true }; saveVisit(v); waiting = true; return v;
   };
   // what counts as seen when a visit starts here: the tab that's showing, or the creator whose page it is
   const seen = () => { const x = { tb: 0, co: 0, se: 0, cv: [] }; if (!visitPage) visitApply(x, 'view', state.view); else if (visitCreator) visitApply(x, 'creator', visitCreator); return x; };
@@ -131,7 +134,14 @@ function startVisitCounting() {
   } catch (e) {}
   visitOn = true;
   let lastInput = Date.now();
-  const touch = () => { lastInput = Date.now(); };
+  let lastReal = 0;                                       // the last sign of a person (a script can scroll the page too)
+  const count = (cur) => { waiting = false; if (cur?.hold) { delete cur.hold; saveVisit(cur); send(cur); } };
+  const touch = (e) => {
+    lastInput = Date.now();
+    if (!e?.isTrusted || e.type === 'scroll') return;
+    lastReal = lastInput;
+    if (waiting) count(loadVisit());
+  };
   for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart']) addEventListener(ev, touch, { passive: true, capture: true });
   // Active time is measured exactly (not in whole ticks): from `mark` to now while the tab is in front,
   // stopping 2 minutes after the last input. Leaving the page adds the part since the last tick.
@@ -141,7 +151,7 @@ function startVisitCounting() {
     const until = Math.min(now, lastInput + 120e3);
     let cur = loadVisit();
     if (until > mark) {
-      if (!cur || now - cur.last > GAP) cur = begin(now, false, seen());   // back after a long break with the tab still open
+      if (!cur || now - cur.last > GAP) { cur = begin(now, false, seen()); if (now - lastReal < 120e3) count(cur); }   // back after a long break with the tab still open
       cur.active += (until - mark) / 1000; cur.last = now; saveVisit(cur);
     }
     mark = now;

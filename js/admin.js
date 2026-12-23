@@ -22,13 +22,14 @@ async function excludeThisBrowser() {
 }
 // Puts a visitor on that list or takes them off it. One at a time: each change starts from the list as the last one left it.
 let excluding = Promise.resolve();
-function saveExclude(vid, out) {
+function saveExclude(vids, out) {
+  vids = [].concat(vids);
   const go = async () => {
     const url = `${FS_ROOT}/tracker/analytics`, r = await ownerFetch(`${url}?mask.fieldPaths=exclude`);
     if (!r.ok && r.status !== 404) return false;
     const cur = r.ok ? ((await r.json()).fields?.exclude?.arrayValue?.values || []).map((x) => x.stringValue).filter(Boolean) : [];
-    if (cur.includes(vid) === out) return true;
-    const list = (out ? [...cur, vid].slice(-500) : cur.filter((x) => x !== vid)).map((x) => ({ stringValue: x }));
+    if (vids.every((v) => cur.includes(v) === out)) return true;
+    const list = (out ? [...new Set([...cur, ...vids])].slice(-2000) : cur.filter((x) => !vids.includes(x))).map((x) => ({ stringValue: x }));
     return (await ownerFetch(`${url}?updateMask.fieldPaths=exclude`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { exclude: { arrayValue: { values: list } } } }) })).ok;
   };
   return (excluding = excluding.then(go, go));
@@ -671,6 +672,21 @@ async function removeVisitor(id, out) {
   vis.said = !ok ? ["Couldn't save that, so nothing changed. Try again.", 'err'] : [out ? `✓ Removed ${who} (${n} visit${n === 1 ? '' : 's'}). The totals follow at the next count.` : `✓ ${who} is back`, 'ok'];
   const line = $('#vis-said'); if (line) [line.textContent, line.className] = vis.said;
 }
+// Visitors who came straight here, were gone within 20 seconds and opened nothing, every time: nearly always robots
+function quickVisitors(A) {
+  const by = new Map(); for (const r of Object.values(A.raw || {})) by.set(r[0], [...(by.get(r[0]) || []), r]);
+  const quick = ([, , sec, , , x]) => !!x && x.r === 'direct' && sec < 20 && !x.co && !x.se && !(x.tb & (x.tb - 1));
+  return [...by].filter(([id, rows]) => !A.visitors?.[id] && rows.every(quick)).map(([id]) => id);
+}
+async function removeQuick() {
+  if (!requireOwner() || !vis.A) return;
+  const ids = quickVisitors(vis.A); if (!ids.length) return;
+  if (!confirm(`Remove ${ids.length} visitor${ids.length === 1 ? '' : 's'} from the numbers? They came straight to the site, stayed under 20 seconds and opened nothing.`)) return;
+  let ok = false; try { ok = await saveExclude(ids, true); } catch (e) {}
+  if (ok) for (const id of ids) { if (!vis.out.has(id)) vis.out.set(id, takeOut(vis.A, id)); vis.excl.add(id); }
+  vis.said = ok ? [`✓ Removed ${ids.length} visitor${ids.length === 1 ? '' : 's'}. The totals follow at the next count.`, 'ok'] : ["Couldn't save that, so nothing changed. Try again.", 'err'];
+  visPeopleFor = null; if ($('#dlg-visitors').open) renderVisitors();
+}
 async function openVisitors() {
   if (!requireOwner()) return;
   $('#dlg-visitors').showModal();
@@ -1003,8 +1019,10 @@ function visitRowsHtml(rows) {
 function recentVisitsHtml(A) {
   const rows = vis.recent = [...Object.values(A.raw || {}), ...[...vis.out.values()].flatMap((x) => Object.values(x.raw))].sort((a, b) => b[1] - a[1]), rest = !vis.all && rows.length > VIS_SHOW;
   if (!rows.length) return '';
+  const quick = quickVisitors(A).length;
   return `
     <div class="vis-card"><div class="vis-ch"><h4>Recent visits</h4><span id="vis-said" role="status" class="${vis.said?.[1] || ''}">${vis.said ? esc(vis.said[0]) : 'last 3 days · your time · active = tab in front and in use'}</span></div>
+    ${quick ? `<button class="btn sm" type="button" id="vis-quick" title="They came straight to the site, stayed under 20 seconds and opened nothing. Those are nearly always robots.">Remove ${quick.toLocaleString()} likely robot${quick === 1 ? '' : 's'}</button>` : ''}
     <div class="vis-recent"><table class="vis-table"><thead><tr><th>Started</th><th>Active</th><th>Visitor</th><th class="opt">Device</th><th>From</th><th class="opt">First page</th><th class="opt">Tabs</th><th>Creators opened</th><th class="opt">Searches</th><th><span class="sr-only">Remove</span></th></tr></thead>
       <tbody>${visitRowsHtml(rest ? rows.slice(0, VIS_SHOW) : rows)}</tbody></table></div>
     ${rest ? `<button class="btn sm" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString()} visits</button>` : ''}</div>`;
@@ -1397,6 +1415,7 @@ function wireOwner() {
   on('#vis-body', 'click', (e) => {
     if (e.target.closest('[data-vis-cr]')) { $('#dlg-visitors').close(); return; }
     if (e.target.closest('#vis-more-btn')) { showAllVisits(); return; }
+    const quick = e.target.closest('#vis-quick'); if (quick) { whileBusy(quick, removeQuick); return; }
     const gone = e.target.closest('[data-vis-out]'); if (gone) { removeVisitor(gone.dataset.visOut, gone.textContent !== 'Undo'); return; }
     const day = e.target.closest('#vis-days button'), range = e.target.closest('#vis-range button');
     if (day) { vis.day = day.dataset.d === 'typ' ? 'typ' : Number(day.dataset.d); $('#vis-hourly').innerHTML = visHourlyHtml(vis.A, vis.typical); }
