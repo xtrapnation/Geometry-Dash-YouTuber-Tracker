@@ -357,7 +357,7 @@ function wire() {
   }));
   $('#m-sort').addEventListener('change', (e) => {
     state.sortKey = e.target.value;
-    state.sortDir = state.sortKey === 'name' ? 1 : -1;
+    state.sortDir = firstDir(state.sortKey);
     render();
   });
   $('#m-dir').addEventListener('click', () => { state.sortDir *= -1; render(); });
@@ -408,7 +408,7 @@ function wire() {
     const th = e.target.closest('th[data-sort]'); if (!th) return;
     const k = th.dataset.sort;
     if (state.sortKey === k) state.sortDir *= -1;
-    else { state.sortKey = k; state.sortDir = (k === 'name' || k === 'rank' || k === 'uploading') ? 1 : -1; }
+    else { state.sortKey = k; state.sortDir = firstDir(k); }
     render();
   });
   $('#tbody').addEventListener('click', (e) => {

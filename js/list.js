@@ -102,6 +102,8 @@ function clearFilters() {
 // Defaults are left out to keep links short. Favourites stay out: they're saved per browser.
 const SORT_KEYS = ['rank', 'name', 'subscribers', 'totalViews', 'medianViews', 'videoCount', 'recent', 'subGrowth', 'viewGrowth', 'uploading'];
 const SORT_LABEL = { rank: 'rank', name: 'name', subscribers: 'subscribers', totalViews: 'views', medianViews: 'views per new video', videoCount: 'uploads', recent: 'recent uploads', subGrowth: 'sub growth', viewGrowth: 'view growth', uploading: 'upload status' };
+// Which way a column sorts at first: A to Z, #1 first and active first, but the biggest number first
+const firstDir = (k) => (k === 'name' || k === 'rank' || k === 'uploading' ? 1 : -1);
 // Safari allows 100 address changes in 30 seconds and gives an error after that, so while a slider is dragged
 // or someone is typing the address follows about 3 times a second (syncUrlSoon). A few clicks in a row go right away.
 let urlAt = 0, urlTimer = 0;   // urlAt moves up 350 ms with every change; it may be 4 changes ahead of the clock
