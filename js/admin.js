@@ -397,18 +397,26 @@ async function fetchReviewData() {
     file('the channels that may not be GD any more', CONFIG.driftUrl),
     file('the labels that look wrong', CONFIG.labelsUrl),
     mine('the ones you dismissed before', `${FS_URL}?mask.fieldPaths=reviewDismissed`),
-    mine("visitors' suggestions", `${FS_ROOT}/suggestions?pageSize=300`),
+    mine("visitors' suggestions", `${SUGGESTIONS}?pageSize=300`),
   ]);
   if (cands) rev.found = cands.candidates || [];
   if (changes) rev.changes = changes.changes || [];
   if (drift) rev.flagged = drift.flagged || [];
   if (labels) rev.doubts = labels.labels || [];
   if (dis) rev.dismissed = new Set(fromFs(dis.fields?.reviewDismissed) || []);
-  if (sugg) rev.suggested = (sugg.documents || []).map((d) => ({ name: d.name, at: d.createTime, ...fromFs({ mapValue: { fields: d.fields || {} } }) }));
+  if (sugg) rev.suggested = (sugg.documents || []).map(readSuggestion);
   rev.missing = missing; rev.loaded = true;
   sortReview();
   return rev;
 }
+// Anyone can send a suggestion, so only the two texts the form has are taken from it, and one is deleted by its own place in the
+// database: never by something that stands in it, and never anything outside the suggestions.
+const SUGGESTIONS = `${FS_ROOT}/suggestions`;
+const readSuggestion = (d) => {
+  const text = (k, max) => { const v = d.fields?.[k]?.stringValue; return typeof v === 'string' ? v.trim().slice(0, max) : ''; };
+  return { name: d.name, at: d.createTime, url: text('url', 200), note: text('note', 300) };
+};
+const isSuggestion = (name) => { const at = SUGGESTIONS.slice(SUGGESTIONS.indexOf('projects/')) + '/'; return typeof name === 'string' && name.startsWith(at) && name.length > at.length && !name.slice(at.length).includes('/'); };
 // What's still waiting, compared with the list as it is now: no channels that are tracked already or that you dismissed.
 // Without the dismissed list everything you ever dismissed would look new, so then nothing is offered.
 function sortReview() {
@@ -454,7 +462,7 @@ function reviewHtml() {
       <div class="rev-sets"><select data-f="type" aria-label="Type"><option value="regular"${c.type !== 'shorts' ? ' selected' : ''}>Longform</option><option value="shorts"${c.type === 'shorts' ? ' selected' : ''}>Shorts</option></select>
         <input data-f="language" list="lang-list" value="${esc(c.language || 'English')}" aria-label="Language">${uplSelect('auto')}</div></div>`;
   }).join('');
-  const pend = rev.pending.map((p) => `<div class="rev-change"><span class="what">${typed(p.url)}${p.note ? ` · “${esc(p.note)}”` : ''}</span><span class="day">${timeAgo(p.at)}</span><button class="btn sm" type="button" data-del-sugg="${esc(p.name)}">Dismiss</button></div>`).join('');
+  const pend = rev.pending.map((p) => `<div class="rev-change"><span class="what">${p.url ? typed(p.url) : '<span>(no link in it)</span>'}${p.note ? ` · “${esc(p.note)}”` : ''}</span><span class="day">${timeAgo(p.at)}</span><button class="btn sm" type="button" data-del-sugg="${esc(p.name)}">Dismiss</button></div>`).join('');
   const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   rev.shown = rev.all ? rev.changes : rev.changes.slice(0, REV_CHANGES);
   const changes = rev.shown.map((x, i) => {
@@ -614,11 +622,9 @@ async function labelKeep(channelId) {
   renderReview();
 }
 async function deleteSuggestion(name) {
-  if (!requireOwner()) return;
-  // (a name with a % sign or the like, from an old link, doesn't work in an address: that one goes in the request's body)
-  const res = await (/[%?#\\]/.test(name)
-    ? ownerFetch(`${FS_ROOT}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ delete: name }] }) })
-    : ownerFetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE' })).catch(() => null);
+  if (!requireOwner() || !isSuggestion(name)) return;
+  // (the name goes in the request's body: in an address, some characters would make it point somewhere else)
+  const res = await ownerFetch(`${FS_ROOT}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ delete: name }] }) }).catch(() => null);
   if (!res?.ok) { if (state.token) ownerSay("Couldn't remove that suggestion.", 'err'); return; }
   rev.suggested = rev.suggested.filter((p) => p.name !== name);
   renderReview();

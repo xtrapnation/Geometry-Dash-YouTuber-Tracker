@@ -21,6 +21,7 @@ import path from 'node:path';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+const SUGGESTIONS = `${ROOT}/suggestions`;
 const YT_KEY = process.env.YT_API_KEY, CLEAR = process.argv.includes('--clear');
 if (!YT_KEY && !CLEAR) { console.error('YT_API_KEY is not set (add it as a GitHub secret).'); process.exit(1); }
 const YT = 'https://www.googleapis.com/youtube/v3';
@@ -243,9 +244,12 @@ async function main() {
   };
   const NOT_FOUND = "couldn't find this channel on YouTube";
   let sugg = { documents: [] };
-  if (sa) sugg = await (await fetch(`${ROOT}/suggestions?pageSize=300`, { headers: auth })).json();
+  if (sa) sugg = await (await fetch(`${SUGGESTIONS}?pageSize=300`, { headers: auth })).json();
   for (const d of sugg.documents || []) {
-    const s = { ...fromFs({ mapValue: { fields: d.fields || {} } }), name: d.name, at: d.createTime };
+    // anyone can send one, so only the two texts the site's form has are taken from it
+    const text = (k, max) => { const v = d.fields?.[k]?.stringValue; return typeof v === 'string' ? v.trim().slice(0, max) : ''; };
+    const s = { url: text('url', 200), note: text('note', 300), name: d.name, at: d.createTime };
+    if (!s.url) { done.push(s.name); continue; }          // not from the form: nothing to check
     open.set(s.name, s);
     let id = null;
     try { id = await channelFromUrl(s.url); } catch (e) { if (e.fatal) throw e; continue; }
@@ -361,11 +365,10 @@ async function main() {
   if (HANDLED) fs.writeFileSync(HANDLED, JSON.stringify(done)); else await clear(done, auth);
 }
 
-// (a name with a % sign, from an old link, doesn't work in an address and would never get deleted: it goes in the request's body)
+// Only suggestions, and with the name in the request's body: in an address, some characters would make it point somewhere else
+const isSuggestion = (name) => { const at = SUGGESTIONS.slice(SUGGESTIONS.indexOf('projects/')) + '/'; return typeof name === 'string' && name.startsWith(at) && name.length > at.length && !name.slice(at.length).includes('/'); };
 async function clear(names, auth) {
-  for (const name of names) await (/[%?#\\]/.test(name)
-    ? fetch(`${ROOT}:commit`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ delete: name }] }) })
-    : fetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE', headers: auth })).catch(() => {});
+  for (const name of names.filter(isSuggestion)) await fetch(`${ROOT}:commit`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ delete: name }] }) }).catch(() => {});
 }
 async function clearHandled() {
   if (!HANDLED || !fs.existsSync(HANDLED)) { console.log('No suggestions to clear'); return; }
