@@ -16,7 +16,14 @@
   who = who.replace(/\.html$/i, '');
   isId = /^UC[\w-]{22}$/.test(who);
   if (!isId) who = who.toLowerCase();
-  if (who && home + 'c/' + encodeURIComponent(who) !== location.pathname) location.replace(home + 'c/' + encodeURIComponent(who));
+  if (!isId) who = who.replace(/\.+$/, '');
+  if (who && home + 'c/' + encodeURIComponent(who) !== location.pathname) {
+    // (where the visitor came from goes along, see js/visits.js)
+    var q = location.search, from = '';
+    try { from = new URL(document.referrer).hostname; } catch (e) {}
+    if (from && from !== location.hostname && !/[?&](ref|utm_source)=/.test(q)) q += (q ? '&' : '?') + 'ref=' + encodeURIComponent(from.replace(/^www\./, '').slice(0, 40));
+    location.replace(home + 'c/' + encodeURIComponent(who) + q + location.hash);
+  }
 </script>
 <style>
 :root{color-scheme:dark;--bg:#060a10;--s2:#18222f;--l:#1d2938;--t:#e8eef7;--m:#a9b5c7;--a:#6ad8f7;--b:#29c2ee;--bt:#03202b}
