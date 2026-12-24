@@ -80,6 +80,8 @@ body.is-admin .col-recent { width: var(--w-recent); } body.is-admin .col-g1 { wi
 .check input { width: 16px; height: 16px; accent-color: var(--accent); }
 @media (max-width: 480px) { #dlg-edit .form label:has(select) { grid-column: 1 / -1; } }  /* so "Inactive (set by hand)" fits */
 #dlg-manage { width: min(920px, calc(100vw - 32px)); }
+/* the buttons and the message beside them stay in view: whether something was saved is said there */
+:is(#dlg-edit, #dlg-manage, #dlg-review) .dlg-foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface); }
 .json { width: 100%; height: min(56vh, 520px); resize: vertical; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg); color: var(--green); font: 12px/1.55 ui-monospace, 'Cascadia Code', Consolas, monospace; padding: 14px; }
 
 /* ═══════════════ REVIEW ═══════════════ */
