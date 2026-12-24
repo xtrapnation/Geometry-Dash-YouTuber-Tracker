@@ -448,9 +448,9 @@ function wire() {
     }
   }, true);
 
-  // dialogs: a click next to one closes it, and any button with data-open-dialog="its-id" opens it
+  // dialogs: a click next to one closes it (not the second one of a double-click on the button that opened it), and any button with data-open-dialog="its-id" opens it
   $$('dialog').forEach((d) => {
-    d.addEventListener('click', (e) => { if (clickedBeside(d, e) || e.target.closest('[data-close]')) d.close(); });
+    d.addEventListener('click', (e) => { if ((e.detail < 2 && clickedBeside(d, e)) || e.target.closest('[data-close]')) d.close(); });
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-open-dialog]'), d = b && document.getElementById(b.dataset.openDialog);
@@ -519,8 +519,8 @@ function wire() {
   segPick('#cr-vtab', (b) => { cr.vtab = b.dataset.v; renderCreatorVideos(); });
   segPick('#cr-metric', (b) => { cr.metric = b.dataset.m; renderCreatorChart(); });
   segPick('#cr-range', (b) => { cr.range = b.dataset.r; renderCreatorChart(); });
-  segPick('#cmp-metric', (b) => { cmp.metric = b.dataset.m; renderCompareChart(); });
-  segPick('#cmp-range', (b) => { cmp.range = b.dataset.r; renderCompareChart(); });
+  segPick('#cmp-metric', (b) => { cmp.metric = b.dataset.m; setHash(viewHash()); renderCompareChart(); });
+  segPick('#cmp-range', (b) => { cmp.range = b.dataset.r; setHash(viewHash()); renderCompareChart(); });
   $('#cmp-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; const n = Number(b.dataset.rm); cmp.list = cmp.list.filter((c, i) => i !== n); renderCompare(); });
   const cmpAdd = (key) => { const c = findCreator(key); if (c && cmp.list.length < 4 && !cmp.list.includes(c)) { cmp.list = [...cmp.list, c]; renderCompare(); } $('#cmp-input').value = ''; $('#cmp-sugg').classList.remove('open'); $('#cmp-input').focus(); };
   $('#cmp-input').addEventListener('input', compareSuggest);
@@ -539,7 +539,8 @@ function wire() {
   });
   // (both: when the ?… part of the address changes too, going back or forward only says "popstate". "hashchange" comes a
   // moment later: when the address has changed again by then, it's about a place that was already left)
-  addEventListener('popstate', () => { routeHash(); syncUrl(); });      // (syncUrl: the address says which search and filters are on now)
+  // (the windows without an address of their own don't stay open over another tab. The owner's do: there may be typing in them)
+  addEventListener('popstate', () => { for (const id of ['legend', 'suggest', 'privacy']) $('#dlg-' + id).close(); routeHash(); syncUrl(); });      // (syncUrl: the address says which search and filters are on now)
   addEventListener('hashchange', (e) => { if (e.newURL === location.href) routeHash(); });
   updateFavBtn();
   // suggest
