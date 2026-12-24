@@ -894,7 +894,7 @@ async function main() {
 
   // Smaller files that only the website uses (scripts/site-data.mjs). They're extras: when one can't be made, the
   // run's page says so and that file is removed, so the site uses the full ones in backups/ instead (slower, but
-  // never out of date). The update itself always goes on.
+  // never out of date) or, for the few without a full one, last night's stays. The update itself always goes on.
   const siteDir = process.env.SITE_HTML && BACKUP_PATH ? path.dirname(process.env.SITE_HTML) : null, dataDir = siteDir && path.join(siteDir, 'data');
   let siteData = null, siteDataError = null;
   if (siteDir) try { siteData = await import('./site-data.mjs'); } catch (err) { siteDataError = err; }
@@ -902,7 +902,7 @@ async function main() {
     if (!siteDir) return null;
     try { if (siteDataError) throw siteDataError; return make(); }
     catch (err) {
-      console.log(`::warning::${what} not made tonight, the site uses the full files instead: ${String(err?.message ?? err).split('\n')[0]}`);
+      console.log(`::warning::${what} not made tonight, the site uses last night's or the full files instead: ${String(err?.message ?? err).split('\n')[0]}`);
       if (file) try { fs.rmSync(path.join(dataDir, file), { force: true }); } catch { /* nothing there */ }
       return null;
     }
@@ -922,8 +922,9 @@ async function main() {
   const writeSite = () => {
     extra('data/avatars.json', 'avatars.json', () => siteData.writePictures(dataDir, { updatedAt, creators }));
     // (read back from the files written above, so running scripts/site-data.mjs by hand gives exactly the same result)
-    const nights = extra('The history for the website', 'milestones.json', () => siteData.readHistory(dir));
-    if (nights) extra('data/milestones.json', 'milestones.json', () => siteData.writeMilestones(dataDir, creators, nights));
+    // (when the milestones can't be made, last night's stay: older ones can't be worked out again from the history)
+    const nights = extra('The history for the website', null, () => siteData.readHistory(dir));
+    if (nights) extra('data/milestones.json', null, () => siteData.writeMilestones(dataDir, creators, nights));
     // (when this can't be made, last night's stays: the front page says which day its numbers are from)
     extra('data/front.json', null, () => siteData.writeFront(dataDir, { updatedAt, creators }, readJson(path.join(dataDir, 'milestones.json'), {}), readJson(path.join(dir, 'highlights.json'), {}).topUploads));
     const histories = nights && extra("Each creator's own history (v/)", null, () => siteData.creatorHistories(creators, nights));
