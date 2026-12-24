@@ -87,18 +87,27 @@ export function creatorHistories(creators, { daily, weekly, fixes }) {
 
 // The newest milestones, newest first: [[channel id, milestone, day], …]. Only a new highest count can pass one, so
 // dipping under and back over doesn't count twice. Keeps enough for the list with all sizes and the 50K+ list.
-export function recentMilestones(creators, { daily, weekly }, keep = 150) {
+// before: the events in last night's file. The daily history only goes back 35 days, and after that there's one snapshot
+// a week: worked out again from those, a milestone would get a later day or disappear. So one that was found keeps its day.
+export function recentMilestones(creators, { daily, weekly }, before = [], keep = 150) {
   const days = Object.keys(daily).sort(), weeks = Object.keys(weekly).sort();
   const nights = [...weeks.filter((d) => !days.length || d < days[0]).map((d) => [d, weekly[d]]), ...days.map((d) => [d, daily[d]])];
-  const events = [];
+  const events = [], found = new Map();       // channel id → milestone → day
+  // (a full list: the ones that fell off its end can't come back a few days later than they were)
+  const full = before.length >= keep ? before.reduce((d, e) => (e[2] < d ? e[2] : d), '9999') : '', end = full && new Date(Date.parse(full) + 7 * 864e5).toISOString().slice(0, 10);
+  for (const [id, m, day] of before) { if (!found.has(id)) found.set(id, new Map()); found.get(id).set(m, day); }
   for (const c of creators) {
     if (!c.channelId || isGone(c)) continue;
+    const had = found.get(c.channelId) || new Map(), now = new Map();
     let high = null;
     for (const [day, snap] of nights) {
       const subs = snap[c.channelId]?.[0]; if (subs == null) continue;
-      if (high != null && subs > high) for (const m of GDMilestones.crossed(high, subs, { small: true })) events.push([c.channelId, m, day]);
+      if (high != null && subs > high) for (const m of GDMilestones.crossed(high, subs, { small: true })) now.set(m, day);
       if (high == null || subs > high) high = subs;
     }
+    // (days that are still in the daily history are worked out again, in case it was corrected)
+    for (const [m, day] of had) if (!days.length || day <= days[0]) now.set(m, day);
+    for (const [m, day] of now) if (day >= end || had.has(m)) events.push([c.channelId, m, day]);
   }
   events.sort((a, b) => (a[2] === b[2] ? b[1] - a[1] : a[2] < b[2] ? 1 : -1));
   const big = new Set(events.filter((e) => GDMilestones.announceable(e[1])).slice(0, keep));
@@ -131,7 +140,10 @@ export function writePictures(dataDir, { updatedAt, creators }) {
   return writeFile(path.join(dataDir, 'avatars.json'), { updatedAt, pics: creators.map((c) => (c.avatar ? packAvatar(c.avatar) : 0)) });
 }
 export function writeMilestones(dataDir, creators, history) {
-  return writeFile(path.join(dataDir, 'milestones.json'), recentMilestones(creators, history));
+  const file = path.join(dataDir, 'milestones.json');
+  let before = [];
+  try { before = JSON.parse(fs.readFileSync(file, 'utf8')).events.filter((e) => Array.isArray(e) && e.length === 3); } catch { /* the first time */ }
+  return writeFile(file, recentMilestones(creators, history, before));
 }
 
 // data/front.json and data/names.json. A page name of '' means the creator has no page of their own.
