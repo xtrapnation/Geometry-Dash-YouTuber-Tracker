@@ -370,15 +370,17 @@ function loadHistory(file, backupPath) {
 // Neither is real growth. Going through the daily history for one channel:
 //  • a drop day counts as a typical day for that channel (the median of its normal days), and the views
 //    taken away are remembered;
-//  • a big one-day jump (3× a typical day and 10K+) has the remembered views taken off it first;
+//  • a big one-day jump (3× a typical day and 10K+) has the remembered views taken off it first, but never the views
+//    its recent videos got that day (videoGain): those are real;
 //  • a very big one-day jump (8× typical, 50K+) on a day with no upload in the 4 days before, that falls back
 //    the next day, is videos being made public again: only a typical day counts.
 // A video going viral ramps up over several days, so it isn't caught by the last rule.
 // before = what this returned last night. The history only goes back 35 days. Corrections from before that are kept as they
 // are (the weekly part of the graphs and the 28 days before the last 28 need them), and a day on which videos came back
 // stays corrected when the day they were hidden is too long ago to see.
+// gained = { day: views the recent videos got }, where that's known.
 // Returns { day: [shownGain, rawGain, kind] } for the days that were changed.
-function viewFixes(days, vals, uploadDays, knownSince, before = {}) {
+function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {}) {
   const raw = [];
   for (let k = 1; k < days.length; k++) {
     const a = vals[k - 1], b = vals[k];
@@ -396,18 +398,29 @@ function viewFixes(days, vals, uploadDays, knownSince, before = {}) {
     const day = days[k + 1];
     if (g < 0) { hidden += med - g; fixes[day] = [med, g, 'drop']; return; }
     if (g <= Math.max(3 * med, 10000)) return;
-    let back = Math.min(g - med, hidden), kind = 'back';
+    const most = Math.max(0, g - Math.max(med, gained[day] || 0));     // (what can be videos made public again)
+    let back = Math.min(most, hidden), kind = 'back';
     const next = raw[k + 1], was = before[day];
     const quiet = day > knownSince ? ![0, 1, 2, 3, 4].some((n) => uploadDays.has(shiftDay(day, n))) : was?.[2] === 'relist';
     if (quiet && g > Math.max(8 * med, 50000) && next != null && next < 3 * med + 1000) { back = g - med; kind = 'relist'; }
     else if (was?.[2] === 'back') {
-      const more = Math.max(0, Math.min(g - med, was[1] - was[0], back + older) - back);
+      const more = Math.max(0, Math.min(most, was[1] - was[0], back + older) - back);
       back += more; older -= more;
     }
     if (back > 0) { hidden = Math.max(0, hidden - back); fixes[day] = [g - back, g, kind]; }
   });
   return fixes;
 }
+
+// The views a channel's recent videos got since last night. videos: tonight's · old: last night's v/<channel id>.json.
+// One that came out since then counts in full. An older one that wasn't there last night was made public again: not counted.
+function videoGain(videos, old, today) {
+  if (!videos || !Array.isArray(old?.videos) || !old.videosAt || pacificDay(old.videosAt) !== shiftDay(today, 1)) return 0;
+  const was = new Map(old.videos.map((v) => [v[0], v[3]]));
+  return Math.max(0, [...new Map(videos.map((v) => [v.v, v])).values()].reduce((sum, v) => sum + (was.has(v.v) ? v.views - was.get(v.v) : v.at > old.videosAt ? v.views : 0), 0));
+}
+// The same for three channels from before this was kept, worked out from the older v/ files (no longer needed from February 2027)
+const PAST_GAINS = {};
 
 // Snapshot from exactly N days ago, or the closest one up to 3 days older than that.
 function snapshotFor(history, today, n) {
@@ -794,16 +807,24 @@ async function main() {
 
     // view growth without unlisted / re-listed videos (see viewFixes)
     const FIXES_PATH = path.join(path.dirname(process.env.HISTORY_PATH), 'view-fixes.json');
-    const earlier = readJson(FIXES_PATH, {}).fixes || {};
+    const { fixes: earlier = {}, gained: known = {} } = readJson(FIXES_PATH, {});
+    // What the recent videos got each day is kept with the fixes: all days are worked out again every night, and later on
+    // it can't be seen any more. Only for channels that have fixes; the others don't need it.
+    const gained = {}, profileDir = process.env.SITE_HTML && path.join(path.dirname(process.env.SITE_HTML), 'v');
     const hDays = Object.keys(history.days).sort();
     const allFixes = {};
     let fixedChannels = 0;
     for (const e of entries) {
       if (!e.id) continue;
       const vals = hDays.map((d) => history.days[d][e.id]?.[1] ?? null);
-      const fx = viewFixes(hDays, vals, e.uploadDays || new Set(), e.uploadDays ? e.uploadsKnownSince : '9999', earlier[e.id]);
+      const got = Object.fromEntries(Object.entries({ ...PAST_GAINS[e.id], ...known[e.id] }).filter(([d]) => d >= hDays[0]));
+      // (a second run on the same day: that day's numbers are the first one's)
+      const tonight = !existing && profileDir && e.videos ? videoGain(e.videos, readJson(path.join(profileDir, e.id + '.json'), null), today) : 0;
+      if (tonight) got[today] = tonight;
+      const fx = viewFixes(hDays, vals, e.uploadDays || new Set(), e.uploadDays ? e.uploadsKnownSince : '9999', earlier[e.id], got);
       if (!Object.keys(fx).length) continue;
       allFixes[e.id] = fx; fixedChannels++;
+      if (Object.keys(got).length) gained[e.id] = got;
       for (const n of WINDOWS) {
         const base = snapshotFor(history, today, n);
         if (!base || e.st[`viewGrowth${n}d`] == null) continue;
@@ -812,7 +833,7 @@ async function main() {
         e.st[`viewGrowth${n}d`] += corr;
       }
     }
-    writeJson(FIXES_PATH, { updatedAt: new Date(now).toISOString(), fixes: allFixes });
+    writeJson(FIXES_PATH, { updatedAt: new Date(now).toISOString(), fixes: allFixes, gained });
     console.log(`View clean-up: ${fixedChannels} channel(s) had unlisted / re-listed videos taken out`);
     console.log(`History: ${Object.keys(history.days).length} day(s). Growth available for: ${WINDOWS.filter((n) => have[n]).map((n) => n + 'd').join(', ') || 'none yet'}`);
 
