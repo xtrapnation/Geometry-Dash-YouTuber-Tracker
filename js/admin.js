@@ -747,10 +747,12 @@ async function removeVisitor(id, out) {
   vis.said = !ok ? ["Couldn't save that, so nothing changed. Try again.", 'err'] : [out ? `✓ Removed ${who} (${n} visit${n === 1 ? '' : 's'}).` : `✓ ${who} is back`, 'ok'];
   const line = $('#vis-said'); if (line) [line.textContent, line.className] = vis.said;
 }
-// Visitors who came straight here, were gone within 20 seconds and opened nothing, every time: nearly always robots
+// Visitors who came straight here, were gone within 20 seconds and opened nothing, every time: nearly always robots.
+// A visit that had only just begun when this was counted says nothing yet: that person can still be reading.
 function quickVisitors(A) {
+  const settled = Date.parse(A.updatedAt) - 10 * 60e3;
   const by = new Map(); for (const r of Object.values(A.raw || {})) by.set(r[0], [...(by.get(r[0]) || []), r]);
-  const quick = ([, , sec, , , x]) => !!x && x.r === 'direct' && sec < 20 && !x.co && !x.se && !(x.tb & (x.tb - 1));
+  const quick = ([, t, sec, , , x]) => t <= settled && !!x && x.r === 'direct' && sec < 20 && !x.co && !x.se && !(x.tb & (x.tb - 1));
   return [...by].filter(([id, rows]) => !A.visitors?.[id] && rows.every(quick)).map(([id]) => id);
 }
 async function removeQuick() {
