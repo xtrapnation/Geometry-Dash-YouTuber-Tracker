@@ -1294,7 +1294,7 @@ async function statsFor(ids, skipped = null) {
 async function recentUploads(channelId, now) {
   const cutoff = now - 28 * 86400000;
   const times = [];
-  let pageToken = '', capped = false;
+  let pageToken = '', capped = false, last = 0;
   for (let page = 0; page < RECENT_PAGES; page++) {
     let j;
     try { j = await ytGet(`playlistItems?part=contentDetails&maxResults=50&playlistId=UU${channelId.slice(2)}${pageToken ? '&pageToken=' + pageToken : ''}`); }
@@ -1303,6 +1303,7 @@ async function recentUploads(channelId, now) {
     for (const it of items) {
       const t = Date.parse(it.contentDetails?.videoPublishedAt);
       if (!isNaN(t) && t >= cutoff) times.push(t);
+      if (t > last) last = t;
     }
     const oldest = Date.parse(items[items.length - 1]?.contentDetails?.videoPublishedAt);
     if (!j.nextPageToken || isNaN(oldest) || oldest < cutoff) break;
@@ -1310,7 +1311,8 @@ async function recentUploads(channelId, now) {
     if (page === RECENT_PAGES - 1) capped = true;
   }
   const within = (days) => times.filter((t) => t >= now - days * 86400000).length;
-  return { uploads1d: within(1), uploads7d: within(7), uploads28d: within(28), uploadsCapped: capped };
+  // (no dates at all: the last upload that's known stays)
+  return { uploads1d: within(1), uploads7d: within(7), uploads28d: within(28), uploadsCapped: capped, ...(last ? { lastUploadAt: last } : {}) };
 }
 // Growth is computed nightly from history by the GitHub Action; a manual fetch only refreshes the numbers.
 function applyStats(c, s, now) {
