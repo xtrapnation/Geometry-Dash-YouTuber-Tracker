@@ -374,7 +374,7 @@ function loadHistory(file, backupPath) {
 //  • a big one-day jump (3× a typical day and 10K+) has the remembered views taken off it first, but never the views
 //    its recent videos got that day (videoGain): those are real;
 //  • a very big one-day jump (8× typical, 50K+) on a day with no upload in the 4 days before, that falls back
-//    the next day, is videos being made public again: only a typical day counts.
+//    the next day, is videos being made public again: only a typical day counts (or what its recent videos got).
 // A video going viral ramps up over several days, so it isn't caught by the last rule.
 // before = what this returned last night. The history only goes back 35 days. Corrections from before that are kept as they
 // are (the weekly part of the graphs and the 28 days before the last 28 need them), and a day on which videos came back
@@ -403,7 +403,7 @@ function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {})
     let back = Math.min(most, hidden), kind = 'back';
     const next = raw[k + 1], was = before[day];
     const quiet = day > knownSince ? ![0, 1, 2, 3, 4].some((n) => uploadDays.has(shiftDay(day, n))) : was?.[2] === 'relist';
-    if (quiet && g > Math.max(8 * med, 50000) && next != null && next < 3 * med + 1000) { back = g - med; kind = 'relist'; }
+    if (quiet && g > Math.max(8 * med, 50000) && next != null && next < 3 * med + 1000) { back = most; kind = 'relist'; }
     else if (was?.[2] === 'back') {
       const more = Math.max(0, Math.min(most, was[1] - was[0], back + older) - back);
       back += more; older -= more;
