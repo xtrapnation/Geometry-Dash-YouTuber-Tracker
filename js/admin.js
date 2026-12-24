@@ -495,7 +495,7 @@ async function openReview() {
   await loadReviewData();
   if ($('#dlg-review').open) renderReview();
 }
-const uplSelect = (v) => `<select data-f="uploading" aria-label="Upload status"><option value="auto"${v === 'auto' ? ' selected' : ''}>Automatic</option>${['yes', 'rare', 'no'].map((k) => `<option value="${k}">${UPLOAD[k]}</option>`).join('')}</select>`;
+const uplSelect = (v) => `<select data-f="uploading" aria-label="Upload status"><option value="auto"${v === 'auto' ? ' selected' : ''}>Automatic</option>${['yes', 'rare', 'no'].map((k) => `<option value="${k}"${v === k ? ' selected' : ''}>${UPLOAD[k]}</option>`).join('')}</select>`;
 const REV_CHANGES = 80;                                       // changes shown before "Show all"
 function reviewHtml() {
   const ext = (url, inner) => `<a href="${esc(url)}" target="_blank" rel="noopener">${inner}</a>`;
@@ -511,7 +511,7 @@ function reviewHtml() {
         <div class="rev-why"><b>${fmtSubs(c.subs)}</b> subs · GD: <b>${esc(c.gdViews)}%</b> of views, <b>${esc(c.gdUploads)}%</b> of uploads${c.sample?.[0] ? ` · ${esc(c.sample[0])}` : ''}</div>
         ${c.note ? `<div class="rev-why">“${esc(c.note)}”</div>` : ''}${c.looksGD === false && c.nonGd?.[0] ? `<div class="rev-why">Biggest non-GD: ${esc(c.nonGd[0])}</div>` : ''}</div>
       <div class="rev-sets"><select data-f="type" aria-label="Type"><option value="regular"${c.type !== 'shorts' ? ' selected' : ''}>Longform</option><option value="shorts"${c.type === 'shorts' ? ' selected' : ''}>Shorts</option></select>
-        <input data-f="language" list="lang-list" value="${esc(c.language || 'English')}" aria-label="Language">${uplSelect('auto')}</div></div>`;
+        <input data-f="language" list="lang-list" value="${esc(c.language || 'English')}" aria-label="Language">${uplSelect(c.uploading === 'no' ? 'no' : 'auto')}</div></div>`;
   }).join('');
   const pend = rev.pending.map((p) => `<div class="rev-change"><span class="what">${p.url ? typed(p.url) : '<span>(no link in it)</span>'}${p.note ? ` · “${esc(p.note)}”` : ''}</span><span class="day">${timeAgo(p.at)}</span><button class="btn sm" type="button" data-del-sugg="${esc(p.name)}">Dismiss</button></div>`).join('');
   const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -683,7 +683,7 @@ async function deleteSuggestion(name) {
 
 /* ═══════════════ ADMIN: VISITORS WINDOW ═══════════════ */
 // A = the totals document, version = which copy of it, live = visits not added up yet, all = "Show all visits" was clicked,
-// out = visitors removed while the window is open (id -> their visits), so they can be put back
+// out = visitors removed since the page was opened (id -> their visits), so they can be put back
 const vis = { A: null, range: 30, day: 0, excl: new Set(), version: null, live: null, all: false, out: new Map(), said: null };
 const fmtTime = (sec) => { sec = Math.round(sec || 0); if (sec < 60) return sec + 's'; const m = Math.floor(sec / 60); if (m < 60) return m + 'm' + (sec % 60 && m < 10 ? ' ' + (sec % 60) + 's' : ''); const h = Math.floor(m / 60); return h + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
 // Working out the Pacific day of a moment is slow (dates with a time zone), and there are thousands of visits.
@@ -769,7 +769,7 @@ async function removeQuick() {
 async function openVisitors() {
   if (!requireOwner()) return;
   $('#dlg-visitors').showModal();
-  vis.all = false; vis.out.clear(); vis.said = null;
+  vis.all = false; vis.said = null;
   if (vis.A) renderVisitors(); else $('#vis-body').innerHTML = '<div class="chart-msg" style="position:static;padding:30px">Loading…</div>';
   if (!vis.A || Date.now() - visAnalyticsAt >= 60e3) {
     try { await loadVisitors(); if ($('#dlg-visitors').open) renderVisitors(); }
@@ -1526,7 +1526,13 @@ function wireOwner() {
   on('#json-copy', 'click', async () => { if (await copyText($('#json').value)) ownerSay('✓ Copied', 'ok'); else ownerSay("Couldn't copy. Click in the text, then press Ctrl+A and Ctrl+C.", 'err'); });
   // A click next to a window closes it (app.js), but not when that would throw away something you typed.
   // (capture = this runs before the listener in app.js)
-  const keepOpen = (sel, changed, text) => $(sel).addEventListener('click', (e) => { if (clickedBeside(e.currentTarget, e) && changed()) { e.stopImmediatePropagation(); ownerSay(text); } }, true);
+  // Escape is the same ("cancel"; the browser doesn't ask that for a second Escape in a row, so the key itself is caught too)
+  const keepOpen = (sel, changed, text) => {
+    const d = $(sel), stay = (e) => { if (changed()) { e.preventDefault(); e.stopImmediatePropagation(); ownerSay(text); } };
+    d.addEventListener('click', (e) => { if (clickedBeside(d, e)) stay(e); }, true);
+    d.addEventListener('cancel', (e) => { if (e.target === d) stay(e); });
+    d.addEventListener('keydown', (e) => { if (e.key === 'Escape') stay(e); });
+  };
   keepOpen('#dlg-edit', () => EDIT_BOXES.some(([boxes]) => editTyped(boxes)), 'Not saved yet. Press Save, or Cancel to drop it.');
   keepOpen('#dlg-manage', () => $('#json').value !== jsonStart, 'Not saved yet. Press Apply, or ✕ to drop it.');
   // visitors
