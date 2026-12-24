@@ -281,12 +281,14 @@ async function writeDoc(gone) {
     // deleting creators) leave it alone. Only a full Fetch sets state.updatedAt to now.
     const qs = new URLSearchParams();
     qs.append('updateMask.fieldPaths', 'creators');
-    if (state.updatedAt) qs.append('updateMask.fieldPaths', 'updatedAt');
+    // (and when most of those stats aren't in this save, visitors still have last night's: then the time isn't in it either)
+    const at = !trimmed ? state.updatedAt : gone && state.statsAt ? new Date(state.statsAt).toISOString() : null;
+    if (at) qs.append('updateMask.fieldPaths', 'updatedAt');
     if (gone && !gone.updateTime) qs.append('currentDocument.exists', 'false');
     else qs.append('currentDocument.updateTime', gone ? gone.updateTime : state.docUpdateTime);
     const rows = state.creators.map((c) => [entryOf(c), dbClean(c)]);     // what the database will have if this works
     const fields = { creators: toFs(state.creators.map((c, i) => (keep.has(c.id) ? dbClean(c, keep) : rows[i][1]))) };
-    if (state.updatedAt) fields.updatedAt = { timestampValue: state.updatedAt };
+    if (at) fields.updatedAt = { timestampValue: at };
     // (no answer within two minutes counts as a lost connection, otherwise every save after this one would wait too)
     const res = await ownerFetch(`${FS_URL}?${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }), signal: AbortSignal.timeout?.(120e3) },
       'Your sign-in expired before this was saved. Sign in again and it will be.').catch(() => { sent.push(rows); throw tell(lost); });
@@ -296,7 +298,7 @@ async function writeDoc(gone) {
       setSync('synced');
       renderUpdated();
       cacheLocal();
-      if (trimmed && !state.trimToastShown) { state.trimToastShown = true; toast(`Saved. The ${trimmed.toLocaleString()} refreshed stats show for you now and for everyone after tonight's update.`, 'ok'); }
+      if (trimmed && !state.trimToastShown) { state.trimToastShown = true; toast(`Saved. The ${trimmed.toLocaleString()} refreshed stats show for you until you refresh the page, and for everyone after tonight's update.`, 'ok'); }
       return;
     }
     if (res.status === 401) throw tell('');
