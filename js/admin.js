@@ -1120,7 +1120,7 @@ function showAllVisits() {
 /* ═══════════════ ADMIN: EDIT ═══════════════ */
 // The boxes in the edit window, and what they set
 const EDIT_BOXES = [[['#e-name', '#e-lock'], ['name', 'nameLocked']], [['#e-url'], ['url']], [['#e-type'], ['type']],
-  [['#e-upl'], ['uploading', 'uploadingMode']], [['#e-lang'], ['language']], [['#e-subs'], ['subscribers']]];
+  [['#e-upl'], ['uploading', 'uploadingMode']], [['#e-lang'], ['language']]];
 const editValue = (box) => ($(box).type === 'checkbox' ? $(box).checked : $(box).value);
 let editStart = {}, editWas = {};                             // what was in them, and the creator itself, when the window opened
 const editTyped = (boxes) => boxes.some((b) => editValue(b) !== editStart[b]);
@@ -1166,7 +1166,6 @@ async function saveEdit() {
   if (!canChange()) return;
   const name = $('#e-name').value.trim();
   if (!name) { $('#e-name').focus(); return; }
-  const subsRaw = $('#e-subs').value;
   const upl = $('#e-upl').value;
   const cur = state.editId != null ? edited() : null;
   if (state.editId != null && !cur) { ownerSay("This creator isn't on the list any more, so there's nothing to change.", 'err'); return; }
@@ -1177,7 +1176,6 @@ async function saveEdit() {
     uploading: upl === 'auto' ? autoUploadingFor(cur) : upl,
     uploadingMode: upl === 'auto' ? 'auto' : 'manual',
     language: $('#e-lang').value.trim() || 'English',
-    subscribers: subsRaw === '' ? null : Math.round(Number(subsRaw)),
   };
   if (cur) {
     fields.nameLocked = $('#e-lock').checked;
@@ -1197,7 +1195,7 @@ async function saveEdit() {
   } else {
     if (state.creators.some((c) => c.name.toLowerCase() === name.toLowerCase()) && !confirm(`There's already a creator called "${name}". Add another anyway?`)) return;
     const id = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
-    target = { id, ...fields, totalViews: null, avatar: null, fetchedAt: null, channelId: '' };
+    target = { id, ...fields, subscribers: null, totalViews: null, avatar: null, fetchedAt: null, channelId: '' };
     state.creators.push(target);
   }
   $('#dlg-edit').close();
