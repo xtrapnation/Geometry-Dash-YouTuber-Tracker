@@ -37,7 +37,8 @@
 //   readTo:   time (ms); every record made before it has been read and counted
 //   used:     [day, records read that day]
 //
-// Env: FIREBASE_SERVICE_ACCOUNT (required unless DRY_RUN=1), DRY_RUN=1 (read + tally, write/delete nothing)
+// Env: FIREBASE_SERVICE_ACCOUNT (required unless DRY_RUN=1), DRY_RUN=1 (read + tally, write/delete nothing),
+//      FIRST_RUN=1 (there are no totals yet: start new ones. Without it, missing totals are an error)
 
 import crypto from 'node:crypto';
 
@@ -45,6 +46,7 @@ const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const API = 'https://firestore.googleapis.com/v1/';
 const ROOT = `${API}projects/${PROJECT}/databases/(default)/documents`;
 const DRY_RUN = process.env.DRY_RUN === '1';
+const FIRST_RUN = process.env.FIRST_RUN === '1';
 const DAY = 864e5;
 const LIMIT = 900e3;             // bytes. The real limit is 1,048,576 for the whole document
 const MAX_A_DAY = 15000;         // visit records read per day. The free limits (50,000 reads, 20,000 deletes) are for the whole site
@@ -291,11 +293,13 @@ async function main() {
   if (cur.ok) {
     const doc = await cur.json();
     updateTime = doc.updateTime;
-    saved = doc.fields?.json?.stringValue || '{}';
     // totals that can't be read must never be replaced by empty ones: stop before anything is saved or deleted
+    if (!doc.fields?.json?.stringValue && !FIRST_RUN) throw new Error('the saved totals are missing, nothing was changed (FIRST_RUN=1 starts new ones)');
+    saved = doc.fields?.json?.stringValue || '{}';
     try { A = { ...A, ...JSON.parse(saved) }; } catch (e) { throw new Error('the saved totals are damaged, nothing was changed: ' + e.message); }
     for (const x of doc.fields?.exclude?.arrayValue?.values || []) if (x.stringValue) exclude.add(x.stringValue);
   } else if (cur.status !== 404) throw new Error('read analytics: HTTP ' + cur.status);
+  else if (!FIRST_RUN) throw new Error('the saved totals are missing, nothing was changed (FIRST_RUN=1 starts new ones)');
   for (const k of ['months', 'gone', 'part']) A[k] = A[k] || {};
   onePlaceEach(A);
 
