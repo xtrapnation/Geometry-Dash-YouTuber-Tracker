@@ -1240,7 +1240,7 @@ async function ytGet(path) {
   for (let again = 0; ; again++) {
     let key, res, j;
     try { key = ytKey(); } catch (e) { throw Object.assign(e, { stop: true }); }
-    try { res = await fetch(`${YT}/${path}&key=${key}`); j = await res.json(); }
+    try { res = await fetch(`${YT}/${path}&key=${key}`, { signal: AbortSignal.timeout?.(20e3) }); j = await res.json(); }
     catch (e) { if (again) throw new Error("couldn't reach YouTube"); await sleep(800); continue; }
     if (!j.error) return j;
     if (res.status >= 500 && !again) { await sleep(800); continue; }
@@ -1260,11 +1260,21 @@ async function channelIdFor(c) {
   if (c.url !== url) return channelIdFor(c);                 // the link was changed while YouTube was looking this one up
   return (c.channelId = j.items?.[0]?.id || '') || null;
 }
-// all = part of the full fetch: it can be stopped and moves the bar
-async function statsFor(ids, all = false) {
+// skipped = part of the full fetch: it can be stopped, moves the bar, and leaves out a group of 50 that YouTube didn't answer
+// for (their ids go in here, with the reason as .why). Three of those in a row: there's no point in going on (.end).
+async function statsFor(ids, skipped = null) {
   const out = {};
-  for (let i = 0; i < ids.length && !(all && state.stopFetch); i += 50) {
-    const j = await ytGet(`channels?part=statistics,snippet&maxResults=50&id=${ids.slice(i, i + 50).join(',')}`);
+  let row = 0;
+  for (let i = 0; i < ids.length && !(skipped && state.stopFetch); i += 50) {
+    let j;
+    try { j = await ytGet(`channels?part=statistics,snippet&maxResults=50&id=${ids.slice(i, i + 50).join(',')}`); row = 0; }
+    catch (e) {
+      if (!skipped || e.stop) throw e;
+      skipped.why = e; skipped.end = ++row === 3;
+      skipped.push(...ids.slice(i, skipped.end ? undefined : i + 50));
+      if (skipped.end) break;
+      j = {};
+    }
     for (const it of j.items || []) {
       // (a channel can hide its subscriber count, and YouTube then says 0: the last known number stays)
       const subs = it.statistics?.hiddenSubscriberCount ? NaN : parseInt(it.statistics?.subscriberCount), views = parseInt(it.statistics?.viewCount);
@@ -1276,7 +1286,7 @@ async function statsFor(ids, all = false) {
         avatar: it.snippet?.thumbnails?.medium?.url || it.snippet?.thumbnails?.default?.url || null,
       };
     }
-    if (all) fetchProgress(`Fetching stats… ${Math.min(i + 50, ids.length)} / ${ids.length}`, 0.3 + 0.2 * Math.min(1, (i + 50) / ids.length));
+    if (skipped) fetchProgress(`Fetching stats… ${Math.min(i + 50, ids.length)} / ${ids.length}`, 0.3 + 0.2 * Math.min(1, (i + 50) / ids.length));
   }
   return out;
 }
@@ -1323,24 +1333,29 @@ async function fetchAll() {
   clearTimeout(fetchHide);
   $('#fetch-btn').disabled = true;
   $('#fetch-bar').classList.add('show');
+  $('#fetch-stop').textContent = 'Stop';
+  $('#fetch-msg').setAttribute('aria-busy', 'true');         // (a screen reader only gets the result, not every step)
   setFetch('Starting…', 0);
+  let bad = true;                                            // something went wrong: then the result stays until it's closed
   try {
     ytKey();                                                 // no key yet: ask once, now
     let problem = null;                                      // no point in going on (see ytGet)
+    let noId = 0, noUploads = 0, row = 0;                    // questions YouTube didn't answer (row = one after another)
     const need = state.creators.filter((c) => !c.channelId && parseUrl(c.url));
     for (let i = 0; i < need.length && !state.stopFetch; i += 10) {
-      await Promise.all(need.slice(i, i + 10).map((c) => channelIdFor(c).catch((e) => { if (e.stop) problem = e; })));
+      await Promise.all(need.slice(i, i + 10).map((c) => channelIdFor(c).catch((e) => { if (e.stop) problem = e; else noId++; })));
       if (problem) throw problem;
       fetchProgress(`Looking up channel IDs… ${Math.min(i + 10, need.length)} / ${need.length}`, 0.3 * Math.min(1, (i + 10) / need.length));
       await sleep(120);
     }
     const ids = [...new Set(state.creators.map((c) => c.channelId).filter(Boolean))];
-    const stats = await statsFor(ids, true);
+    const skipped = [], stats = await statsFor(ids, skipped);
+    if (skipped.end) problem = skipped.why;
     const now = Date.now();
     const statIds = Object.keys(stats);
     for (let i = 0; i < statIds.length && !state.stopFetch && !problem; i += 10) {
       await Promise.all(statIds.slice(i, i + 10).map(async (id) => {
-        try { stats[id].recent = await recentUploads(id, now); } catch (e) { if (e.stop) problem = e; }
+        try { stats[id].recent = await recentUploads(id, now); row = 0; } catch (e) { noUploads++; if (e.stop || ++row >= 30) problem = e; }
       }));
       fetchProgress(`Counting recent uploads… ${Math.min(i + 10, statIds.length)} / ${statIds.length}`, 0.5 + 0.45 * Math.min(1, (i + 10) / statIds.length));
     }
@@ -1348,26 +1363,32 @@ async function fetchAll() {
     const stopped = state.stopFetch;
     for (const c of state.creators) if (c.channelId && stats[c.channelId]) { applyStats(c, stats[c.channelId], now); ok++; }
     if (ok) {
-      if (!stopped) state.updatedAt = new Date().toISOString();     // "Updated … ago" is about the whole list, so not after half of it
+      if (!stopped && !skipped.length) state.updatedAt = new Date().toISOString();     // "Updated … ago" is about the whole list, so not after half of it
       afterDataChange();
       saved = await ownerSave();
     }
-    const missing = state.creators.length - ok;
-    setFetch(!saved ? `Fetched ${ok} channels, but they couldn't be saved.`
+    if (!ok && skipped.length) throw skipped.why;
+    const out = new Set(skipped), noStats = noId + state.creators.filter((c) => out.has(c.channelId)).length, missing = state.creators.length - ok - noStats;
+    const noAnswer = [noStats && plural(noStats, 'channel'), noUploads && `the recent uploads of ${plural(noUploads, 'channel')}`].filter(Boolean).join(' and ');
+    bad = !saved || (!stopped && !!(problem || noAnswer));
+    const text = !saved ? `Fetched ${ok} channels, but they couldn't be saved.`
       : stopped ? `Stopped. Saved ${ok} channels.`
-      : problem ? `Updated ${ok} channels, but not all their recent uploads: ${problem.message}.`
-      : `Done. Updated ${ok} channels${missing ? `, ${missing} not found` : ''}.`, 1);
+      : `${bad ? '' : 'Done. '}Updated ${ok} channels${missing > 0 ? `, ${missing} not found` : ''}.${noAnswer ? ` YouTube didn't answer for ${noAnswer}.` : ''}${problem ? ` Not everything was fetched: ${problem.message}.` : ''}`;
+    setFetch(text, 1);
+    toast(text, bad ? 'err' : 'ok');
   } catch (e) {
     setFetch('Fetch failed: ' + e.message, 1);
     toast('Fetch failed: ' + e.message, 'err');
   } finally {
     state.fetching = false; state.stopFetch = false;
     $('#fetch-btn').disabled = false;
-    fetchHide = setTimeout(() => $('#fetch-bar').classList.remove('show'), 4000);
+    $('#fetch-msg').removeAttribute('aria-busy');
+    if (bad) $('#fetch-stop').textContent = 'Close';
+    else fetchHide = setTimeout(() => $('#fetch-bar').classList.remove('show'), 4000);
   }
 }
 function stopFetching() {
-  if (!state.fetching) return;
+  if (!state.fetching) { $('#fetch-bar').classList.remove('show'); return; }       // ("Close")
   state.stopFetch = true;
   setFetch('Stopping…', 1);
 }
