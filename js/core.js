@@ -62,7 +62,7 @@ const LANG_CODES = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'V
 const UPLOAD = { yes: 'Active', rare: 'Rarely', no: 'Inactive' };
 const STAT_FIELDS = ['subscribers', 'totalViews', 'fetchedAt',
   'videoCount', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped', 'uploads120d', 'lastUploadAt',
-  'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'addedAt',
+  'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'addedAt', 'handle',
   'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
 const RECENT_PAGES = 20; // up to 1,000 recent videos per channel when counting uploads in the last 28 days
 

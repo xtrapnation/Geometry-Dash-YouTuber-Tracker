@@ -5,7 +5,7 @@
 /* ═══════════════ SUGGEST A CHANNEL ═══════════════ */
 // same channel = same @handle or UC… id, however the link is written
 const chKey = (u) => { const m = /youtube\.com\/(?:(@[^/?#\s]+)|channel\/(UC[\w-]{22}))/i.exec(u || ''); if (!m) return null; if (m[2]) return m[2]; try { return decodeURIComponent(m[1]).toLowerCase(); } catch (e) { return m[1].toLowerCase(); } };
-const trackedBy = (url) => { const k = chKey(url); return k ? state.creators.find((c) => chKey(c.url) === k || c.channelId === k) || null : null; };
+const trackedBy = (url) => { const k = chKey(url); return k ? state.creators.find((c) => chKey(c.url) === k || c.channelId === k || handleNow(c).toLowerCase() === k) || null : null; };
 function suggestionId(url) {
   const k = chKey(url); if (k) return k;
   let m = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/))([\w-]{11})/i.exec(url); if (m) return 'v_' + m[1];

@@ -130,7 +130,8 @@ function syncUrl() {
 }
 function applyUrl() {
   const p = new URL(location.href).searchParams;
-  const q = (p.get('q') || '').slice(0, 80).trim(); if (q) { state.q = q; $('#search').value = q; }
+  // (someone may have started typing before the scripts were here)
+  const q = (p.get('q') || $('#search').value).slice(0, 80).trim(); if (q) { state.q = q; $('#search').value = q; }
   const t = p.get('type'); if (t === 'shorts' || t === 'regular') state.type = t;
   for (const v of (p.get('up') || '').split(',')) if (Object.keys(UPLOAD).includes(v)) state.filters.upload.add(v);
   for (const v of (p.get('lang') || '').toLowerCase().split(',')) if (v.trim() && v.length <= 40) state.filters.lang.add(v.trim());
@@ -201,24 +202,33 @@ function renderSharePop() {
 const PLAIN_LETTERS = { ı: 'i', ø: 'o', đ: 'd', ł: 'l', æ: 'ae', œ: 'oe', ß: 'ss' };
 const plainText = (s) => (/^[\x00-\x7f]*$/.test(s) ? s.toLowerCase()
   : s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[ıøđłæœß]/g, (x) => PLAIN_LETTERS[x]));
+// c.handle: their @handle now, when it isn't the one in their link any more (from the nightly job)
+const handleNow = (c) => (c.handle ? '@' + c.handle.replace(/^@/, '') : '');
 // What a creator can be found by. Worked out the first time someone searches, and again if the owner changes the name or link.
 function searchText(c) {
-  if (c._find && c._find.n === c.name && c._find.u === c.url) return c._find;
-  const name = c.name || '', handle = handleOf(c).toLowerCase();
+  if (c._find && c._find.n === c.name && c._find.u === c.url && c._find.h === c.handle && c._find.i === c.channelId) return c._find;
+  const name = c.name || '', handle = handleOf(c).toLowerCase(), now = handleNow(c).toLowerCase();
   return (c._find = {
-    n: c.name, u: c.url, name: name.toLowerCase(),
+    n: c.name, u: c.url, h: c.handle, i: c.channelId, name: name.toLowerCase(),
     from: Math.max(0, name.search(/[^\s\u200b-\u200f\ufeff]/)),   // where the name really starts (some begin with a space or an invisible character)
-    other: [...new Set([plainText(name), handle, plainText(handle)])].join('\n'),
+    other: [...new Set([plainText(name), handle, plainText(handle), now, plainText(now)])].join('\n'),
+    keys: [chKey(c.url), c.channelId, now].map((k) => (k || '').toLowerCase()),      // for a pasted link
   });
 }
 // How well a creator fits the search text q (trimmed, lower case). 3 = the name starts with it, 2 = the name has it in it,
-// 1 = only the @handle or the name in plain letters does, 0 = not found.
-let lastQ = '', lastPlainQ = '';
+// 1 = only the @handle or the name in plain letters does, 0 = not found. A pasted link to a channel only finds that channel.
+let lastQ = '', lastPlainQ = '', lastKey = '';
 function searchRank(c, q) {
+  if (q !== lastQ) { lastQ = q; lastPlainQ = plainText(q) || q; lastKey = (chKey(q) || '').toLowerCase(); }
   const f = searchText(c), at = f.name.indexOf(q);
+  if (lastKey) return f.keys.includes(lastKey) ? 3 : 0;
   if (at >= 0) return at <= f.from ? 3 : 2;
-  if (q !== lastQ) { lastQ = q; lastPlainQ = plainText(q) || q; }
   return f.other.includes(q) || f.other.includes(lastPlainQ) ? 1 : 0;
+}
+// The @handle that fits the search: the one in their link, or else the one they have now
+function foundHandle(c, q) {
+  const has = (h) => h.toLowerCase().includes(q.replace(/^@/, '')), old = handleOf(c), now = handleNow(c);
+  return !has(old) && has(now) ? now : old;
 }
 
 $('#search').addEventListener('focus', () => whenIdle(() => state.creators.forEach(searchText)));   // so the first letter is as quick as the rest
@@ -487,7 +497,7 @@ function patchHandle(tr) {
   const q = state.q.trim().toLowerCase();
   if (!q && !tr._handle) return;
   const c = creatorById.get(Number(tr.dataset.id)); if (!c) return;
-  const h = q && searchRank(c, q) === 1 ? handleOf(c) : '';
+  const h = q && searchRank(c, q) === 1 ? foundHandle(c, q) : '';
   if (h === (tr._handle || '')) return;
   $('.tag.handle', tr)?.remove();
   if (h) $('.tags', tr).insertAdjacentHTML('afterbegin', `<span class="tag handle">${esc(h)}</span>`);

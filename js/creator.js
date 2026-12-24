@@ -476,7 +476,7 @@ function compareSuggest() {
     const hits = state.creators.filter((c) => !have.has(c)).map((c) => ({ c, r: searchRank(c, q) })).filter((x) => x.r)
       .sort((a, b) => b.r - a.r || (b.c.subscribers || 0) - (a.c.subscribers || 0)).slice(0, 8);
     box.innerHTML = hits.length ? hits.map(({ c, r }, i) => {
-      const at = r === 1 ? handleOf(c) : '';
+      const at = r === 1 ? foundHandle(c, q) : '';
       return `<button type="button" role="option" tabindex="-1" id="cmp-opt-${i}" class="${i ? '' : 'on'}" data-add="${esc(creatorKey(c))}">${avatarHtml(c)}${esc(c.name)}${at && at.toLowerCase().includes(plain) ? `<span class="tag handle">${esc(at)}</span>` : ''}<small>${fmtSubs(c.subscribers)}<span class="sr-only"> subscribers</span></small></button>`;
     }).join('') : '<div class="empty-note" role="option" aria-disabled="true" style="padding:8px">' + (state.source === 'none' ? "Not available: the creator list didn't load." : 'No creators match.') + '</div>';
   }
