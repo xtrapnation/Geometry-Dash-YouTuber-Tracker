@@ -362,7 +362,7 @@ function rowHtml(c) {
   ].join('');
   return `<tr data-id="${c.id}"${isGone(c) ? ' class="is-gone"' : ''}>
     <td class="c-rank">${rankCellHtml(c)}</td>
-    <td class="c-name"><a class="ch" href="#c=${esc(creatorKey(c))}" data-creator="${esc(creatorKey(c))}" title="Graphs &amp; details for ${esc(c.name)}">${avatarHtml(c)}
+    <td class="c-name"><a class="ch" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}" title="Graphs &amp; details for ${esc(c.name)}">${avatarHtml(c)}
       <span class="ch-text"><span class="ch-name">${esc(c.name)}</span><span class="tags">${tags}</span></span></a><a class="yt-link" href="${esc(ytLink(c))}" target="_blank" rel="noopener" title="Open on YouTube" aria-label="Open ${esc(c.name)} on YouTube"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.7 15.1V8.9l5.8 3.1-5.8 3.1Z"/></svg></a>${favBtn(c)}</td>
     <td class="c-key">${keyHtml(c)}</td>
     <td class="c-sub" data-label="Subscribers"><span class="big${c.subscribers == null ? ' dim' : ''}">${fmtSubs(c.subscribers)}</span></td>

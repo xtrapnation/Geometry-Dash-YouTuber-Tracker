@@ -425,6 +425,7 @@ function wire() {
         return;
       }
       if (e.target.closest('.c-open a') || state.source === 'none') return;   // (without the list, the top 100 are links to the creators' own pages)
+      if (link && (e.ctrlKey || e.metaKey || e.shiftKey)) return;             // (a small window on a computer: a new tab)
       const tr = e.target.closest('tr'); if (!tr) return;
       e.preventDefault();
       tr.classList.toggle('open'); sayOpen(tr);
