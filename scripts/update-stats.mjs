@@ -83,8 +83,9 @@ const strVal = (s) => ({ stringValue: s ?? '' });
 const AV_HOST = 'https://yt3.ggpht.com/', AV_TAIL = '-c-k-c0x00ffffff-no-rj';
 const packAvatar = (u) => { const m = /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\/([^=?#]+)=s\d+-c-k-c0x00ffffff-no-rj$/.exec(u || ''); return m ? m[1] : u; };
 const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s240' + AV_TAIL);
-// Fields no longer used (growth comes from the history file now).
-const DEAD_FIELDS = ['prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30'];
+// Fields that don't belong in the database: ones no longer used (growth comes from the history file now), and the current
+// @handle, which is only in data/creators.json.
+const DEAD_FIELDS = ['handle', 'prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30'];
 // Stats: kept in the nightly backup file, not in Firestore (see the top of this file)
 const STAT_KEYS = ['subscribers', 'totalViews', 'videoCount', 'fetchedAt', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped',
   'uploads120d', 'lastUploadAt', 'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'addedAt', 'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];

@@ -2,7 +2,7 @@
 // the files in backups/, which stay exactly as they are (other projects read those).
 //
 //   data/creators.json     the creator list with tonight's stats, packed (js/pack.js), plus the profile pictures
-//                          needed first (top 100, top movers, top uploads, creators added in the last days)
+//                          needed first (top 100, top movers, top uploads, creators added in the last days). "handle" = the @handle a channel has now, when its link has another one
 //   data/avatars.json      every profile picture, in the same order as the list
 //   data/milestones.json   the newest subscriber milestones (the "Recently achieved" list)
 //   data/front.json        for the front page of channelranks.com (its own repository): the ten biggest creators, the
@@ -114,12 +114,21 @@ export function recentMilestones(creators, { daily, weekly }, before = [], keep 
   return { since: weeks[0] || days[0] || null, events: events.filter((e, i) => i < keep || big.has(e)) };
 }
 
+// The @handle a channel has now, where the link on the list doesn't have it (it changed, or the link goes by the channel's
+// id): for the search. Only in data/creators.json, and it comes from last night's or tonight's v/<channel id>.json.
+function newHandle(c, dir) {
+  const now = c.channelId && readJson(path.join(dir, c.channelId + '.json'), {}).handle;
+  if (!now || !/^@./.test(now)) return null;
+  let at = (/youtube\.com\/(@[^/?#\s]+)/i.exec(c.url || '') || [])[1] || ''; try { at = decodeURIComponent(at); } catch { /* a stray % */ }
+  return now.toLowerCase() === at.toLowerCase() ? null : now;
+}
+
 // data/creators.json. Throws (and removes the old file) rather than publish a list that doesn't unpack to exactly
 // the same creators.
 export function writeList(dataDir, { updatedAt, docUpdateTime, creators }, topUploads = []) {
   const file = path.join(dataDir, 'creators.json');
   try {
-    const plain = JSON.parse(JSON.stringify(creators)).map(({ avatar, ...c }) => c);
+    const plain = JSON.parse(JSON.stringify(creators)).map(({ avatar, handle, ...c }) => { const h = newHandle(c, path.join(dataDir, '..', 'v')); return h ? { ...c, handle: h } : c; });
     const list = GDPack.pack(plain);
     if (!isDeepStrictEqual(GDPack.unpack(JSON.parse(JSON.stringify(list))), plain)) throw new Error('the packed list does not match the original');
     // Pictures for the creators a visitor sees first; the rest come from avatars.json a moment later. New creators

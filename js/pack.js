@@ -37,6 +37,7 @@
   //   { d: [difference from the one before] }  whole numbers that go up steadily (the tracker ids)
   //   { t: [seconds] }                         times in ms that are all whole seconds
   //   { l: 12, a: [flat list] }                lists that are all the same length (uploads per week)
+  //   { a: [], o: { position: value } }        a field few creators have (older versions of this file read it as "nobody has it")
   //   { a: [values] }                          anything else
   // plus m: [positions of the creators that don't have the field], where the shape can't say it itself.
   function packField(list, k) {
@@ -48,6 +49,7 @@
       if (missing.length) f.z = codes.get('');
       return f;
     }
+    if (missing.length > list.length * 0.8) return { a: [], o: Object.fromEntries(list.flatMap((c, i) => (has(c, k) ? [[i, c[k]]] : []))) };
     const vals = list.map((c) => (has(c, k) ? c[k] : null)), m = missing.length ? { m: missing } : {};
     if (k === 'id' && vals.every(Number.isSafeInteger)) return { d: vals.map((v, i) => (i ? v - vals[i - 1] : v)), ...m };
     if (vals.every((v) => v === null || (Number.isSafeInteger(v) && v > 1e9 && v % 1000 === 0))) return { t: vals.map((v) => (v === null ? null : v / 1000)), ...m };
@@ -63,6 +65,7 @@
     else if (f.d) { const v = []; f.d.reduce((a, x, i) => (v[i] = a + x), 0); get = (i) => v[i]; }
     else if (f.t) get = (i) => (f.t[i] === null ? null : f.t[i] * 1000);
     else if (f.l) get = (i) => f.a.slice(i * f.l, (i + 1) * f.l);
+    else if (f.o) get = (i) => f.o[i];
     else get = (i) => f.a[i];
     return miss ? (i) => (miss.has(i) ? undefined : get(i)) : get;
   }

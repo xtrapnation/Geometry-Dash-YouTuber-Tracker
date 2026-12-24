@@ -46,6 +46,18 @@ a:focus-visible{outline:2px solid var(--a);outline-offset:3px}
     a.className = 'p'; a.href = home + (isId ? '#c=' + who : '?q=' + encodeURIComponent(who));
     a.textContent = isId ? 'Look for it in the tracker' : 'Search for “' + who + '”';
     box.firstElementChild.className = ''; box.prepend(a);
+    // The new @handle of a creator whose link still has the old one: open that creator
+    if (!isId) {
+      var s = document.createElement('script');
+      s.src = home + 'js/pack.js';
+      s.onload = function () {
+        fetch(home + 'data/creators.json').then(function (r) { return r.json(); }).then(function (j) {
+          var c = GDPack.unpack(j.list).find(function (x) { return x.channelId && (x.handle || '').toLowerCase().replace(/\.+$/, '') === '@' + who; });
+          if (c) location.replace(home + location.search + '#c=' + c.channelId);
+        }).catch(function () {});
+      };
+      document.head.append(s);
+    }
   }
 </script>
 </body></html>
