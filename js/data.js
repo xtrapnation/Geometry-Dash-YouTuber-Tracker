@@ -21,9 +21,11 @@ function fromFs(v) {
 }
 
 async function loadLive() {
-  const doc = await getJson(FS_URL, { cache: 'no-store', timeout: 20000 });
+  // e.gone = the database did answer, but there's no list in it: {} without the document, { updateTime } when it's empty.
+  // Only then can the owner put a list back (restoreList in admin.js). No answer says nothing about the list.
+  const doc = await getJson(FS_URL, { cache: 'no-store', timeout: 20000 }).catch((e) => { throw e.status === 404 ? Object.assign(e, { gone: {} }) : e; });
   const creators = fromFs(doc.fields?.creators) || [];
-  if (!creators.length) throw new Error('document has no creators');
+  if (!creators.length) throw Object.assign(new Error('document has no creators'), doc.updateTime ? { gone: { updateTime: doc.updateTime } } : {});
   return { creators, updatedAt: doc.fields?.updatedAt?.timestampValue || null, updateTime: doc.updateTime };
 }
 async function loadBackup() {

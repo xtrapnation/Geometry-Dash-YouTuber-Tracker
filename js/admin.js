@@ -92,6 +92,7 @@ async function startOwner({ token, until }, resumed = false) {
   newestLoading = true;
   try { missing = await loadNewestList(); } catch (e) { problem = e; console.warn('Newest list not loaded:', e); } finally { newestLoading = false; }
   if (problem?.say) ownerSay(problem.say, 'err');
+  else if (problem?.gone) { offerRestore(); ownerSay(GONE, 'err'); }
   else if (missing) { showNotice('error', missing); ownerSay(missing, 'err'); }
   else if (problem) ownerSay(`Signed in, but the newest list didn't load. ${loadErrorText(problem)} What you see may be out of date.`, 'err');
   else if (!unsaved) { if (!resumed) ownerSay(ownerWindow() ? 'Signed in again. You can carry on.' : 'Signed in. Admin tools are on.', 'ok'); }
@@ -117,6 +118,48 @@ async function loadNewestList() {
   setSync('synced');
   const has = latest.creators.length, had = nightly?.creators.length || 0;
   return has < had * 0.9 ? `Signed in, but the database only has ${has.toLocaleString()} creators and last night it had ${had.toLocaleString()}. If you didn't remove them yourself, don't change anything yet: last night's list is still in backups/tracker-data.json.` : '';
+}
+// A button in the message above the list
+const noticeButton = (text, fn) => $('#notice').append(' ', Object.assign(document.createElement('button'), { type: 'button', className: 'btn sm', textContent: text, onclick: (e) => whileBusy(e.currentTarget, fn) }));
+// The database answers, but the list in it is gone (see loadLive). This page still has one, so that can go back.
+const GONE = "The database has no list in it any more, so nothing can be saved.";
+function offerRestore() {
+  showNotice('error', `${GONE} The list on this page can be put back.`);
+  noticeButton('Restore this list', restoreList);
+}
+async function restoreList() {
+  if (!requireOwner()) return;
+  if (newestLoading || state.fetching) { ownerSay('One moment, something is still loading.'); return; }
+  // look again first: it can be back by now, and what's saved has to replace exactly the empty document that was seen here
+  let gone = null;
+  await saveQueue;
+  const nightlyP = loadBackup().catch(() => null);
+  try { await loadLive(); } catch (e) {
+    gone = e.gone;
+    if (!gone) { ownerSay(`Nothing was restored. ${loadErrorText(e)} Try again in a moment.`, 'err'); return; }
+  }
+  if (!gone) {
+    $('#notice').classList.remove('show');
+    await startOwner({ token: state.token, until: state.tokenUntil }, true);
+    ownerSay('The database has a list again, so nothing was restored.');
+    return;
+  }
+  const night = await nightlyP, nightAt = Date.parse(night?.updatedAt) || 0;
+  if (!ownList()) {
+    if (unsaved) { state.creators = unsaved; afterDataChange(); }
+    else if (night && nightAt > (state.statsAt || 0)) {       // a tab that's been open for days: last night's list is newer
+      state.statsAt = nightAt; state.backupIds = new Set(night.creators.map((x) => x.channelId).filter(Boolean));
+      setData(night, 'backup');
+    }
+  }
+  const has = state.creators.length, had = night?.creators.length || 0;
+  if (!has) { ownerSay("There's no list on this page to restore.", 'err'); return; }
+  const from = state.statsAt ? `, with the numbers from ${new Date(state.statsAt).toLocaleString()}` : '';
+  if (!confirm(`Put the list on this page back in the database? It has ${has.toLocaleString()} creators${from}.${had && has !== had ? ` Last night's list had ${had.toLocaleString()}.` : ''}`)) return;
+  if (!(await ownerSave(null, gone))) return;
+  state.source = 'live';
+  $('#notice').classList.remove('show');
+  ownerSay(`✓ The list is back, with ${has.toLocaleString()} creators.`, 'ok');
 }
 function signOut() {
   try { sessionStorage.removeItem(SIGNIN_KEY); } catch (e) {}
@@ -203,9 +246,9 @@ let saveQueue = Promise.resolve(), ownerSaving = 0;
 let unsaved = null;                                           // the list, when the last save failed and it has something the database doesn't
 const mergeNotes = { both: new Set(), gone: new Set() };      // names, for a message once it's saved
 const tell = (text) => Object.assign(new Error(text || 'said already'), { say: text });
-async function ownerSave(c) {
+async function ownerSave(c, empty) {
   ownerSaving++;
-  const job = saveQueue.then(writeDoc);
+  const job = saveQueue.then(() => writeDoc(empty));     // (empty: see writeDoc)
   saveQueue = job.catch(() => {});                            // the next save goes ahead either way
   try { await job; }
   catch (e) {
@@ -213,6 +256,7 @@ async function ownerSave(c) {
     setSync('error');
     if (e.say == null) console.error(e);
     if (e.keep) showNotice('error', e.say);                    // (stays on the page, a message goes away)
+    if (e.gone) offerRestore();
     if (e.say !== '') ownerSay(e.say ?? `That couldn't be saved: ${e.message}`, 'err');     // ('' = ownerFetch has said it)
     return false;
   } finally { ownerSaving--; if (rev.loaded) showReviewBadge(); }
@@ -224,11 +268,13 @@ async function ownerSave(c) {
   return !c || state.creators.includes(c);
 }
 const LOST = "Couldn't reach the database, so this isn't saved yet. It goes along with the next change you save.";
-async function writeDoc() {
-  const newest = () => loadLive().catch(() => { throw tell(LOST); });
+// gone = put the list back in a database that has none (restoreList). That never goes over a list that's there after all.
+async function writeDoc(gone) {
+  const newest = () => loadLive().catch((e) => { throw e.gone ? Object.assign(tell(GONE), { gone: e.gone }) : tell(LOST); });
+  const lost = gone ? 'No answer from the database, so the list may or may not be back. Press "Restore this list" again: that looks first.' : LOST;
   for (let tries = 1; ; tries++) {
     setSync('syncing');
-    if (!state.docUpdateTime) mergeNewest(await newest());    // (the live list didn't load when signing in)
+    if (!state.docUpdateTime && !gone) mergeNewest(await newest());    // (the live list didn't load when signing in)
     const { keep, trimmed } = await statsToKeep();
     if (!state.token) throw tell("You're signed out, so this isn't saved yet. Sign in again and it will be.");
     // "Updated … ago" means "when the stats were last refreshed", so edits (adding, renaming,
@@ -236,15 +282,16 @@ async function writeDoc() {
     const qs = new URLSearchParams();
     qs.append('updateMask.fieldPaths', 'creators');
     if (state.updatedAt) qs.append('updateMask.fieldPaths', 'updatedAt');
-    qs.append('currentDocument.updateTime', state.docUpdateTime);
+    if (gone && !gone.updateTime) qs.append('currentDocument.exists', 'false');
+    else qs.append('currentDocument.updateTime', gone ? gone.updateTime : state.docUpdateTime);
     const rows = state.creators.map((c) => [entryOf(c), dbClean(c)]);     // what the database will have if this works
     const fields = { creators: toFs(state.creators.map((c, i) => (keep.has(c.id) ? dbClean(c, keep) : rows[i][1]))) };
     if (state.updatedAt) fields.updatedAt = { timestampValue: state.updatedAt };
     // (no answer within two minutes counts as a lost connection, otherwise every save after this one would wait too)
     const res = await ownerFetch(`${FS_URL}?${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }), signal: AbortSignal.timeout?.(120e3) },
-      'Your sign-in expired before this was saved. Sign in again and it will be.').catch(() => { sent.push(rows); throw tell(LOST); });
+      'Your sign-in expired before this was saved. Sign in again and it will be.').catch(() => { sent.push(rows); throw tell(lost); });
     if (res.ok) {
-      state.docUpdateTime = (await res.json().catch(() => { sent.push(rows); throw tell(LOST); })).updateTime;
+      state.docUpdateTime = (await res.json().catch(() => { sent.push(rows); throw tell(lost); })).updateTime;
       setKnown(rows);
       setSync('synced');
       renderUpdated();
@@ -254,7 +301,9 @@ async function writeDoc() {
     }
     if (res.status === 401) throw tell('');
     const err = (await res.json().catch(() => ({}))).error;
-    if (!(err?.status === 'FAILED_PRECONDITION' || res.status === 409 || res.status === 412)) throw tell(`Cloud save failed, so this isn't saved: ${err?.message || 'HTTP ' + res.status}`);
+    // (404: the whole document is gone, and newest() says so)
+    if (!(err?.status === 'FAILED_PRECONDITION' || res.status === 404 || res.status === 409 || res.status === 412)) throw tell(`Cloud save failed, so this isn't saved: ${err?.message || 'HTTP ' + res.status}`);
+    if (gone) throw tell('The database changed in the meantime, so the list was left alone. Reload the page to see what it has now.');
     mergeNewest(await newest());
     if (tries > 2) throw tell("Somebody else was saving at the same time, so this isn't saved yet. It goes along with the next change you save.");
   }
