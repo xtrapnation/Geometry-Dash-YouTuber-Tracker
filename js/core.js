@@ -195,7 +195,7 @@ function timeAgo(ts) {
   const d = Math.floor(h / 24), mo = Math.max(2, Math.floor(d / 30.4));
   return d === 1 ? 'yesterday' : d < 60 ? d + 'd ago' : mo < 24 ? mo + 'mo ago' : Math.floor(d / 365) + 'y ago';
 }
-function toast(text, kind = '') {
+function toast(text, kind = '', ms = 0) {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
   el.textContent = text;
@@ -204,7 +204,8 @@ function toast(text, kind = '') {
   if (win && !win.contains(box)) { win.append(box); win.addEventListener('close', () => document.body.append(box), { once: true }); }
   for (const t of [...box.children]) if (t.textContent === text) t.remove();       // the same message twice: only the new one
   box.append(el);
-  setTimeout(() => el.remove(), Math.max(kind === 'err' ? 7000 : 3500, text.length * 80));     // long ones stay long enough to read
+  setTimeout(() => el.remove(), Math.max(ms, kind === 'err' ? 7000 : 3500, text.length * 80));     // long ones stay long enough to read
+  return el;
 }
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 function setSync(s) { $('#sync-dot').className = 'sync-dot ' + s; }

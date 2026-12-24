@@ -393,7 +393,7 @@ function mergeCreator(c, s, was) {
     if ((s.fetchedAt || 0) > (c.fetchedAt || 0)) for (const k of STAT_FIELDS) if (s[k] !== undefined) c[k] = s[k];
   } else if (movedThere) clash = true;
   // growth that was reset, here or there, starts again from that day
-  if (was) for (const f of ['subGrowth', 'viewGrowth']) if (differ(c, was, [f + 'ResetDay'])) for (const w of [1, 7, 28]) c[`${f}${w}d`] = null;
+  if (was) for (const f of ['subGrowth', 'viewGrowth']) if ((c[f + 'ResetDay'] || '') > (was[f + 'ResetDay'] || '')) for (const w of [1, 7, 28]) c[`${f}${w}d`] = null;
   return clash;
 }
 
@@ -1406,12 +1406,25 @@ async function nullify(kind, id) {
   const field = kind === 'subs' ? 'subGrowth' : 'viewGrowth';
   const today = pacificDay(Date.now());
   if (list.every((c) => c[`${field}ResetDay`] === today && [1, 7, 28].every((w) => c[`${field}${w}d`] == null))) return;     // done already (a second click)
+  const keys = [`${field}ResetDay`, ...[1, 7, 28].map((w) => `${field}${w}d`)], was = list.map((c) => [c, keys.map((k) => c[k])]);
   for (const c of list) {
     for (const w of [1, 7, 28]) c[`${field}${w}d`] = null;
     c[`${field}ResetDay`] = today;
   }
   afterDataChange();
-  await ownerSave();
+  const saved = await ownerSave(), what = `${kind === 'subs' ? 'Sub' : 'View'} growth of ${id == null ? 'all creators' : list[0].name}`;
+  const said = toast(`${what} ${saved ? 'is reset.' : "is reset on this page, but that isn't saved yet."}`, saved ? 'ok' : '', 20e3);
+  said.append(Object.assign(document.createElement('button'), { type: 'button', className: 'btn sm', textContent: 'Undo', onclick: (e) => whileBusy(e.currentTarget, async () => { if (await undoNullify(was, keys, today, what)) said.remove(); }) }));
+}
+// Puts the numbers and the reset day back as they were (was = [creator, their values]). → false when it can't be done right now
+async function undoNullify(was, keys, today, what) {
+  if (!canChange()) return false;
+  const back = was.filter(([c]) => state.creators.includes(c) && c[keys[0]] === today);
+  if (!back.length) { toast("That can't be undone any more: the list was loaded again since.", 'err'); return true; }
+  for (const [c, values] of back) keys.forEach((k, i) => { if (values[i] === undefined) delete c[k]; else c[k] = values[i]; });
+  afterDataChange();
+  if (await ownerSave()) toast(`${what} is back as it was.`, 'ok');
+  return true;
 }
 
 /* ═══════════════ ADMIN: RAW JSON ═══════════════ */

@@ -36,6 +36,7 @@
 @media (min-width: 480px) and (max-width: 700px) { :is(#fetch-btn, #manage-btn, #review-btn, #visitors-btn) .btn-txt { display: inline; } }
 
 /* fetch progress, under the header */
+.toast .btn { margin-left: 12px; }
 .fetch-bar { border-top: 1px solid var(--line); }
 .fetch-bar.show { display: block; }
 .fetch-bar .wrap { display: flex; align-items: center; gap: 14px; height: 44px; font-size: 13px; color: var(--text-2); }
