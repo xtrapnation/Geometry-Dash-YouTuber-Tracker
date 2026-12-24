@@ -817,7 +817,7 @@ async function main() {
       }
       windows[n] = w;
     }
-    const added = (days) => entries.filter((e) => e.st.addedAt && e.st.addedAt > since && e.st.addedAt >= shiftDay(today, days)).length;
+    const added = (days) => entries.filter((e) => e.st.addedAt && e.st.addedAt > since && e.st.addedAt > shiftDay(today, days)).length;
     overview = { day: today, since, windows, added: { 1: added(1), 7: added(7), 28: added(28) } };
     console.log(`Overview: +${windows[1].subs} subs in 24h, ${added(28)} creators added in 28 days`);
   }
