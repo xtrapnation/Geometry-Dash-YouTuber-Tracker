@@ -17,6 +17,10 @@ on:
         description: 'Also run the weekly search for new channels now'
         type: boolean
         default: false
+      removal:
+        description: 'Many creators were removed on purpose (over 10% of the list)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write            # lets the job commit the backup file (and store milestone card images)
@@ -66,6 +70,7 @@ jobs:
           HISTORY_PATH: backups/history.json   # daily subs/views per channel → 24h/7d/28d growth
           SITE_HTML: index.html          # top-100 list written into the page for Google; data/, v/, c/ and the lists are made next to it
           SITEMAP: sitemap.xml           # "last changed" date for Google
+          ALLOW_REMOVAL: ${{ github.event.inputs.removal == 'true' && '1' || '' }}
 
       - name: Queue subscriber milestones
         id: milestones

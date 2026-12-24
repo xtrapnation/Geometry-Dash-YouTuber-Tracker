@@ -26,6 +26,7 @@
 //   FS_DOC                    document path           (default tracker/data)
 //   BACKUP_PATH               where to write a JSON copy of the result (optional)
 //   SITE_HTML                 the site's index.html; its top 100 and links to the lists are rewritten, and data/, v/ and c/ are made next to it (optional)
+//   ALLOW_REMOVAL=1           go on although over 10% of last night's channels are no longer on the list
 //   DRY_RUN=1                 fetch + compute, but don't write to Firestore
 
 import crypto from 'node:crypto';
@@ -565,21 +566,26 @@ async function main() {
   const BACKUP_PATH = process.env.BACKUP_PATH || '';
   const dir = BACKUP_PATH ? path.dirname(BACKUP_PATH) : 'backups';
 
-  // 1. The current document (raw Firestore format, so untouched settings round-trip exactly)
+  // 1. Last night's stats (Firestore only holds settings, plus stats for creators added since then)
+  const prev = readJson(BACKUP_PATH, { creators: [] });
+  const prevByCh = new Map(), prevById = new Map();
+  for (const c of prev.creators || []) { if (c.channelId) prevByCh.set(c.channelId, c); if (Number.isInteger(c.id)) prevById.set(c.id, c); }
+
+  // 1b. The current document (raw Firestore format, so untouched settings round-trip exactly)
   const readList = async () => {
     const res = await steadyFetch(FS_URL, { headers: authHeader });
     if (!res.ok) throw new Error(`Firestore read failed: HTTP ${res.status}`);
     const doc = await res.json(), list = doc.fields?.creators?.arrayValue?.values || [];
     if (list.length < MIN_CREATORS) throw new Error(`Only ${list.length} creators in ${DOC} — refusing to write. Check the database.`);
+    // a list that lost many of last night's channels is more likely damaged than meant that way
+    const here = new Set(list.map((v) => v.mapValue?.fields?.channelId?.stringValue)), kept = [...prevByCh.keys()].filter((id) => here.has(id)).length;
+    if (kept < prevByCh.size * 0.9 && process.env.ALLOW_REMOVAL !== '1') {
+      throw new Error(`Only ${kept} of last night's ${prevByCh.size} channels are still in ${DOC} — refusing to write. Check the database. If they were removed on purpose: Actions tab, "Run workflow", tick "Many creators were removed on purpose".`);
+    }
     console.log(`Read ${list.length} creators from ${DOC} (updateTime ${doc.updateTime})`);
     return { list, version: doc.updateTime };
   };
   let { list, version } = await readList();
-
-  // 1b. Last night's stats (Firestore only holds settings, plus stats for creators added since then)
-  const prev = readJson(BACKUP_PATH, { creators: [] });
-  const prevByCh = new Map(), prevById = new Map();
-  for (const c of prev.creators || []) { if (c.channelId) prevByCh.set(c.channelId, c); if (Number.isInteger(c.id)) prevById.set(c.id, c); }
 
   // 2. Every creator: settings (raw Firestore fields) + stats (newest of Firestore / last backup)
   const makeEntry = (raw) => {
