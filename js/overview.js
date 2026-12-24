@@ -66,8 +66,8 @@ const dayText = (day) => fmtDate(new Date(day + 'T12:00'));
 // creators that joined the tracker in the last N days (not counting the ones there from the start)
 const firstAdded = perList(() => { let first = null; for (const c of state.creators) if (c.addedAt && (!first || c.addedAt < first)) first = c.addedAt; return first; });
 function addedCount(days, list = false) {
-  const first = firstAdded(), from = pacificDay(Date.now() - days * 864e5);
-  const hits = state.creators.filter((c) => c.addedAt && c.addedAt > first && c.addedAt >= from);
+  const first = firstAdded(), from = isoDay(dayMs(statsDay() || pacificDay(Date.now())) - days * 864e5);     // counted back from the newest stats, like the gains
+  const hits = state.creators.filter((c) => c.addedAt && c.addedAt > first && c.addedAt > from);
   return list ? hits : hits.length;
 }
 
@@ -102,7 +102,7 @@ function renderRankings() {
     return;
   }
   const t = trackerTotals(w), n = state.creators.length, added = addedCount(w), cover = coverText(t);
-  $('#rk-asof').textContent = state.updatedAt ? `As of ${new Date(state.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${n.toLocaleString()} creators` : '';
+  $('#rk-asof').textContent = state.updatedAt ? `As of ${new Date(numbersFrom()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${n.toLocaleString()} creators` : '';
   const tile = (l, v, sub) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   const from = (vs) => vs + (cover ? `<div>${wide('from ')}${cover}</div>` : '') || 'all creators together';
   setHtml($('#rk-kpis'), !t.measured ? `<div class="empty-note">No ${wl} growth data yet. It builds up from the nightly updates.</div>` : [
@@ -263,12 +263,16 @@ function fitMovers() {
 document.fonts?.addEventListener?.('loadingdone', () => fitMovers());
 
 
+// When the numbers on screen are from, for "Updated … ago". Normally that's updatedAt, but when most creators' numbers are
+// clearly older than that (more than an hour), it's the time of the middle one.
+const middleFetch = perList(() => medianOf(state.creators.map((c) => c.fetchedAt).filter(Boolean)));
+const numbersFrom = () => { const at = middleFetch(); return at && Date.parse(state.updatedAt) - at > 36e5 ? at : state.updatedAt; };
 function renderUpdated() {
   const el = $('#upd-text');
   // (until the list is there, or when it can't be loaded: the date of the numbers in the page itself)
-  const text = state.updatedAt ? timeAgo(state.updatedAt) : el.textContent;
+  const text = state.updatedAt ? timeAgo(numbersFrom()) : el.textContent;
   if (el.textContent !== text) el.textContent = text; // runs every minute: only touch the page when it changes
-  $('#changelog-btn').title = (state.updatedAt ? 'Last updated ' + new Date(state.updatedAt).toLocaleString() + '. ' : '') + "Click for what's new";
+  $('#changelog-btn').title = (state.updatedAt ? 'Last updated ' + new Date(numbersFrom()).toLocaleString() + '. ' : '') + "Click for what's new";
 }
 
 /* ═══════════════ HIGHLIGHTS ═══════════════ */
