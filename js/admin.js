@@ -162,6 +162,8 @@ async function restoreList() {
   $('#notice').classList.remove('show');
   ownerSay(`✓ The list is back, with ${has.toLocaleString()} creators.`, 'ok');
 }
+// (asked by catchUp in app.js, before it signs out a tab whose sign-in has run out)
+const ownerBusy = () => !!(ownerSaving || unsaved || newestLoading || fetchingOne.size);
 function signOut() {
   try { sessionStorage.removeItem(SIGNIN_KEY); } catch (e) {}
   state.token = null;

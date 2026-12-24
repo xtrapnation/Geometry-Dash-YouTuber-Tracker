@@ -154,6 +154,8 @@ async function init() {
 const tabInUse = () => document.hidden || !!state.token || !!$('dialog[open]');
 let lastLook = 0, lookAgain = false;       // lookAgain: there was no connection yet, so try again in a minute
 async function catchUp() {
+  // The owner's sign-in has run out: then this is a tab like any other again, unless something is still going on in it
+  if (state.token && Date.now() > state.tokenUntil && !document.hidden && !$('dialog[open]') && !state.fetching && !ownerBusy()) signOut();
   if (!state.settled || tabInUse() || Date.now() - (state.statsAt || 0) < 24.5 * 36e5 || Date.now() - lastLook < 10 * 6e4) return;
   lastLook = Date.now();
   const had = state.creators.length, got = await updateList(had ? { ...state } : null, { night: true, quiet: true });
