@@ -331,7 +331,10 @@ const savedFavs = () => { try { return new Set(JSON.parse(localStorage.getItem('
 function toggleFav(c) {
   const k = creatorKey(c), next = favsSaved ? savedFavs() : new Set(state.favs);
   if (state.favs.has(k)) next.delete(k); else next.add(k);
-  try { localStorage.setItem('gd-favs', JSON.stringify([...next])); favsSaved = true; } catch (e) { favsSaved = false; }
+  try { localStorage.setItem('gd-favs', JSON.stringify([...next])); favsSaved = true; } catch (e) {
+    if (favsSaved) toast("Your browser isn't letting this site save, so favourites will be gone when you close or refresh the page.", 'err');
+    favsSaved = false;
+  }
   setFavs(next);
 }
 // Use these favourites from now on, and change the stars of the creators for whom that makes a difference
