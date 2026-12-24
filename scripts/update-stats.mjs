@@ -330,6 +330,8 @@ async function videoDetails(ids) {
     }
     await sleep(80);
   }
+  // (a few can be gone, but not most of them. With only a handful that does happen)
+  if (ids.length >= 20 && out.length < ids.length / 2) throw new Error(`YouTube only gave ${out.length} of ${ids.length} videos`);
   return out;
 }
 
@@ -717,6 +719,50 @@ async function main() {
     throw new Error('More than half the channels failed — not writing, something is wrong (quota? API key?).');
   }
 
+  // 4a. The recent videos: for the highlights, the profiles and what they gained since last night. When too much couldn't
+  //     be read, last night's highlights stay instead of a list with most of it missing.
+  let vids = null, weekIds = [];
+  try {
+    if (recentFailed > statIds.length * 0.1) throw new Error(`the uploads of ${recentFailed} of ${statIds.length} channels couldn't be read`);
+    weekIds = entries.flatMap((e) => e.weekIds || []);
+    const asked = new Set([...weekIds, ...entries.flatMap((e) => e.medianIds || [])]);
+    vids = await videoDetails([...asked]);
+    // views per new video: the median of the channel's last 10 uploads (2+ days old, last 6 months).
+    // The median, so one viral video doesn't make the channel look bigger than it is.
+    const viewsById = new Map(vids.filter((v) => v.dur > 0).map((v) => [v.v, v.views]));
+    let withMedian = 0;
+    for (const e of entries) {
+      if (!e.medianIds) continue;                       // not fetched tonight: keep last night's numbers
+      const vs = e.medianIds.map((id) => viewsById.get(id)).filter((x) => x != null).sort((a, b) => a - b);
+      if (vs.length >= 3) { e.st.medianViews = vs.length % 2 ? vs[(vs.length - 1) / 2] : Math.round((vs[vs.length / 2 - 1] + vs[vs.length / 2]) / 2); e.st.medianOf = vs.length; withMedian++; }
+      else { e.st.medianViews = null; e.st.medianOf = vs.length; }
+    }
+    console.log(`Views per new video: worked out for ${withMedian} channels`);
+    // The newest videos of channels that rarely upload, for their profiles. Only an extra: asked for last and kept out of
+    // everything else here, and when YouTube stops answering (or the quota is used up) the update goes on without them.
+    const quiet = [...new Set(entries.flatMap((e) => e.lastIds || []))].filter((id) => !asked.has(id)), missed = new Set(quiet), older = [];
+    try {
+      for (let i = 0; i < quiet.length; i += 50) {
+        const ids = quiet.slice(i, i + 50);
+        older.push(...await videoDetails(ids));
+        for (const id of ids) missed.delete(id);
+      }
+    } catch (err) { console.log(`::warning::${missed.size} videos of channels that rarely upload not read tonight: ${err.message}`); }
+    console.log(`Newest videos of channels that rarely upload: ${older.length} read`);
+    // recent videos per channel for the creator profiles (only channels whose uploads were read tonight)
+    const byCh = new Map();
+    for (const v of [...vids, ...older]) { if (!v.c) continue; if (!byCh.has(v.c)) byCh.set(v.c, []); byCh.get(v.c).push(v); }
+    for (const e of entries) {
+      if (!e.medianIds && !e.weekIds) continue;
+      e.videos = byCh.get(e.id) || [];
+      e.missed = e.lastIds.filter((id) => missed.has(id));   // (not read because of a failure just now: last night's stay)
+    }
+  } catch (err) {
+    if (err.fatal) throw err;
+    vids = null;
+    console.log('::warning::Highlights skipped, last night\'s stay:', err.message);
+  }
+
   // 4b. History + windowed growth (subGrowth1d/7d/28d, viewGrowth1d/7d/28d)
   let history = null, overview = null;
   if (process.env.HISTORY_PATH) {
@@ -829,40 +875,7 @@ async function main() {
   }
 
   // 4c. Highlights: this week's biggest uploads + the biggest single days in the daily history
-  try {
-    const weekIds = entries.flatMap((e) => e.weekIds || []);
-    const asked = new Set([...weekIds, ...entries.flatMap((e) => e.medianIds || [])]);
-    const vids = await videoDetails([...asked]);
-    // views per new video: the median of the channel's last 10 uploads (2+ days old, last 6 months).
-    // The median, so one viral video doesn't make the channel look bigger than it is.
-    const viewsById = new Map(vids.filter((v) => v.dur > 0).map((v) => [v.v, v.views]));
-    let withMedian = 0;
-    for (const e of entries) {
-      if (!e.medianIds) continue;                       // not fetched tonight: keep last night's numbers
-      const vs = e.medianIds.map((id) => viewsById.get(id)).filter((x) => x != null).sort((a, b) => a - b);
-      if (vs.length >= 3) { e.st.medianViews = vs.length % 2 ? vs[(vs.length - 1) / 2] : Math.round((vs[vs.length / 2 - 1] + vs[vs.length / 2]) / 2); e.st.medianOf = vs.length; withMedian++; }
-      else { e.st.medianViews = null; e.st.medianOf = vs.length; }
-    }
-    console.log(`Views per new video: worked out for ${withMedian} channels`);
-    // The newest videos of channels that rarely upload, for their profiles. Only an extra: asked for last and kept out of
-    // everything else here, and when YouTube stops answering (or the quota is used up) the update goes on without them.
-    const quiet = [...new Set(entries.flatMap((e) => e.lastIds || []))].filter((id) => !asked.has(id)), missed = new Set(quiet), older = [];
-    try {
-      for (let i = 0; i < quiet.length; i += 50) {
-        const ids = quiet.slice(i, i + 50);
-        older.push(...await videoDetails(ids));
-        for (const id of ids) missed.delete(id);
-      }
-    } catch (err) { console.log(`::warning::${missed.size} videos of channels that rarely upload not read tonight: ${err.message}`); }
-    console.log(`Newest videos of channels that rarely upload: ${older.length} read`);
-    // recent videos per channel for the creator profiles (only channels whose uploads were read tonight)
-    const byCh = new Map();
-    for (const v of [...vids, ...older]) { if (!v.c) continue; if (!byCh.has(v.c)) byCh.set(v.c, []); byCh.get(v.c).push(v); }
-    for (const e of entries) {
-      if (!e.medianIds && !e.weekIds) continue;
-      e.videos = byCh.get(e.id) || [];
-      e.missed = e.lastIds.filter((id) => missed.has(id));   // (not read because of a failure just now: last night's stay)
-    }
+  if (vids) try {
     // top 10 of each: posted in the last 24h / 7d × Shorts (3 min or less) / longform. Saved as one list;
     // the site splits it again. Live streams and premieres that haven't started (no length yet) are left out.
     const week = new Set(weekIds);
