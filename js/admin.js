@@ -323,6 +323,10 @@ function pairUp(rows, others, number, settings = (x) => x) {
   }
   return pairs;
 }
+const nameAndNumber = (c) => `${c.id} ${c.name}`;
+// Which settings are different? (the number on the list and the channel id aren't something the owner sets)
+const changedKeys = (a, b) => Object.keys({ ...a, ...b }).filter((k) => k !== 'id' && k !== 'channelId' && differ(a, b, [k]));
+const someNames = (list, n = 3) => `${list.slice(0, n).map((c) => c.name).join(', ')}${list.length > n ? ` and ${(list.length - n).toLocaleString()} more` : ''}`;
 const differ = (a, b, keys) => keys.some((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null));
 // Somebody else saved. Start from their list, which is newer, and put on top what was done in this tab: the creators
 // added, changed and removed here. Creators stay the same objects, because windows and fetches that are open hold on to them.
@@ -335,7 +339,6 @@ function mergeNewest(latest) {
   // Exactly what a save without an answer sent? Then it did arrive, and what was done here since then goes on top of that
   const arrived = sent.find((rows) => rows.length === theirs.length && theirs.every((s, i) => { const now = dbClean(s), db = rows[i][1]; return !differ(now, db, Object.keys({ ...now, ...db })); }));
   if (arrived) setKnown(arrived);
-  const nameAndNumber = (c) => `${c.id} ${c.name}`;
   const before = pairUp(theirs, known, nameAndNumber, (entry) => entry.db);       // their creator → how this tab knew it (none: added somewhere else)
   // Link and name both changed somewhere else: then the number says which one it is. New creators get the highest number + 1,
   // so theirs can't be a new one as long as a creator with a higher number has been there all along.
@@ -1473,6 +1476,11 @@ async function applyJson() {
     if (list.some((c) => !c || typeof c.name !== 'string' || !c.name.trim())) throw new Error('every creator needs a name');
     const odd = list.find((c) => ['url', 'type', 'uploading', 'language'].some((k) => c[k] != null && typeof c[k] !== 'string'));
     if (odd) throw new Error(`${odd.name}: url, type, uploading and language have to be text`);     // (a number there would break the page for everyone)
+    // (a field that isn't there is fine)
+    for (const [k, words] of [['type', ['regular', 'shorts']], ['uploading', ['yes', 'rare', 'no']]]) {
+      const c = list.find((x) => x[k] != null && !words.includes(x[k]));
+      if (c) throw new Error(`${c.name}: ${k} has to be ${words.map((w) => `"${w}"`).join(' or ')}, not "${c[k]}"`);
+    }
   } catch (e) {
     ownerSay('✗ ' + e.message, 'err'); return;
   }
@@ -1480,7 +1488,10 @@ async function applyJson() {
   // another tracker's list in this window would replace this one (it has happened)
   const here = new Set(old.flatMap((c) => [c.channelId, chKey(c.url)]).filter(Boolean)), shared = list.filter((c) => here.has(c.channelId) || here.has(chKey(c.url))).length;
   if (before > 50 && shared < Math.min(before, list.length) / 2 && !confirm(`Only ${shared} of these ${list.length} creators are on this tracker. This looks like the list of another site, and it would replace this one. Continue anyway?`)) return;
-  if (list.length < before * 0.9 && !confirm(`This replaces ${before} creators with ${list.length}. That removes ${before - list.length}. Continue?`)) return;
+  // an older file quietly takes away everybody who was added since
+  const same = pairUp(list, old, nameAndNumber), stay = new Set(same.values()), removed = old.filter((c) => !stay.has(c));
+  const changed = [...same].filter(([c, o]) => changedKeys(dbClean(c), dbClean(o)).length).length;
+  if (removed.length && !confirm(`This adds ${plural(list.length - same.size, 'creator')}, removes ${removed.length.toLocaleString()} (${someNames(removed, 10)}) and changes ${changed.toLocaleString()}. Continue?`)) return;
   let next = Math.max(0, ...list.map((c) => (Number.isInteger(c.id) ? c.id : 0))) + 1;
   const seen = new Set();
   state.creators = list.map((c) => {
