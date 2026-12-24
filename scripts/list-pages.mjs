@@ -119,7 +119,7 @@ ${otherLists(lists, up, TOP_LIST)}
 export function spanishPage({ ranked, names, lists }) {
   const ours = lists.get(SPANISH_LIST), world = lists.get(TOP_LIST), list = ours.slice(0, SIZE), at = newest(ranked), url = SITE_URL + SPANISH_LIST, up = '../../', link = (c) => `${up}c/${names.get(c.channelId)}`;
   const title = 'Youtubers de Geometry Dash en español con más suscriptores', million = (c) => inWords(c.subscribers, 'millones');
-  const desc = `Los ${list.length} youtubers de Geometry Dash en español con más suscriptores: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. También los que siguen subiendo videos. Se actualiza cada noche.`;
+  const desc = `Los ${list.length} youtubers de Geometry Dash en español con más suscriptores: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. También los que siguen subiendo videos. Lista actualizada cada noche.`;
   const date = dateText(at, 'es-419', 'long'), [a, b, c] = list, first = world[0], place = world.indexOf(a) + 1;
   // still there: a video in the last 30 days, and not one the owner marked because it stopped making videos of this game
   const active = ours.filter((x) => isUploading(x, at) && x.uploading !== 'no').slice(0, 10);

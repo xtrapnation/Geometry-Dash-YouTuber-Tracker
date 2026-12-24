@@ -136,6 +136,14 @@ export const breadcrumbs = (...steps) => ({ '@type': 'BreadcrumbList', itemListE
 // ── One creator ───────────────────────────────────────────
 const gain = (n) => (n > 0 ? `<b class="up">${fmtG(n)}</b>` : n < 0 ? `<b class="down">${fmtG(n)}</b>` : fmtG(n));
 const WINDOWS = [[1, '24 hours'], [7, '7 days'], [28, '28 days']];
+// Views the total lost in a window because videos were unlisted or deleted: what the gain has more than the total itself
+// (the nightly job leaves such a loss out of the gain). h: the creator's own history in v/<channel id>.json
+function viewsLost(c, h, days) {
+  const gained = c[`viewGrowth${days}d`], now = (h?.views?.length || 0) - 1;
+  if (gained == null || c.totalViews == null) return 0;
+  const start = [0, 1, 2, 3].map((k) => h?.views?.[now - days - k]).find((x) => x != null), lost = start == null ? 0 : gained - (c.totalViews - start);
+  return lost > 0 && lost >= 0.05 * Math.max(Math.abs(gained), lost) ? lost : 0;     // (a small one isn't worth a line, as on the site)
+}
 // "+2K in 7 days". Without a full week of history: the longest period there is. A creator added tonight has none
 // yet, and neither has one whose growth the owner reset.
 function recentGain(c, key) {
@@ -216,7 +224,7 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
   const row = (label, key) => `<tr><th scope="row">${label}</th>${windows.map(([d]) => `<td>${gain(c[`${key}${d}d`])}</td>`).join('')}</tr>`;
   const growth = windows.length ? `<h2 id="g">Growth</h2>
 <table aria-labelledby="g"><thead><tr><td></td>${windows.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${row('Subscribers', 'subGrowth')}${row('Views', 'viewGrowth')}</tbody></table>
-` : '';
+${windows.some(([d]) => viewsLost(c, p.history, d)) ? '<p class="m">The total views went up less than this, because videos were unlisted or deleted. The growth leaves that out.</p>\n' : ''}` : '';
   const list = (heading, items, kind = '') => (items.length ? `<h2>${heading}</h2>\n<ul class="list${kind}">${items.map(([href, text, side]) => `<li><a href="${esc(href)}"><b>${esc(text)}</b><span>${side}</span></a></li>`).join('\n')}</ul>\n` : '');
   const videos = list(newVideos, recent.map(([id, text, day, views]) => ['https://www.youtube.com/watch?v=' + id, text, [views && `${fmtN(views)} view${views === 1 ? '' : 's'}`, day && dateText(day)].filter(Boolean).join(' · ')]), ' vids');
   const l = languageOf(c), other = alike && l !== 'English' ? `${esc(l)}-language ` : '';
