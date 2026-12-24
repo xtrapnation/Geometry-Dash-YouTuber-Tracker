@@ -86,6 +86,7 @@ jobs:
           node scripts/milestones/run.mjs detect backups/tracker-data.json bot/milestones-state.json "$RUNNER_TEMP/previous-tracker.json"
 
       - name: Look for new channels (visitor suggestions nightly, YouTube search weekly)
+        id: discover
         if: steps.gate.outputs.skip != 'true'
         continue-on-error: true          # never blocks the stats update
         timeout-minutes: 10              # (takes about 15 seconds)
@@ -157,9 +158,17 @@ jobs:
       # plus a pinned "Upcoming milestones" issue rewritten every night (pings you when someone is within 3 days).
       # Nothing is posted anywhere: you post it yourself, then close the issue.
       - name: Notify about milestones
+        id: notify
         if: steps.milestones.outcome == 'success'
         continue-on-error: true          # never fails the stats update
         env:
           GH_TOKEN: ${{ github.token }}
           MILESTONE_OBSERVATIONS_PATH: ${{ runner.temp }}/milestone-observations.json
         run: node scripts/milestones/run.mjs notify
+
+      # The steps above never stop the update, so without this nobody would see that one of them went wrong
+      - name: Did everything work?
+        if: steps.discover.outcome == 'failure' || steps.milestones.outcome == 'failure' || steps.notify.outcome == 'failure'
+        run: |
+          echo "::error::Tonight's numbers are published, no need to run it again. What went wrong: new channels (${{ steps.discover.outcome }}), milestones (${{ steps.milestones.outcome }}), milestone notifications (${{ steps.notify.outcome }})."
+          exit 1
