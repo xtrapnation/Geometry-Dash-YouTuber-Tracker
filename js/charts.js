@@ -103,6 +103,8 @@ function updateRangeButtons(sel, h, cur, set) {
   });
   if ($(`${sel} button[data-r="${cur}"]`)?.disabled) set('30');
 }
+// The nightly job's corrections to someone's views after the snapshot of t0, up to the one of t1 (fixes: h.fixes[channel id])
+const viewFixes = (fixes, t0, t1) => { let x = 0; if (fixes) for (const [d, [shown, raw]] of Object.entries(fixes)) if (d > isoDay(t0) && d <= isoDay(t1)) x += shown - raw; return x; };
 // What a channel gained over the chosen range and in the same-length stretch before it, or null with too little history.
 // Views include the nightly job's corrections for unlisted / re-listed videos, like the per-day graph.
 // → { gain, fixed: how much of it are corrections, base: where it started, days, when: 'in the last 30 days' / 'since Dec 3', before: the gain before that
@@ -111,7 +113,6 @@ function periodGain(h, c, i, range) {
   const all = seriesFor(h, c, 'all').filter((p) => p[i] != null);
   if (all.length < 2) return null;
   const fixes = i === 2 ? h.fixes[c.channelId] : null;
-  const corr = (t0, t1) => { let x = 0; if (fixes) for (const [d, [shown, raw]] of Object.entries(fixes)) if (d > isoDay(t0) && d <= isoDay(t1)) x += shown - raw; return x; };
   const near = (t, tol) => all.reduce((b, p) => (Math.abs(p[0] - t) <= tol * 864e5 && (!b || Math.abs(p[0] - t) < Math.abs(b[0] - t)) ? p : b), null);
   const end = all[all.length - 1], N = range === 'all' ? null : Number(range);
   let a = N ? near(end[0] - N * 864e5, Math.max(1, N * 0.15)) : all[0];
@@ -123,9 +124,9 @@ function periodGain(h, c, i, range) {
   let before;
   if (N && !partial) {
     const b = near(a[0] - days * 864e5, Math.max(1, days * 0.15));
-    before = b && b !== a ? a[i] - b[i] + corr(b[0], a[0]) : null;
+    before = b && b !== a ? (a[i] - b[i] + viewFixes(fixes, b[0], a[0])) * days / ((a[0] - b[0]) / 864e5) : null;      // (weekly snapshots: that stretch can be a few days longer or shorter)
   }
-  const fixed = corr(a[0], end[0]);
+  const fixed = viewFixes(fixes, a[0], end[0]);
   return { gain: end[i] - a[i] + fixed, fixed, base: a[i], days, before, when: !N || partial ? `since ${fmtDay(a[0])}` : `in the last ${N === 365 ? 'year' : N === 180 ? '6 months' : N + ' days'}` };
 }
 // The line above a graph: gained over the range, as % of where it started, per day, and against the stretch before

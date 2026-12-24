@@ -163,6 +163,12 @@ function firstSeen(h, id) {
   const ds = [...Object.keys(h.weekly), ...Object.keys(h.daily)].filter((d) => (h.weekly[d] || h.daily[d])?.[id]).sort();
   return ds[0] ? dayMs(ds[0]) : null;
 }
+// The snapshot the nightly job counts a 7 or 28 day gain from: that many days back, or up to 3 more after missed nights
+function snapBefore(h, c, w) {
+  const day = dayMs(pacificDay(c.fetchedAt || Date.now()));
+  for (let n = w; n <= w + 3; n++) { const v = h.daily[isoDay(day - n * 864e5)]?.[c.channelId]; if (v) return v; }
+  return null;
+}
 // Growth over 7 / 28 / 90 / 365 days: gain, % and per day. 7d and 28d come from the nightly job (they
 // include its corrections); 90d and 1 year are worked out from the snapshots once there's enough history.
 // h = undefined while the history is still loading.
@@ -177,12 +183,13 @@ function growthTableHtml(c, h) {
     return `<td title="${pctTxt ? pctTxt + ', ' : ''}about ${fmtG(Math.round(perDay))} a day"><span class="gv ${gain > 0 ? 'pos' : gain < 0 ? 'neg' : ''}">${fmtG(gain)}</span><span class="gs">${pctTxt ? `<span>${pctTxt}</span>` : ''}<span>${fmtG(Math.round(perDay))}/day</span></span></td>`;
   };
   const row = (label, now, k, idx) => `<tr><td>${label}</td>${[7, 28, 90, 365].map((w) => {
-    if (w <= 28) { const g = c[`${k}${w}d`]; return cell(g, now != null && g != null ? now - g : null, w); }
+    // (the % is of the count at the start, as above the graph: a corrected view gain can't be taken off today's count for that)
+    if (w <= 28) { const g = c[`${k}${w}d`]; return cell(g, now != null && g != null ? (h && snapBefore(h, c, w)?.[idx]) ?? now - g : null, w); }
     if (h === undefined) return '<td><span class="gv na">…</span><span class="gs">loading</span></td>';
     if (!h || now == null) return cell(null);
     const b = snapNear(h, c.channelId, nowT - w * 864e5, w >= 365 ? 10 : 5);
-    if (!b || b.v[idx] == null) return cell(null);
-    return cell(now - b.v[idx], b.v[idx], Math.max(1, Math.round((nowT - b.t) / 864e5)));
+    if (!b || b.v[idx] == null || c[k + 'ResetDay'] > isoDay(b.t)) return cell(null);
+    return cell(now - b.v[idx] + (idx === 1 ? viewFixes(h.fixes[c.channelId], b.t, nowT) : 0), b.v[idx], Math.max(1, Math.round((nowT - b.t) / 864e5)));
   }).join('')}</tr>`;
   return `<table><thead><tr><th scope="col"><span class="sr-only">Gained in</span></th><th scope="col">7 days</th><th scope="col">28 days</th><th scope="col">90 days</th><th scope="col">1 year</th></tr></thead><tbody>
     ${row('<span class="m-hide">Subscribers</span><span class="m-show">Subs</span>', c.subscribers, 'subGrowth', 0)}${row('Views', c.totalViews, 'viewGrowth', 1)}</tbody></table>`;
@@ -243,13 +250,13 @@ function drawCreatorFile(c) {
   const { prof, hist } = cr, loading = hist === undefined, h = hist?.failed ? null : hist;
   drawBanner(prof);
   // header line: @handle · joined YouTube · tracked since
-  const since = h ? firstSeen(h, c.channelId) : null, handle = prof?.handle || handleOf(c);
+  const since = dayMs(c.addedAt) || (h ? firstSeen(h, c.channelId) : null), handle = prof?.handle || handleOf(c);
   crPut('#cr-sub', [
     handle ? `<span>${esc(handle.startsWith('@') ? handle : '@' + handle)}</span>` : '',
     prof === undefined ? crHold('Joined YouTube Jan 2020') : prof?.createdAt ? `<span>Joined YouTube <b>${fmtDate(prof.createdAt, false)}</b></span>` : '',
-    loading ? crHold('Tracked since Nov 26') : since ? `<span>Tracked since <b>${fmtDay(since)}</b></span>` : '',
+    since ? `<span>Tracked since <b>${fmtDay(since)}</b></span>` : loading ? crHold('Tracked since Nov 26') : '',
   ].join(''));
-  const tracked = loading ? dayMs(CONFIG.historyStart) : since;
+  const tracked = since || (loading ? dayMs(CONFIG.historyStart) : null);
   $('#cr-growth-note').textContent = hist?.failed ? "Couldn't load the history, so longer periods are missing. Try again under the graph."
     : tracked && Date.now() - tracked < 365 * 864e5 ? '90 days and 1 year fill in as the history builds up' : '';
   crPut('#cr-growth', growthTableHtml(c, h));
