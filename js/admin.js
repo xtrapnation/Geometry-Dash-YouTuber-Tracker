@@ -99,6 +99,7 @@ async function startOwner({ token, until }, resumed = false) {
   else if (await ownerSave()) ownerSay('Signed in again, and your last change is saved now.', 'ok');
   await review;
   showReviewBadge();
+  if (!problem && !missing) offerKept();
 }
 // Start editing from the newest copy, so a tab that's been open a while can't save stale stats. Nothing can be changed
 // until it's there (canChange). A change that couldn't be saved before goes on top of it.
@@ -165,7 +166,7 @@ function signOut() {
   try { sessionStorage.removeItem(SIGNIN_KEY); } catch (e) {}
   state.token = null;
   setAdmin(false);
-  setSync(state.source === 'live' ? 'synced' : 'local');
+  setSync(unsaved ? 'error' : state.source === 'live' ? 'synced' : 'local');
 }
 // Every owner request goes through here. Google's sign-in lasts an hour; after that the database answers 401.
 async function ownerFetch(url, opt = {}, expired = 'Your sign-in expired. Sign in again to carry on.') {
@@ -252,7 +253,7 @@ async function ownerSave(c, empty) {
   saveQueue = job.catch(() => {});                            // the next save goes ahead either way
   try { await job; }
   catch (e) {
-    if (ownList()) unsaved = state.creators;
+    if (ownList()) { unsaved = state.creators; keepUnsaved(); }
     setSync('error');
     if (e.say == null) console.error(e);
     if (e.keep) showNotice('error', e.say);                    // (stays on the page, a message goes away)
@@ -260,12 +261,82 @@ async function ownerSave(c, empty) {
     if (e.say !== '') ownerSay(e.say ?? `That couldn't be saved: ${e.message}`, 'err');     // ('' = ownerFetch has said it)
     return false;
   } finally { ownerSaving--; if (rev.loaded) showReviewBadge(); }
-  unsaved = null;
+  unsaved = null; dropKept(TAB);
   const { both, gone } = mergeNotes, names = (set) => { const l = [...set]; set.clear(); return `${l.slice(0, 3).join(', ')}${l.length > 3 ? ` and ${l.length - 3} more` : ''} ${l.length > 1 ? 'were' : 'was'}`; };
   if (both.size) toast(`${names(both)} changed somewhere else too. Your version is the one that's saved.`);
   const them = gone.size > 1 ? 'those creators' : 'that creator';
   if (gone.size) toast(`${names(gone)} removed or replaced somewhere else, so your change to ${them} isn't saved.`, 'err');
   return !c || state.creators.includes(c);
+}
+// It's in this browser's storage as well, for when the tab is closed before it could be saved: the list as this tab knew it
+// (known) and the one with the change (a number = the same as that one in known, [number, creator] = changed, -1 = added).
+// The next time the owner signs in it's only offered (offerKept), and then goes on top of the list as it is by then.
+const KEPT_KEY = 'gd-tracker-v2-unsaved', TAB = Date.now().toString(36) + Math.random().toString(36).slice(2);      // ⚙️ the key must be unique per site
+const kept = () => { try { return JSON.parse(localStorage.getItem(KEPT_KEY)).filter((x) => x?.doc === CONFIG.doc && Array.isArray(x.known) && Array.isArray(x.list)); } catch (e) { return []; } };
+const setKept = (all) => { try { if (all.length) localStorage.setItem(KEPT_KEY, JSON.stringify(all)); else localStorage.removeItem(KEPT_KEY); return true; } catch (e) { return false; } };
+const dropKept = (tab) => { const all = kept(); if (all.some((x) => x.tab === tab)) setKept(all.filter((x) => x.tab !== tab)); };
+function keepUnsaved() {
+  const was = [...known], at = new Map(was.map((entry, i) => [entry, i])), others = kept().filter((x) => x.tab !== TAB);
+  const list = state.creators.map((c) => { const i = at.get(entryOf(c)) ?? -1; return i >= 0 && !changedKeys(dbClean(c), was[i].db).length ? i : [i, clean(c)]; });
+  if (list.length === was.length && list.every(Number.isInteger)) { dropKept(TAB); return; }      // only newer stats: the next update has those anyway
+  const mine = { tab: TAB, at: Date.now(), doc: CONFIG.doc, known: was.map((entry) => entry.db), list };
+  if (!setKept([...others, mine])) setKept([mine]);           // (no room for all of them)
+}
+// What of a kept change isn't on the list now: added = creators, removed = the ones on the list, changed = [the one on the list, how it was changed, which settings]
+function keptNews({ known: was, list }) {
+  const rows = was.map((db) => ({ db })), now = new Map([...pairUp(state.creators, rows, nameAndNumber, (row) => row.db)].map(([c, row]) => [row, c]));
+  const there = new Set(list.map((x) => (Array.isArray(x) ? x[0] : x))), added = [], changed = [];
+  for (const [i, c] of list.filter(Array.isArray)) {
+    if (i < 0) {
+      const k = chKey(c.url);
+      if (!state.creators.some((x) => (c.channelId && x.channelId === c.channelId) || (k ? chKey(x.url) === k || x.channelId === k : x.name === c.name))) added.push(c);
+      continue;
+    }
+    const x = now.get(rows[i]), db = x && dbClean(x), keys = x ? changedKeys(dbClean(c), was[i]).filter((k) => differ(c, db, [k])) : [];
+    if (keys.length) changed.push([x, c, keys]);
+  }
+  return { added, changed, removed: rows.filter((row, i) => !there.has(i) && now.has(row)).map((row) => now.get(row)) };
+}
+function offerKept() {
+  if (unsaved || !state.isOwner) return;
+  for (const x of kept()) {
+    if (x.tab === TAB) continue;
+    let news; try { news = keptNews(x); } catch (e) { console.warn('Kept change not readable:', e); dropKept(x.tab); continue; }
+    const { added, changed, removed } = news;
+    if (!added.length && !changed.length && !removed.length) { dropKept(x.tab); continue; }       // it's all there already
+    const what = [added.length && `adds ${someNames(added)}`, removed.length && `removes ${someNames(removed)}`, changed.length && `changes ${someNames(changed.map(([c]) => c))}`].filter(Boolean).join('; ');
+    showNotice('warn', `A change you made here ${timeAgo(x.at)} was never saved. It ${what}.`);
+    noticeButton('Put it back', () => useKept(x.tab));
+    noticeButton('Forget it', () => { if (!confirm('Forget this change for good?')) return; dropKept(x.tab); nextKept(); });
+    return;
+  }
+}
+const nextKept = () => { $('#notice').classList.remove('show'); offerKept(); };
+async function useKept(tab) {
+  if (!canChange()) return;
+  if (state.fetching || unsaved) { ownerSay(state.fetching ? 'One moment, the fetch is still running.' : "Your last change isn't saved yet. Save that one first.", 'err'); return; }
+  const x = kept().find((k) => k.tab === tab);                // (looked up again: another tab can have saved it by now)
+  if (!x) { ownerSay('That change is saved already.'); nextKept(); return; }
+  const { added, changed, removed } = keptNews(x);
+  if (removed.length && !confirm(`This removes ${plural(removed.length, 'creator')} from the list: ${someNames(removed, 10)}. Continue?`)) return;
+  for (const [c, to, keys] of changed) {
+    for (const k of keys) if (to[k] == null) delete c[k]; else c[k] = to[k];
+    if (keys.includes('url') && (c.channelId || '') !== (to.channelId || '')) {      // another channel: the old one's numbers aren't this one's
+      c.channelId = to.channelId || ''; c.avatar = to.avatar || null;
+      for (const k of STAT_FIELDS) if (k !== 'addedAt') { if (!to.channelId || to[k] === undefined) delete c[k]; else c[k] = to[k]; }
+    }
+    for (const f of ['subGrowth', 'viewGrowth']) if (keys.includes(f + 'ResetDay') && to[f + 'ResetDay']) for (const w of [1, 7, 28]) c[`${f}${w}d`] = null;
+  }
+  const gone = new Set(removed);
+  state.creators = state.creators.filter((c) => !gone.has(c));
+  let next = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
+  for (const c of added) state.creators.push({ ...c, id: next++ });
+  afterDataChange();
+  const ok = await ownerSave();
+  if (!ok) return;
+  dropKept(tab);
+  ownerSay('✓ That change is saved now.', 'ok');
+  nextKept();
 }
 const LOST = "Couldn't reach the database, so this isn't saved yet. It goes along with the next change you save.";
 // gone = put the list back in a database that has none (restoreList). That never goes over a list that's there after all.

@@ -158,6 +158,7 @@ async function catchUp() {
   lastLook = Date.now();
   const had = state.creators.length, got = await updateList(had ? { ...state } : null, { night: true, quiet: true });
   lookAgain = !got.night; if (lookAgain) lastLook = 0;
+  if (notSaved()) setSync('error');                                    // (still not saved, whatever list is on screen)
   if (!got.changed) return;
   if (!had) { routeHash(); retryMissingCreator(); }                    // the first list there is: now a link to a creator can be opened
   $('#notice').classList.remove('show');
@@ -183,6 +184,7 @@ function signInLabels(on) {
   if (on) top.hidden = false;                                 // visitors never see it; where the owner signed in once it stays
   if (foot) foot.textContent = on ? 'Sign out' : 'Owner sign-in';
 }
+const notSaved = () => typeof unsaved !== 'undefined' && !!unsaved;     // the owner's last change (js/admin.js, if that's loaded)
 let ownerToolsP = null;
 function ownerTools() {
   return ownerToolsP || (ownerToolsP = Promise.all([
@@ -200,7 +202,10 @@ function wireSignIn() {
     if (!b) continue;
     // start before the click: browsers only let Google's window open for a moment after it
     for (const ev of ['pointerenter', 'focus', 'touchstart']) b.addEventListener(ev, warmOwnerTools, { once: true, passive: true });
-    b.addEventListener('click', () => ownerTools().then(() => (state.isOwner || savedSignIn() ? signOut() : signIn()),
+    b.addEventListener('click', () => ownerTools().then(() => {
+      if (!state.isOwner && !savedSignIn()) signIn();
+      else if (!notSaved() || confirm("Your last change isn't saved yet. Sign out anyway? It's kept in this browser until you sign in again.")) signOut();
+    },
       () => toast("Couldn't load the owner tools. Check your connection and try again.", 'err')));
   }
 }
