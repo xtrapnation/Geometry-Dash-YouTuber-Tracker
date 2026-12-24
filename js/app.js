@@ -126,7 +126,7 @@ function onFirstList() {
   if (firstListDone) return;
   firstListDone = true;
   const asked = location.hash;             // (the pages in c/ link to these two windows)
-  for (const start of [routeHash, startVisitCounting, loadHighlights]) try { start(); } catch (e) { console.error(e); }
+  for (const start of [routeHash, restorePlace, startVisitCounting, loadHighlights]) try { start(); } catch (e) { console.error(e); }
   if (asked === '#what-we-count') $('#dlg-privacy').showModal();
   if (asked === '#suggest') openSuggest();
 }

@@ -625,6 +625,23 @@ function showRows(old) {
   shownCount = rows.length;
   settleSoon();
 }
+// A refresh, or coming back from another page, goes on at the same place in the list: how many rows there were and how far
+// it was scrolled is kept for this tab (from where the list starts: a message above it can come or go). app.js calls restorePlace once the first list is on the page.
+addEventListener('pagehide', () => {
+  try {
+    if (listView()) sessionStorage.setItem('list-place', JSON.stringify({ at: location.href, rows: shownCount, top: $('#tbody').getBoundingClientRect().top }));
+    else sessionStorage.removeItem('list-place');
+  } catch (e) {}
+});
+function restorePlace() {
+  let was = null; try { was = JSON.parse(sessionStorage.getItem('list-place')); } catch (e) {}
+  if (was?.at !== location.href || !listView() || (performance.getEntriesByType('navigation')[0]?.type ?? 'navigate') === 'navigate') return;
+  const more = rowsFor(currentRows.slice(shownCount, Math.min(was.rows, 500)));      // (more than that would take too long)
+  more.forEach(patchRow);
+  $('#tbody').append(...more);
+  shownCount += more.length;
+  scrollBy(0, $('#tbody').getBoundingClientRect().top - was.top);
+}
 // Show which sort, type and period are on
 let shownControls = '';
 function markControls() {
