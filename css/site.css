@@ -697,6 +697,10 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 .yt-link { right: 36px; display: none; place-items: center; transition: opacity .12s, color .12s; }
 .yt-link:hover { color: #ff3d3d; background: var(--hover); }
 .tbl tbody tr:hover .fav, .fav:focus-visible, .tbl tbody tr:hover .yt-link, .yt-link:focus-visible { opacity: 1; }
+@media (hover: none) { .fav { opacity: 1; } }  /* no mouse to show it with */
+/* moving through the list with the keyboard: not under what's pinned at the top */
+#tbody :is(a, button) { scroll-margin-top: calc(var(--hdr-h) + var(--tb-h) + 64px); }
+.rk-row, .ms-who { scroll-margin-top: calc(var(--hdr-h) + 24px); }
 @media (min-width: 1181px) { .yt-link { display: grid; } }  /* smaller windows have room for the ☆ only (the link is in the creator window too) */
 /* only on phones: the value you're sorting by, and the buttons in an opened row */
 .c-open, .c-key { display: none; }
