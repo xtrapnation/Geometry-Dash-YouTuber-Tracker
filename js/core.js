@@ -17,7 +17,7 @@ const CONFIG = {
   highlightsUrl: 'backups/highlights.json',  // top uploads this week + biggest days
   candidatesUrl: 'backups/candidates.json',  // channels the nightly search found, for the owner to review
   changesUrl: 'backups/auto-changes.json',   // names / upload statuses the nightly job changed
-  driftUrl: 'backups/drift.json',            // tracked channels that may not be mostly GD any more
+  driftUrl: 'backups/drift.json',            // tracked channels that may not be mostly GD any more, and Inactive ones that make GD again
   quotaUrl: 'backups/quota.json',            // YouTube units used per night, for the owner
   quotaOther: ['Gorilla Tag', '/gorilla-tag/backups/quota.json'],   // the other tracker has the same 10,000 a day
   labelsUrl: 'backups/label-fixes.json',      // language labels that look wrong, for the owner to check (written by hand)

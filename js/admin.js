@@ -503,10 +503,10 @@ async function whileBusy(btn, fn) {
 }
 
 /* ═══════════════ ADMIN: REVIEW (new channels + automatic changes) ═══════════════ */
-// found / flagged / suggested / doubts: everything in the files. cands / drift / pending / labels: what's still waiting
+// found / flagged / returned / suggested / doubts: everything in the files. cands / drift / back / pending / labels: what's still waiting
 // (see sortReview).
 const REV_NEW = 'the new channels';                          // (what the window calls them when they can't be loaded)
-const rev = { found: [], flagged: [], suggested: [], cands: [], pending: [], changes: [], drift: [], doubts: [], labels: [], nights: [], others: [], dismissed: null, missing: [], loaded: false, all: false, html: '' };
+const rev = { found: [], flagged: [], returned: [], suggested: [], cands: [], pending: [], changes: [], drift: [], back: [], doubts: [], labels: [], nights: [], others: [], dismissed: null, missing: [], loaded: false, all: false, html: '', open: new Set() };
 // one request at a time, and reuse the result for 30 seconds (opening the panel again shows it at once)
 let revLoadedAt = 0, revInFlight = null;
 function loadReviewData(force = false) {
@@ -515,6 +515,8 @@ function loadReviewData(force = false) {
   const p = fetchReviewData().then((r) => { revLoadedAt = r.missing.length ? 0 : Date.now(); return r; }).finally(() => { if (revInFlight === p) revInFlight = null; });
   return (revInFlight = p);
 }
+// Only rows that can be shown: one damaged entry in a file mustn't keep the whole window from opening
+const rowsOf = (list, fits = () => true) => (Array.isArray(list) ? list.filter((x) => typeof x?.channelId === 'string' && fits(x)) : []);
 async function fetchReviewData() {
   // whatever doesn't load keeps its last known value, and the window says so
   const missing = [], lost = (what) => { missing.push(what); return null; };
@@ -523,7 +525,7 @@ async function fetchReviewData() {
   const [cands, changes, drift, labels, dis, sugg, quota, other] = await Promise.all([
     file(REV_NEW, CONFIG.candidatesUrl),
     file('the automatic changes', CONFIG.changesUrl),
-    file('the channels that may not be GD any more', CONFIG.driftUrl),
+    file('the nightly checks of the list', CONFIG.driftUrl),
     file('the labels that look wrong', CONFIG.labelsUrl),
     mine('the ones you dismissed before', `${FS_URL}?mask.fieldPaths=reviewDismissed`),
     mine("visitors' suggestions", `${SUGGESTIONS}?pageSize=300`),
@@ -532,7 +534,7 @@ async function fetchReviewData() {
   ]);
   if (cands) rev.found = cands.candidates || [];
   if (changes) rev.changes = changes.changes || [];
-  if (drift) rev.flagged = drift.flagged || [];
+  if (drift) { rev.flagged = rowsOf(drift.flagged); rev.returned = rowsOf(drift.back, (x) => x.count > 0 && x.of > 0 && typeof x.title === 'string' && !isNaN(new Date(x.at ?? NaN))); }
   if (labels) rev.doubts = labels.labels || [];
   if (quota) rev.nights = quota.nights || [];
   if (other) rev.others = other.nights || [];
@@ -550,6 +552,7 @@ const readSuggestion = (d) => {
   return { name: d.name, at: d.createTime, url: text('url', 200), note: text('note', 300) };
 };
 const isSuggestion = (name) => { const at = SUGGESTIONS.slice(SUGGESTIONS.indexOf('projects/')) + '/'; return typeof name === 'string' && name.startsWith(at) && name.length > at.length && !name.slice(at.length).includes('/'); };
+const biggest = (a, b) => (findCreator(b.channelId).subscribers || 0) - (findCreator(a.channelId).subscribers || 0);
 // What's still waiting, compared with the list as it is now: no channels that are tracked already or that you dismissed.
 // Without the dismissed list everything you ever dismissed would look new, so then nothing is offered.
 function sortReview() {
@@ -560,11 +563,12 @@ function sortReview() {
   rev.cands = no ? rev.found.filter((c) => { const key = c.channelId || c.key; return !no.has(key) && !known.has(key) && !tracked(c.url); }) : [];
   rev.pending = rev.suggested.filter((x) => !tracked(x.url));
   rev.drift = no ? rev.flagged.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('drift:' + x.channelId) && c.uploading !== 'no'; }) : [];
+  rev.back = no ? rev.returned.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('back:' + x.channelId) && c.uploading === 'no' && c.uploadingMode !== 'auto'; }).sort(biggest) : [];
   rev.labels = no ? rev.doubts.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('label:' + x.channelId) && (c.language || 'English') === x.from; }) : [];
 }
 function showReviewBadge() {
   sortReview();
-  const n = rev.cands.length + rev.pending.length + rev.drift.length + rev.labels.length + state.creators.filter(isGone).length;
+  const n = rev.cands.length + rev.pending.length + rev.drift.length + rev.back.length + rev.labels.length + state.creators.filter(isGone).length;
   const b = $('#review-badge'); b.textContent = n; b.hidden = !n;
 }
 async function openReview() {
@@ -592,7 +596,7 @@ function unitsHtml() {
     <table class="rev-units"><caption>What they went to</caption>${Object.entries(last.units).sort((a, b) => b[1] - a[1]).map(([k, n]) => row(esc(UNITS_FOR[k] || k), n, used)).join('')}</table>
     ${rev.nights.length > 1 ? `<table class="rev-units nights"><caption>Last ${Math.min(14, rev.nights.length)} nights, a full bar is ${num(UNITS_A_DAY)}</caption>${rev.nights.slice(0, 14).map((n) => row(day(n.day), unitsOf(n), UNITS_A_DAY, n.out ? ' <b class="out">ran out</b>' : '')).join('')}</table>` : ''}`;
 }
-const REV_CHANGES = 80;                                       // changes shown before "Show all"
+const REV_CHANGES = 80, REV_FEW = 8;                          // changes, and rows of the other long lists, shown before "Show all"
 function reviewHtml() {
   const ext = (url, inner) => `<a href="${esc(url)}" target="_blank" rel="noopener">${inner}</a>`;
   // an address a visitor typed: only YouTube can be clicked, anything else is just text
@@ -629,6 +633,12 @@ function reviewHtml() {
       <button class="btn sm" type="button" data-drift-stop="${c.id}" title="Keep them on the list, marked as no longer uploading GD">Stopped GD</button>
       <button class="btn sm" type="button" data-remove="${c.id}">Remove</button>
       <button class="btn sm ghost" type="button" data-drift-keep="${esc(x.channelId)}" title="They're fine, don't flag them again">Keep</button></div>`; }).join('');
+  // a long list starts with its first rows, so that the new channels below aren't far away
+  const few = (key, list, row, what) => (rev.open.has(key) || list.length <= REV_FEW + 2 ? list.map(row).join('') : `${list.slice(0, REV_FEW).map(row).join('')}<div class="rev-empty"><button class="btn sm" type="button" data-rev-open="${key}">Show all ${list.length.toLocaleString()} ${what}</button></div>`);
+  const back = few('back', rev.back, (x) => { const c = findCreator(x.channelId);
+    return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · <b>${esc(x.count)}</b> of the last ${esc(x.of)} videos are GD, newest ${day.format(new Date(x.at))}<small>${esc(x.title)}</small></span>
+      <button class="btn sm" type="button" data-back-auto="${esc(x.channelId)}" title="The status follows the upload dates again, every night" aria-label="Set to automatic: ${esc(c.name)}">Set to automatic</button>
+      <button class="btn sm ghost" type="button" data-back-keep="${esc(x.channelId)}" title="Inactive is right, don't ask again" aria-label="Keep as Inactive: ${esc(c.name)}">Keep</button></div>`; }, 'creators');
   const labels = rev.labels.map((x) => { const c = findCreator(x.channelId);
     return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · ${esc(x.from)} → <b>${esc(x.to)}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span>
       <button class="btn sm" type="button" data-label-fix="${esc(x.channelId)}">Change</button>
@@ -639,6 +649,7 @@ function reviewHtml() {
     ${rev.missing.length ? `<div class="rev-change drift"><span class="what"><b>Couldn't load ${rev.missing.join(', ')}.</b> That part may be missing or out of date.</span><button class="btn sm" type="button" id="rev-retry">Try again</button></div>` : ''}
     ${gone ? `<div class="rev-sec">YouTube can't find these channels (${goneList.length})</div>${gone}` : ''}
     ${drift ? `<div class="rev-sec">May not be GD any more (${rev.drift.length})</div>${drift}` : ''}
+    ${back ? `<div class="rev-sec">Marked inactive, but making GD again (${rev.back.length})${rev.back.length > 1 ? '<button class="btn sm" type="button" id="rev-back">Set all to automatic</button>' : ''}</div>${back}` : ''}
     ${labels ? `<div class="rev-sec">Language labels that look wrong (${rev.labels.length})${rev.labels.length > 1 ? '<button class="btn sm" type="button" id="rev-labels">Change all</button>' : ''}</div>${labels}` : ''}
     <div class="rev-sec">New channels (${rev.cands.length})${rev.cands.length ? '<button class="btn sm" type="button" id="rev-all">Select the GD ones</button>' : ''}</div>
     ${waiting}
@@ -758,6 +769,44 @@ async function driftStop(id) {
 }
 async function driftKeep(channelId) {
   if (!requireOwner() || !(await addDismissed(['drift:' + channelId]))) return;
+  renderReview();
+}
+// What a button is about to change, after asking the database what was kept in another tab or on another device since this page was
+// opened. pick = the rows, question = what "all" asks (again when there turn out to be other rows). → null when there's nothing to do
+async function stillWaiting(pick, question = null) {
+  let asked = null;
+  for (;;) {
+    if (!canChange()) return null;
+    const job = saveQueue.then(async () => {
+      const r = await ownerFetch(`${FS_URL}?mask.fieldPaths=reviewDismissed`, { signal: AbortSignal.timeout?.(60e3) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      rev.dismissed = new Set(fromFs((await r.json()).fields?.reviewDismissed) || []);
+    });
+    saveQueue = job.catch(() => {});                          // (in line with the saves, so what was read isn't older than one of those)
+    ownerSaving++;                                            // (closing the tab now would lose the change)
+    try { await job; } catch (e) { if (state.token) ownerSay(`Nothing was changed: couldn't check what you kept before (${e.message}). Try again.`, 'err'); return null; }
+    finally { ownerSaving--; }
+    if (!canChange()) return null;                            // (the sign-in can have run out in the meantime)
+    sortReview();
+    const list = pick(), now = list.map((x) => (x.field || '') + x.channelId).join();
+    if (!list.length) { renderReview(); ownerSay('That was dealt with somewhere else already, so nothing was changed.'); return null; }
+    if (!question || asked === now) return list;
+    if (!confirm(question(list.length))) { renderReview(); return null; }
+    asked = now;                                              // (the question can have been open for a while: look once more)
+  }
+}
+// Inactive by hand, but making GD again: the upload dates decide from now on
+async function backAuto(pick, question) {
+  const list = await stillWaiting(pick, question); if (!list) return;
+  const done = [];
+  for (const x of list) { const c = findCreator(x.channelId); if (c && c.uploading === 'no' && c.uploadingMode !== 'auto') { c.uploading = autoUploadingFor(c); c.uploadingMode = 'auto'; done.push(c); } }
+  afterDataChange();
+  const one = done.length === 1 && done[0];
+  if (await ownerSave(one || undefined)) ownerSay(one ? `✓ ${one.name} is on automatic now: ${UPLOAD[one.uploading] || one.uploading}` : `✓ Set ${done.length} creators to automatic`, 'ok');
+  renderReview();
+}
+async function backKeep(channelId) {
+  if (!requireOwner() || !(await addDismissed(['back:' + channelId]))) return;
   renderReview();
 }
 async function labelFix(list) {
@@ -1663,6 +1712,10 @@ function wireOwner() {
     else if (d.remove) run(() => removeCreator(Number(d.remove)));
     else if (d.driftStop) run(() => driftStop(Number(d.driftStop)));
     else if (d.driftKeep) run(() => driftKeep(d.driftKeep));
+    else if (d.revOpen) { const at = $$('#rev-body .rev-change').indexOf(b.closest('.rev-empty').previousElementSibling) + 1; rev.open.add(d.revOpen); renderReview(); $('button', $$('#rev-body .rev-change')[at])?.focus({ preventScroll: true }); }
+    else if (d.backAuto) run(() => backAuto(() => rev.back.filter((x) => x.channelId === d.backAuto)));
+    else if (d.backKeep) run(() => backKeep(d.backKeep));
+    else if (b.id === 'rev-back') run(() => backAuto(() => rev.back.slice(), (n) => `Set ${n > 1 ? `all ${n} creators` : 'this creator'} to automatic?`));
     else if (d.labelFix) run(() => labelFix(rev.labels.filter((x) => x.channelId === d.labelFix)));
     else if (d.labelKeep) run(() => labelKeep(d.labelKeep));
     else if (b.id === 'rev-labels' && confirm(`Change the language of all ${rev.labels.length} channels in this list?`)) run(() => labelFix(rev.labels.slice()));

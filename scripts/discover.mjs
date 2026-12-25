@@ -206,6 +206,19 @@ async function checkChannel(ch, now) {
 }
 const looksGD = (r) => r.videos >= 3 && ((r.gdViews >= 0.5 && r.gdUploads >= 0.4) || (r.nameGD && r.gdUploads >= 0.5 && r.gdViews >= 0.3));
 
+// The newest videos of a tracked channel, as the nightly update stored them (v/<channel id>.json): [id, title, date, views, seconds]
+const profileOf = (id) => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(OUT), '../v', id + '.json'), 'utf8')); } catch { return {}; } };
+// Those have titles only, no tags, so just the words that say it clearly
+const aboutGame = (title) => /geometry\s*-?\s*dash|geometrydash|геометри|ジオメトリ|지오메트리|지메|#gd\b|\bgd\b|gdps|\bdemons?\b|100\s?%/i.test(title);
+// Somebody set this creator to Inactive by hand, and nothing looks at that again. Are at least half of their newest videos about the
+// game, and half of the ones from the last 90 days? → what the owner's Review says about it, else null
+function backAgain(c, now) {
+  const vids = (profileOf(c.channelId).videos || []).filter((v) => typeof v?.[1] === 'string'), ours = vids.filter((v) => aboutGame(v[1]));
+  const recent = (list) => list.filter((v) => now - v[2] < 90 * DAY).length;
+  if (!recent(ours) || ours.length < vids.length / 2 || recent(ours) < recent(vids) / 2) return null;
+  return { channelId: c.channelId, name: c.name, count: ours.length, of: vids.length, title: ours[0][1].slice(0, 90), at: ours[0][2] };
+}
+
 // The weekly search: popular GD videos of the last 7 days, in the languages GD YouTube is big in
 const SEARCHES = [
   ['geometry dash', ''], ['geometry dash shorts', ''], ['geometry dash extreme demon', ''], ['geometry dash level', ''],
@@ -370,7 +383,11 @@ async function main() {
         nonGd: r.nonGd || [], sample: r.sample || [], checkedAt: new Date(now).toISOString() });
     }
   }
-  fs.writeFileSync(DRIFT, JSON.stringify({ updatedAt: new Date(now).toISOString(), flagged: [...flagged.values()].filter(fresh) }) + '\n');
+  // …and the other way round: Inactive by hand, but making GD again. Every night anew, from the stored videos (no YouTube calls).
+  // Not the flagged ones: there most of the last 50 videos are something else. "Keep" in Review adds back:<channelId> to reviewDismissed.
+  const back = creators.filter((c) => c.channelId && c.uploading === 'no' && c.uploadingMode !== 'auto' && !flagged.has(c.channelId) && !dismissed.has('back:' + c.channelId)).map((c) => backAgain(c, now)).filter(Boolean);
+  fs.writeFileSync(DRIFT, JSON.stringify({ updatedAt: new Date(now).toISOString(), flagged: [...flagged.values()].filter(fresh), back }) + '\n');
+  console.log(`Marked inactive, but making GD again: ${back.length}`);
   console.log(`Drift check: ${driftChecked} tracked channels rechecked, ${flagged.size} flagged as maybe not GD any more`);
 
   // Who was looked at for the first list of a new tracker (scripts/import.mjs): after 30 days only that and the answer, no numbers
