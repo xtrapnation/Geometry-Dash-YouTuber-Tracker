@@ -3,16 +3,17 @@
 //   to watch      the biggest channels that uploaded in the last 30 days, with a new video about the game: 25 with
 //                 long videos and 25 with Shorts
 //   gilla         the biggest YouTubers making Gilla videos (Gorilla Tag only)
+//   stopped       the biggest channels whose last video is more than a year old, and the month it's from
 //   russian       the biggest Russian-language channels, in Russian
 //
 // scripts/list-pages.mjs writes them every night together with its own. The two files import each other, so nothing
 // from there may be used here before a function is called.
 
-import { SITE_URL, esc, full, fmtSubs, dateText, newest, breadcrumbs, top, OWN } from './creator-page.mjs';
+import { SITE_URL, esc, full, fmtSubs, dateText, newest, breadcrumbs, top, OWN, TYPE } from './creator-page.mjs';
 import { LIST_PAGE_CSS, inWords, rows, table, data, otherLists } from './list-pages.mjs';
-import { WATCH_LIST, GILLA_LIST, RUSSIAN_LIST, SOURCE, ytLogo, aboutGilla, isUploading } from './lists.mjs';
+import { WATCH_LIST, GILLA_LIST, STOPPED_LIST, RUSSIAN_LIST, SOURCE, ytLogo, aboutGilla, isUploading } from './lists.mjs';
 
-const SIZE = 100, WATCH_SIZE = 25;
+const SIZE = 100, WATCH_SIZE = 25, STOPPED_SIZE = 50;
 const OTHER_GAME = { name: 'Gorilla Tag', top: '/gorilla-tag/most-subscribed-gorilla-tag-youtubers/', watch: '/gorilla-tag/gorilla-tag-youtubers-to-watch/' };
 // Does a video's title name the game, or something in it? (GAME_WORDS_ARE says it on the page)
 const GAME_WORDS = /geometry\s?dash|\bgd\b|gdps|robtop|\bdemons?\b|\blevels?\b|\bnivel(es)?\b|\b\d\d+(\.\d+)?\s?%|\bspam|\bspikes?\b|\bclicks?\b|\bwave\b|scatman|hardest|verif|victor|frame.?perfect|difficulty face|stereo madness|back on track|clubstep|blast processing|deadlocked|bloodbath|\bgrief\b|дэш|демон|уров(ень|ни|н)/i;
@@ -21,9 +22,9 @@ const GAME_WORDS_ARE = 'Geometry Dash (or something in it, such as a level, a de
 const OTHER_GAMES = /clash ?royale|brawl ?stars|minecraft|roblox|fortnite|\bgta ?[56v]?\b|hello ?neighbor/i;
 const aboutTheGame = ([, title]) => GAME_WORDS.test(title) && !OTHER_GAMES.test(title);
 
-// The newest video goes under the channel's name on phones
+// What's in the column k (a video, or the date of the last one) goes under the channel's name on phones
 const VIDEO_CSS = `
-tbody th{width:42%}td.k{width:57%;white-space:normal;font-size:14px;line-height:1.4}.k a{color:var(--a);overflow-wrap:anywhere}.k a:hover{text-decoration:underline}.k span{display:block;font-size:13px;margin-top:2px}
+tbody th{width:42%}td.k{width:57%;white-space:normal;font-size:14px;line-height:1.4}.k a{color:var(--a);overflow-wrap:anywhere}.k a:hover{text-decoration:underline}.k span{display:block;font-size:13px;margin-top:2px}`, UNDER_CSS = `
 @media(max-width:620px){tr{display:grid;grid-template-columns:40px 1fr auto}.k a{display:inline-block;padding:4px 0}.k span{margin-top:-2px}td:first-child,thead th:first-child,tbody th{width:auto}tbody td{padding-top:15px}tbody th{padding-bottom:2px}tr .k{grid-column:2/4;width:auto;border:0;padding:2px 9px 11px 56px}thead th{padding-bottom:0}thead .k{padding-left:9px}}
 @media(max-width:380px){tr{grid-template-columns:38px 1fr auto}tbody td{padding-top:11px}tr .k{padding:2px 6px 11px 42px}thead .k{padding-left:6px}}`;
 
@@ -63,7 +64,7 @@ export function watchPage({ ranked, names, lists, profiles }, uploading) {
 ${withVideo('New video', channels, link, (c) => { const language = (c.language || 'English').trim(); return videoCell(pick(videos(c), at), /^english$/i.test(language) ? '' : ` · ${esc(language)}`); })}
 ` : '');
   const ld = [data({ title, url, at, lang: 'en', count: long.length + shorts.length, ordered: false }), breadcrumbs(['YouTubers to watch', url])];
-  return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + VIDEO_CSS, total: ranked.length, page: 'to watch', up })}<h1>${h1}</h1>
+  return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + VIDEO_CSS + UNDER_CSS, total: ranked.length, page: 'to watch', up })}<h1>${h1}</h1>
 <p class="say">As of ${dateText(at, 'en-US', 'long')}, the biggest Geometry Dash YouTuber${first.length > 1 ? 's' : ''} still active ${first.length > 1 ? 'are' : 'is'} ${inARow(first)}. Everyone below uploaded in the last 30 days. The order is by subscribers, not our opinion.</p>
 ${first.length > 1 ? '<p class="go">Two lists: <a class="in" href="#long">channels with long videos</a> and <a class="in" href="#shorts">Shorts channels</a>.</p>\n' : ''}${part('long', 'Channels with long videos', long)}${part('shorts', 'Shorts channels', shorts)}<h2>How this list works</h2>
 <p>These are the ${WATCH_SIZE} biggest channels of each kind that uploaded in the last 30 days and are still about the game: at least one in four of their newest videos has ${GAME_WORDS_ARE} in the title, and no other big game. The video shown is the newest one that names the game, if there is one from the last 30 days. A channel that stops uploading leaves the list by itself.</p>
@@ -78,13 +79,31 @@ export function gillaPage({ ranked, names, lists, profiles }, makers) {
   const h1 = 'Biggest Gilla YouTubers', title = `${h1} (${month(at)})`, million = (c) => inWords(c.subscribers, 'million');
   const desc = `The ${list.length} biggest Geometry Dash YouTubers making Gilla videos, updated every night: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. With their newest Gilla video.`;
   const ld = [data({ title, url, at, lang: 'en', count: list.length }), breadcrumbs(['Gilla YouTubers', url])];
-  return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + VIDEO_CSS, total: ranked.length, page: 'gilla', up })}<h1>${h1}</h1>
+  return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + VIDEO_CSS + UNDER_CSS, total: ranked.length, page: 'gilla', up })}<h1>${h1}</h1>
 <p class="say">As of ${dateText(at, 'en-US', 'long')}, the most subscribed Geometry Dash YouTuber making Gilla videos is ${who(a)} with ${million(a)} subscribers${more.length ? `, followed by ${inARow(more.map((c) => `${who(c)} (${million(c)})`))}` : ''}.</p>
 ${withVideo('Newest Gilla video', list, link, (c) => videoCell(profiles.get(c.channelId).videos.find(aboutGilla)))}
 <h2>How this list works</h2>
 <p>Gilla (or Gilla VR) is a virtual reality game that many Geometry Dash YouTubers play as well. These are the ${list.length} biggest channels with Gilla in the title of at least three of their newest videos; hashtags don't count. A channel that moves on to other games leaves the list by itself.</p>
 <p>The order is by subscribers, and those are for the whole channel, not only for its Gilla videos. It says who is biggest, not who is best.</p>
 ${ending({ up, total: ranked.length, lists, here: GILLA_LIST, other: otherTop() })}`;
+}
+
+// ── Stopped uploading ─────────────────────────────────────
+// (only the date: never why somebody stopped, and nothing about their life. We don't know, and it's not ours to say.)
+export function stoppedPage({ ranked, names, lists }, stopped) {
+  const list = stopped.filter((c) => !OWN[c.channelId]).slice(0, STOPPED_SIZE), at = newest(ranked), url = SITE_URL + STOPPED_LIST, up = '../', link = (c) => `${up}c/${names.get(c.channelId)}`, [a, ...more] = list.slice(0, 3);
+  // month and year are enough, and a full date would leave too little room for the names on phones
+  const last = (c) => new Date(c.lastUploadAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const h1 = 'Geometry Dash YouTubers who stopped uploading', title = 'Geometry Dash YouTubers Who Quit or Stopped Uploading';
+  const desc = `The biggest Geometry Dash YouTubers without a new video for a year or more, and when their last one was: ${list.slice(0, 3).map((c) => `${c.name} (${last(c)})`).join(', ')}.`;
+  const ld = [data({ title, url, at, lang: 'en', count: list.length }), breadcrumbs(['Who stopped uploading', url])];
+  return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + UNDER_CSS, total: ranked.length, page: 'stopped', up })}<h1>${h1}</h1>
+<p class="say">As of ${dateText(at, 'en-US', 'long')}, the biggest Geometry Dash channel that stopped uploading is ${who(a)}, with ${inWords(a.subscribers, 'million')} subscribers: its last video is from ${month(a.lastUploadAt)}.${more.length ? ` After that come${more.length > 1 ? '' : 's'} ${inARow(more.map((c) => `${who(c)} (${month(c.lastUploadAt)})`))}.` : ''} No channel below has a new video from the last year.</p>
+${table(['#', 'Channel', 'Subscribers', 'Last video', 'Type'], rows(list, link, (c) => [last(c), TYPE[c.type] || TYPE.regular], { keep: [0] }), { keep: [0] })}
+<h2>How this list works</h2>
+<p>These are the ${list.length} biggest Geometry Dash YouTubers in the tracker whose newest public video is more than a year old. We only see the date. Whether somebody quit for good, is taking a break or went on with another channel, we can't tell, and some of these are second channels of people who still upload.</p>
+<p>A channel that uploads again leaves the list by itself. Quiet channels are checked once a week, so that can take a few days.</p>
+${ending({ up, total: ranked.length, lists, here: STOPPED_LIST, other: otherTop() })}`;
 }
 
 // ── Russian ───────────────────────────────────────────────
@@ -117,7 +136,7 @@ ${otherLists(lists, up, RUSSIAN_LIST, 'ru')}
 // ctx: { ranked: everyone, biggest first · names: pageNames(ranked) · lists: available(…) · profiles }.
 // Returns [[address, html], …], only for the lists this game has and that have enough creators.
 export function morePages(ctx) {
-  return [[WATCH_LIST, watchPage], [GILLA_LIST, gillaPage], [RUSSIAN_LIST, russianPage]].flatMap(([where, page]) => {
+  return [[WATCH_LIST, watchPage], [GILLA_LIST, gillaPage], [STOPPED_LIST, stoppedPage], [RUSSIAN_LIST, russianPage]].flatMap(([where, page]) => {
     const list = (where && ctx.lists.get(where) || []).filter((c) => ctx.names.has(c.channelId)), html = list.length ? page(ctx, list) : null;
     return html ? [[where, html]] : [];
   });

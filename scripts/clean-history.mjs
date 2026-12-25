@@ -10,7 +10,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 
 // Everything with numbers from YouTube in it (and the sitemap, which only changes together with them)
-const NUMBERS = /^"?(backups\/(?!(label-fixes|removed|import-seed)\.json)|data\/|[vc]\/|(es|ru)\/|most-subscribed-[^/]+\/|[^/]+-youtubers-to-watch\/|gilla-youtubers\/|higher-or-lower\/|bot\/milestones-state\.json|sitemap\.xml|[^/]*-Tracker-Backup[^/]*\.json)/;
+const NUMBERS = /^"?(backups\/(?!(label-fixes|removed|import-seed)\.json)|data\/|[vc]\/|(es|ru)\/|most-subscribed-[^/]+\/|[^/]+-youtubers-to-watch\/|gilla-youtubers\/|[^/]+-youtubers-who-stopped\/|higher-or-lower\/|bot\/milestones-state\.json|sitemap\.xml|[^/]*-Tracker-Backup[^/]*\.json)/;
 // The parts of index.html the nightly update fills in
 const FILLED = ['upd-text', 'brand-count', 'k-count', 'k-count-sub', 'k-subs', 'k-subs-sub', 'k-views', 'k-views-sub', 'k-active', 'k-active-sub', 'k-meter', 'count', 'movers-list'];
 

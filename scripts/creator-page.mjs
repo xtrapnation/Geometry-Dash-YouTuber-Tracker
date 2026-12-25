@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOP_LIST, SPANISH_LIST, WATCH_LIST, RUSSIAN_LIST, GILLA_LIST, isSpanish, isRussian, available, SOURCE, ytLogo } from './lists.mjs';
+import { TOP_LIST, SPANISH_LIST, WATCH_LIST, RUSSIAN_LIST, GILLA_LIST, STOPPED_LIST, isSpanish, isRussian, available, SOURCE, ytLogo } from './lists.mjs';
 
 export const SITE_URL = 'https://channelranks.com/geometry-dash/';
 export const CHANNEL_ID = /^UC[\w-]{22}$/;
@@ -258,6 +258,7 @@ ${windows.some(([d]) => viewsLost(c, p.history, d)) ? '<p class="m">The total vi
   const link = (where, text, lang) => (lists.has(where) ? `<a class="more" href="../${where}"${lang ? ` hreflang="${lang}" lang="${lang}"` : ''}>${text}<span aria-hidden="true"> →</span></a>\n` : '');
   const others = link(TOP_LIST, 'Most subscribed Geometry Dash YouTubers') + link(WATCH_LIST, 'Geometry Dash YouTubers to watch')
     + (lists.get(GILLA_LIST)?.slice(0, 100).includes(c) ? link(GILLA_LIST, 'Gilla YouTubers') : '')
+    + (lists.get(STOPPED_LIST)?.slice(0, 50).includes(c) && !OWN[c.channelId] ? link(STOPPED_LIST, 'Geometry Dash YouTubers who stopped uploading') : '')
     + (isSpanish(c) ? link(SPANISH_LIST, 'Youtubers de Geometry Dash en español', 'es') : isRussian(c) ? link(RUSSIAN_LIST, 'Ютуберы Geometry Dash на русском', 'ru') : '');
   // who it is and the main facts in one sentence, with the full numbers and their date: what search engines and AI
   // answers can quote. (Without any videos nothing shows what the channel is about, so it isn't called a YouTuber.)
@@ -297,7 +298,7 @@ export function allCreatorsPage(ranked, names, lists = new Map()) {
   const all = full(ranked.length), url = SITE_URL + 'c/', biggest = ranked[0], size = 100;
   const title = `List of all ${all} Geometry Dash YouTubers | ChannelRanks`;
   const desc = `Every Geometry Dash YouTuber in the tracker, starting with ${biggest.name} (${fmtSubs(biggest.subscribers)} subscribers): rank, subscribers and a page ${ranked.some((c) => c.subGrowth1d != null || c.subGrowth7d != null) ? 'with daily growth ' : ''}for each of them.`;
-  const links = [[TOP_LIST, 'most subscribed'], [WATCH_LIST, 'YouTubers to watch'], [GILLA_LIST, 'Gilla YouTubers'], [SPANISH_LIST, 'en español', 'es'], [RUSSIAN_LIST, 'на русском', 'ru']]
+  const links = [[TOP_LIST, 'most subscribed'], [WATCH_LIST, 'YouTubers to watch'], [GILLA_LIST, 'Gilla YouTubers'], [STOPPED_LIST, 'who stopped uploading'], [SPANISH_LIST, 'en español', 'es'], [RUSSIAN_LIST, 'на русском', 'ru']]
     .filter(([where]) => lists.has(where)).map(([where, text, lang]) => `<a class="in" href="../${where}"${lang ? ` hreflang="${lang}" lang="${lang}"` : ''}>${text}</a>`);
   const ld = [{ '@type': 'CollectionPage', '@id': url, url, name: title, isPartOf: WEBSITE, mainEntity: { '@type': 'ItemList', name: 'Geometry Dash YouTubers by subscribers', numberOfItems: ranked.length, itemListOrder: 'https://schema.org/ItemListOrderDescending' } }, breadcrumbs(['All creators', url])];
   const row = (c, rank) => { const name = names.get(c.channelId), text = `<i>${full(rank)}</i><b>${esc(c.name)}</b><span>${fmtSubs(c.subscribers)}</span>`; return `<li>${name ? `<a href="${name}">${text}</a>` : `<div>${text}</div>`}`; };

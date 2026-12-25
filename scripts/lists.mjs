@@ -4,9 +4,17 @@
 
 export const TOP_LIST = 'most-subscribed-geometry-dash-youtubers/', SPANISH_LIST = 'es/youtubers-de-geometry-dash/';
 export const WATCH_LIST = 'geometry-dash-youtubers-to-watch/', RUSSIAN_LIST = 'ru/youtubery-geometry-dash/';
+export const STOPPED_LIST = 'geometry-dash-youtubers-who-stopped/';
 // '' = this game doesn't have that list
 export const GILLA_LIST = '';
-// (a new one also needs its folder in the "Commit backup + page" step of .github/workflows/update-stats.yml)
+// (a new one also needs its folder in the "Commit backup + page" step of .github/workflows/update-stats.yml, and in
+// NUMBERS in scripts/clean-history.mjs: its older versions may not stay in the history)
+
+// Channels that are in the tracker and not a YouTuber of this game, so no list may say they are one (by hand, by channel id).
+// They stay in the tracker itself until the owner takes them out.
+const NOT_LISTED = new Set([
+  'UC6Jx5dinzQkPwOMP-gYQgBw',     // GT Bicycles: a real bicycle brand ("GT")
+]);
 
 const gone = (c) => (c.goneChecks || 0) >= 2;
 const speaks = (language) => (c) => (c.language || '').trim().toLowerCase() === language;
@@ -22,11 +30,12 @@ export const makesGilla = (p) => (p?.videos || []).filter(aboutGilla).length >= 
 // (uploading "no": the owner marked them Inactive, or the nightly update did)
 // Returns a Map of address → the creators on it, biggest first, with only the lists that have enough of them.
 export function available(ranked, profiles = new Map()) {
-  const here = ranked.filter((c) => !gone(c)), now = Math.max(0, ...ranked.map((c) => c.fetchedAt || 0)), out = new Map();
+  const here = ranked.filter((c) => !gone(c) && !NOT_LISTED.has(c.channelId)), now = Math.max(0, ...ranked.map((c) => c.fetchedAt || 0)), out = new Map();
   const add = (where, least, list) => { if (where && list.length >= least) out.set(where, list); };
   add(TOP_LIST, 10, here);
   add(WATCH_LIST, 20, here.filter((c) => c.uploading !== 'no' && isUploading(c, now) && profiles.get(c.channelId)?.videos?.length));
   add(GILLA_LIST, 25, here.filter((c) => c.uploading !== 'no' && now - c.lastUploadAt <= 180 * 864e5 && makesGilla(profiles.get(c.channelId))));      // (not the ones that stopped)
+  add(STOPPED_LIST, 20, here.filter((c) => c.videoCount > 0 && c.lastUploadAt && now - c.lastUploadAt > 365 * 864e5));
   add(SPANISH_LIST, 10, here.filter(isSpanish));
   add(RUSSIAN_LIST, 10, here.filter(isRussian));
   return out;

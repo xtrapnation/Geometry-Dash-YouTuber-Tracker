@@ -114,7 +114,7 @@ jobs:
           for f in backups/tracker-data.json backups/history.json backups/avatars.json backups/highlights.json backups/view-fixes.json backups/auto-changes.json backups/candidates.json backups/drift.json bot/milestones-state.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
           if [ -d c ]; then git add -A c; fi   # creator pages (new, changed and removed)
           # the lists with an address of their own (scripts/lists.mjs). One that isn't there (yet) is skipped.
-          for d in most-subscribed-geometry-dash-youtubers geometry-dash-youtubers-to-watch gilla-youtubers higher-or-lower es ru; do
+          for d in most-subscribed-geometry-dash-youtubers geometry-dash-youtubers-to-watch gilla-youtubers higher-or-lower geometry-dash-youtubers-who-stopped es ru; do
             if [ -d "$d" ]; then git add -A "$d" || echo "Nothing in $d/ to add"; fi
           done
           if [ -d v ]; then git add -A v; fi   # creator profile extras: banner, recent videos, own history
