@@ -40,15 +40,6 @@
 <script>
   // Apply the saved theme before first paint (no flash of the wrong theme)
   try { if (localStorage.getItem('gd-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
-  // Start the downloads the page needs anyway before its scripts are here (getJson in js/core.js picks them up):
-  // the creator list, unless this browser has a copy from the last nightly update, and a linked creator's own file.
-  (function () {
-    var early = window.gdEarly = {}, at = 0, m = /^#c=(UC[\w-]{22})$/.exec(location.hash);
-    function get(u, priority) { early[u] = fetch(u, { cache: 'no-cache', priority: priority }); early[u].catch(function () {}); }
-    try { at = Number(localStorage.getItem('gd-tracker-v2-at')) || 0; } catch (e) {}
-    if (!m && Date.now() - at > 23 * 36e5) get('data/creators.json', 'low');     // (the styles and scripts go first; a linked creator's own file too)
-    if (m) get('v/' + m[1] + '.json', 'high');
-  })();
 </script>
 <link rel="stylesheet" href="css/site.css?v=1.10.3">
 <script defer src="js/core.js?v=1.10.3"></script>
@@ -64,7 +55,18 @@
 <script defer src="js/visits.js?v=1.10.3"></script>
 <script defer src="js/app.js?v=1.10.3"></script>
 <script>/* This waits for the stylesheet. From there the browser shows the page while it is still reading it; without this line it works through
-   all of it first, and a phone shows nothing for about a second longer. */</script>
+   all of it first, and a phone shows nothing for about a second longer.
+   The list is asked for here and not further up, because the server often sends it before the styles, and nothing shows until those are in. */
+  // Start the downloads the page needs anyway before its scripts are here (getJson in js/core.js picks them up):
+  // the creator list, unless this browser has a copy from the last nightly update, and a linked creator's own file.
+  (function () {
+    var early = window.gdEarly = {}, at = 0, m = /^#c=(UC[\w-]{22})$/.exec(location.hash);
+    function get(u, priority) { early[u] = fetch(u, { cache: 'no-cache', priority: priority }); early[u].catch(function () {}); }
+    try { at = Number(localStorage.getItem('gd-tracker-v2-at')) || 0; } catch (e) {}
+    if (!m && Date.now() - at > 23 * 36e5) get('data/creators.json', 'low');     // (the styles and scripts go first; a linked creator's own file too)
+    if (m) get('v/' + m[1] + '.json', 'high');
+  })();
+</script>
 </head>
 <body data-view="creators">
 <script>/* a link to another tab: its frame shows straight away instead of the list first (the scripts do the rest) */
