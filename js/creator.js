@@ -132,6 +132,20 @@ function openCreator(key, push = true) {
 let crOpenedAt = 0;
 $('#dlg-creator').addEventListener('click', (e) => { if (e.target === e.currentTarget && performance.now() - crOpenedAt < 400) e.stopImmediatePropagation(); }, true);
 
+// The four cards. Again when the history is here: that's what knows that videos were removed
+function drawStats(c) {
+  // views per new video: the middle one of their last uploads (2+ days old, last 6 months), from 3 uploads on
+  const lately = c.lastUploadAt && (c.fetchedAt || Date.now()) - c.lastUploadAt < 180 * 864e5;
+  const typical = c.videoCount === 0 ? 'no public videos' : c.medianOf == null ? 'after the nightly update' : c.medianViews != null ? `typical of last <b>${c.medianOf}</b>` : lately ? 'too few new videos' : 'no uploads in 6 months';
+  // each card: a big number and one or two short notes (7d / 28d / 90d / 1y gains are in the Growth table below)
+  const day = (g) => (g == null ? (isWeekly(c) ? 'checked once a week' : 'no 24h change yet') : `<b${g === 0 ? ' class="flat"' : ''}>${fmtG(g)}</b> in 24h`);
+  crPut('#cr-stats', [
+    ['Subscribers', fmtSubs(c.subscribers), [day(c.subGrowth1d)]],
+    ['Total views', fmtN(c.totalViews), [mostRemoved(cr.hist, c, 1) ? `${wide('most ')}videos ${wide('were ')}removed` : day(c.viewGrowth1d)]],
+    ['Per new video', fmtN(c.medianViews), [typical]],
+    ['Videos', c.videoCount == null ? '—' : c.videoCount.toLocaleString(), [`<b>${c.uploads7d ?? '—'}</b> this week`, ...(c.lastUploadAt ? [`last upload ${timeAgo(c.lastUploadAt)}`] : [])]],
+  ].map(([l, v, sub]) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub.map((x) => `<span>${x}</span>`).join('')}</div></div>`).join(''));
+}
 // Everything in the window that comes from the creator list
 function drawCreator(c) {
   setTitle(`${c.name} – YouTube subscribers & growth`);
@@ -145,17 +159,7 @@ function drawCreator(c) {
     <button class="btn" type="button" data-cr="compare">Compare<span class="m-hide"> with…</span></button>
     <button class="btn" type="button" data-cr="share">${canPicture(c) ? 'Share' : 'Copy link'}</button>
     <button class="btn admin-only" type="button" data-cr="edit">Edit</button>`);
-  // views per new video: the middle one of their last uploads (2+ days old, last 6 months), from 3 uploads on
-  const lately = c.lastUploadAt && (c.fetchedAt || Date.now()) - c.lastUploadAt < 180 * 864e5;
-  const typical = c.videoCount === 0 ? 'no public videos' : c.medianOf == null ? 'after the nightly update' : c.medianViews != null ? `typical of last <b>${c.medianOf}</b>` : lately ? 'too few new videos' : 'no uploads in 6 months';
-  // each card: a big number and one or two short notes (7d / 28d / 90d / 1y gains are in the Growth table below)
-  const day = (g) => (g == null ? (isWeekly(c) ? 'checked once a week' : 'no 24h change yet') : `<b${g === 0 ? ' class="flat"' : ''}>${fmtG(g)}</b> in 24h`);
-  crPut('#cr-stats', [
-    ['Subscribers', fmtSubs(c.subscribers), [day(c.subGrowth1d)]],
-    ['Total views', fmtN(c.totalViews), [day(c.viewGrowth1d)]],
-    ['Per new video', fmtN(c.medianViews), [typical]],
-    ['Videos', c.videoCount == null ? '—' : c.videoCount.toLocaleString(), [`<b>${c.uploads7d ?? '—'}</b> this week`, ...(c.lastUploadAt ? [`last upload ${timeAgo(c.lastUploadAt)}`] : [])]],
-  ].map(([l, v, sub]) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub.map((x) => `<span>${x}</span>`).join('')}</div></div>`).join(''));
+  drawStats(c);
   crPut('#cr-next', nextMilestoneHtml(c));
   crPut('#cr-weeks', weeksHtml(c));
   crPut('#cr-similar', similarHtml(c));
@@ -204,6 +208,8 @@ function snapBefore(h, c, w) {
   for (let n = w; n <= w + 3; n++) { const v = h.daily[isoDay(day - n * 864e5)]?.[c.channelId]; if (v) return v; }
   return null;
 }
+// No view gain for this period, and less than half of the views there were before it: most of the videos are gone
+const mostRemoved = (h, c, w) => c[`viewGrowth${w}d`] == null && c.totalViews != null && !!h && !h.failed && c.totalViews < snapBefore(h, c, w)?.[1] / 2;
 // Growth over 7 and 28 days: gain, % and per day, from the nightly job (with its corrections).
 // h = undefined while the history is still loading.
 function growthTableHtml(c, h) {
@@ -220,7 +226,7 @@ function growthTableHtml(c, h) {
   };
   const row = (label, now, k, idx) => [label, ...[7, 28].map((w) => {
     // (the % is of the count at the start, as above the graph: a corrected view gain can't be taken off today's count for that)
-    const g = c[`${k}${w}d`]; if (idx === 1 && g == null && now != null && h && now < snapBefore(h, c, w)?.[1] / 2) return lost;
+    const g = c[`${k}${w}d`]; if (idx === 1 && mostRemoved(h, c, w)) return lost;
     return cell(g, now != null && g != null ? (h && snapBefore(h, c, w)?.[idx]) ?? now - g : null, w);
   })];
   const rows = [row('<span class="m-hide">Subscribers</span><span class="m-show">Subs</span>', c.subscribers, 'subGrowth', 0), row('Views', c.totalViews, 'viewGrowth', 1)];
@@ -291,6 +297,7 @@ function drawCreatorFile(c) {
     since ? `<span>Tracked since <b>${fmtDay(since)}</b></span>` : loading ? crHold('Tracked since Nov 26') : '',
   ].join(''));
   $('#cr-growth-note').textContent = hist?.failed ? "Couldn't load the history, so longer periods are missing. Try again under the graph." : '';
+  drawStats(c);
   const table = growthTableHtml(c, h);
   crPut('#cr-growth', table); if ($('#cr-growth-h')) $('#cr-growth-h').hidden = !table;
   crPut('#cr-rankline', loading ? crHold(`Rank #${c._rank ?? 1} now · #${c._rank ?? 1} on Nov 26 ▲1`) : h ? rankLineHtml(c, h) : '');
@@ -346,6 +353,7 @@ function renderCreatorChart() {
   // the lines above and below the graph (the key keeps its place when there's nothing to explain)
   const around = (sum, key, peak) => { $('#cr-sum').innerHTML = sum; $('#cr-key').innerHTML = key || crHold('averaged'); $('#cr-peak').innerHTML = peak; };
   segOn('#cr-metric', 'm', cr.metric);
+  const removed = i === 2 && mostRemoved(h, c, Number(cr.range)), summary = () => (removed ? `Most videos were removed, so there is no number for the last ${cr.range} days` : periodSummaryHtml(h, c, i, cr.range));
   // fewer than three nights: no graph can be drawn, whichever button is pressed
   $('#dlg-creator .chart-box').classList.toggle('young', !!h && !h.failed && seriesFor(h, c, 'all').length < 3);
   segOn('#cr-range', 'r', cr.range);
@@ -370,7 +378,7 @@ function renderCreatorChart() {
     drawChart(box, [{ name: c.name, color: 'var(--accent)', pts }], fmtN, false, { area: true, unit, label });
     // YouTube's total also drops when videos are unlisted or deleted. The line above leaves that out, the graph can't
     const g = periodGain(h, c, i, cr.range), fixed = g?.fixed || 0;
-    around(periodSummaryHtml(h, c, i, cr.range), chartKeyHtml(box._kinds), Math.abs(fixed) < 0.05 * Math.max(Math.abs(g?.gain || 0), Math.abs(fixed)) || !fixed ? ''
+    around(summary(), chartKeyHtml(box._kinds), removed || Math.abs(fixed) < 0.05 * Math.max(Math.abs(g?.gain || 0), Math.abs(fixed)) || !fixed ? ''
       : `The total also ${fixed > 0 ? `lost <b>${fmtN(fixed)}</b> views when videos were unlisted or deleted` : `got <b>${fmtN(-fixed)}</b> views from videos made public again`}. The number above the graph leaves that out.`);
     return;
   }
@@ -382,7 +390,7 @@ function renderCreatorChart() {
   const g = periodGain(h, c, i, cr.range), avg = g ? g.gain / g.days : 0;
   // (no upload for over a year: read once a week, so 7 days are one number)
   const few = pts.length < 2 && cr.range === '7' && isWeekly(c) && '<div class="chart-msg">Checked once a week, so there\'s no graph of 7 days. Pick 28d for one.</div>';
-  const message = noChangeHtml(h, [c], i, cr.range), sum = periodSummaryHtml(h, c, i, cr.range), note = i === 1 && pts.length > 1 && roundedNote([c]);
+  const message = noChangeHtml(h, [c], i, cr.range), sum = summary(), note = i === 1 && pts.length > 1 && roundedNote([c]);
   drawChart(box, [{ name: c.name, color: 'var(--accent)', pts }], fmtN, false, { zero: true, area: true, unit, peak: best, label, message: message || few });
   around(message ? crHold(sum) : sum, chartKeyHtml(box._kinds), message || pts.length < 2 ? '' : best
     ? `<i></i>Best day: <b>${fmtDay(best[0])}</b>, ${fmtG(best[1])} ${unit}${avg > 0 && best[1] > avg * 3 ? ` · ${Math.round(best[1] / avg)}× a typical day` : ''}`
