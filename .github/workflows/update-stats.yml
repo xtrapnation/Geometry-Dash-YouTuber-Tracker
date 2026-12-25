@@ -111,6 +111,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # last night's sitemap, for "Ping search engines" below: clean-history.mjs takes it out of the history
+          git show HEAD:sitemap.xml > "$RUNNER_TEMP/sitemap-before.xml" || echo "No sitemap from before"
           for f in backups/tracker-data.json backups/history.json backups/avatars.json backups/highlights.json backups/view-fixes.json backups/auto-changes.json backups/candidates.json backups/drift.json bot/milestones-state.json index.html sitemap.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
           if [ -d c ]; then git add -A c; fi   # creator pages (new, changed and removed)
           # the lists with an address of their own (scripts/lists.mjs). One that isn't there (yet) is skipped.
@@ -159,6 +161,8 @@ jobs:
         continue-on-error: true          # never fails the stats update
         timeout-minutes: 8               # (waits up to 6 for tonight's pages to be online)
         run: node scripts/indexnow.mjs
+        env:
+          SITEMAP_BEFORE: ${{ runner.temp }}/sitemap-before.xml
 
       - name: Install milestone card dependencies
         if: steps.milestones.outcome == 'success'
