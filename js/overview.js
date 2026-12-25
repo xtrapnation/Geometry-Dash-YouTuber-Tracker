@@ -118,6 +118,7 @@ function renderRankings() {
     tile('New creators', added ? '+' + added.toLocaleString() : '0', 'joined the tracker'),
   ].join(''));
   // rankings
+  if (innerWidth <= 560) $('#rk-kpis').tabIndex = 0; else $('#rk-kpis').removeAttribute('tabindex');      // phones: they slide sideways, with the arrow keys too
   // (only subscribers can go down: lost views are taken out every night, so for views Declines would always be empty)
   const L = rk.list, isSubs = L === 'declines' || rk.kind === 'subs';
   const growthKey = (isSubs ? 'subGrowth' : 'viewGrowth') + w + 'd', size = (c) => (isSubs ? c.subscribers : c.totalViews);
