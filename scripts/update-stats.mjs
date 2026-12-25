@@ -640,14 +640,16 @@ async function main() {
   const now = Date.now();
   const milestoneObservations = Object.create(null);
   const statIds = Object.keys(stats);
-  let recentFailed = 0;
-  for (let i = 0; i < statIds.length; i += 10) {
+  let recentFailed = 0, usedUp = false;      // usedUp: today's YouTube units ran out. Subscribers and views are in by then, so the night goes on without the rest
+  for (let i = 0; i < statIds.length && !usedUp; i += 10) {
     await Promise.all(statIds.slice(i, i + 10).map(async (id) => {
       try { stats[id].recent = await recentUploads(id, now); }
-      catch (err) { if (err.fatal) throw err; recentFailed++; }
+      catch (err) { if (err.fatal) usedUp = true; }
     }));
     await sleep(100);
   }
+  recentFailed = statIds.filter((id) => !stats[id].recent).length;
+  if (usedUp) console.log(`::warning::YouTube's units for today ran out: subscribers and views are tonight's, the uploads of ${recentFailed} channels are last night's`);
   console.log(`Counted recent uploads for ${statIds.length - recentFailed} channels${recentFailed ? `, ${recentFailed} failed` : ''}`);
 
   // avatars live in a repo file next to the backup (channelId → short avatar path)
@@ -772,7 +774,6 @@ async function main() {
       e.missed = e.lastIds.filter((id) => missed.has(id));   // (not read because of a failure just now: last night's stay)
     }
   } catch (err) {
-    if (err.fatal) throw err;
     vids = null;
     console.log('::warning::Highlights skipped, last night\'s stay:', err.message);
   }

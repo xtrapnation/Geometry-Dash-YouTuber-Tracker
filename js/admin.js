@@ -44,7 +44,7 @@ function loadGsi() {
     .catch((e) => { gsiP = null; throw e; }));                // the next click tries again
 }
 // Opens Google's sign-in window, after waiting for its script if that isn't here yet. A second click never opens a second window.
-let gsiWaiting = false, gsiOpenedAt = 0;
+let gsiWaiting = false, gsiOpenedAt = 0, pickAccount = false;     // pickAccount: the last account was the wrong one, so Google has to ask which
 async function signIn() {
   if (gsiWaiting) return;
   if (Date.now() - gsiOpenedAt < 30e3) { ownerSay("Google's sign-in window is already open. It may be behind this one."); return; }
@@ -59,6 +59,7 @@ async function signIn() {
     google.accounts.oauth2.initTokenClient({
       client_id: CONFIG.clientId,
       scope: 'openid email profile https://www.googleapis.com/auth/datastore',
+      ...(pickAccount ? { prompt: 'select_account' } : { prompt: '', login_hint: CONFIG.owners[0] }),     // the owner's account without asking for it every time
       callback: (resp) => { gsiOpenedAt = 0; signedIn(resp); },
       error_callback: (e) => closed(e?.type === 'popup_failed_to_open' ? "Your browser blocked Google's sign-in window. Click Sign in again, or allow pop-ups for this site."
         : e?.type === 'popup_closed' ? 'Not signed in: the Google window was closed.' : 'Sign-in failed. Please try again.'),
@@ -74,7 +75,8 @@ async function signedIn(resp) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     who = await r.json();
   } catch (e) { ownerSay('Could not verify your account: ' + e.message, 'err'); return; }
-  if (!CONFIG.owners.includes(who.sub)) { ownerSay(`Signed in as ${who.name || who.email || 'someone else'}, but this account isn't an owner.`, 'err'); return; }
+  if (!CONFIG.owners.includes(who.sub)) { pickAccount = true; ownerSay(`Signed in as ${who.name || who.email || 'someone else'}, but this account isn't an owner. Click Sign in again to choose another one.`, 'err'); return; }
+  pickAccount = false;
   const x = { token: resp.access_token, until: Date.now() + (Number(resp.expires_in) || 3600) * 1000 };
   try { sessionStorage.setItem(SIGNIN_KEY, JSON.stringify(x)); } catch (e) {}      // (without it a refresh signs you out, that's all)
   await startOwner(x);
@@ -715,13 +717,16 @@ async function reviewUndo(i) {
   renderReview();
 }
 // (given another link and another name somewhere else in the meantime, it isn't recognised as the one that was removed here)
+const removeQuestion = (c) => `Remove ${c.name} from the tracker?${c.channelId && !isGone(c) ? " It won't be suggested again." : ''}`;
+// A removed channel isn't suggested again. Not one YouTube lost (it may come back), nor one that's still on the list another time.
+async function rememberRemoved(c) { if (c.channelId && !isGone(c) && !findCreator(c.channelId)) await addDismissed([c.channelId]); }
 const removedText = (c) => { const now = state.creators.find((x) => x.id === c.id); return now ? `${c.name} was replaced somewhere else by ${now.name}, which is still on the list.` : `Removed ${c.name}.`; };
 async function removeCreator(id) {
   const c = state.creators.find((x) => x.id === id);
-  if (!c || !canChange() || !confirm(`Remove ${c.name} from the tracker?`)) return;
+  if (!c || !canChange() || !confirm(removeQuestion(c))) return;
   state.creators = state.creators.filter((x) => x.id !== id);
   afterDataChange();
-  if (await ownerSave()) ownerSay(removedText(c), 'ok');
+  if (await ownerSave()) { ownerSay(removedText(c), 'ok'); await rememberRemoved(c); }
   renderReview();
 }
 async function driftStop(id) {
@@ -1293,11 +1298,11 @@ async function deleteEdit() {
   if (!canChange()) return;
   const c = edited();
   if (!c) { ownerSay("This creator isn't on the list any more.", 'err'); return; }
-  if (!confirm(`Remove ${c.name} from the tracker?`)) return;
+  if (!confirm(removeQuestion(c))) return;
   state.creators = state.creators.filter((x) => x.id !== c.id);
   $('#dlg-edit').close();
   afterDataChange();
-  if (await ownerSave()) toast(removedText(c), 'ok');
+  if (await ownerSave()) { toast(removedText(c), 'ok'); await rememberRemoved(c); }
 }
 
 /* ═══════════════ ADMIN: YOUTUBE FETCH ═══════════════ */
@@ -1360,7 +1365,7 @@ async function statsFor(ids, skipped = null) {
         avatar: it.snippet?.thumbnails?.medium?.url || it.snippet?.thumbnails?.default?.url || null,
       };
     }
-    if (skipped) fetchProgress(`Fetching stats… ${Math.min(i + 50, ids.length)} / ${ids.length}`, 0.3 + 0.2 * Math.min(1, (i + 50) / ids.length));
+    if (skipped) fetchProgress(`Fetching stats… ${Math.min(i + 50, ids.length)} / ${ids.length}`, 0.3 + 0.7 * Math.min(1, (i + 50) / ids.length));
   }
   return out;
 }
@@ -1403,6 +1408,7 @@ function setFetch(msg, frac) {
 }
 const fetchProgress = (msg, frac) => { if (!state.stopFetch) setFetch(msg, frac); };     // "Stopping…" stays until it has
 let fetchHide = 0;
+// (the uploads aren't counted here: that costs a YouTube unit per channel, and the nightly update does it. One channel's own refresh button does count them)
 async function fetchAll() {
   if (state.fetching || !canChange(5 * 60e3)) return;     // (it's saved at the very end, so the sign-in has to last that long)
   state.fetching = true; state.stopFetch = false;
@@ -1416,7 +1422,7 @@ async function fetchAll() {
   try {
     ytKey();                                                 // no key yet: ask once, now
     let problem = null;                                      // no point in going on (see ytGet)
-    let noId = 0, noUploads = 0, row = 0;                    // questions YouTube didn't answer (row = one after another)
+    let noId = 0;                                            // questions YouTube didn't answer
     const need = state.creators.filter((c) => !c.channelId && parseUrl(c.url));
     for (let i = 0; i < need.length && !state.stopFetch; i += 10) {
       await Promise.all(need.slice(i, i + 10).map((c) => channelIdFor(c).catch((e) => { if (e.stop) problem = e; else noId++; })));
@@ -1428,13 +1434,6 @@ async function fetchAll() {
     const skipped = [], stats = await statsFor(ids, skipped);
     if (skipped.end) problem = skipped.why;
     const now = Date.now();
-    const statIds = Object.keys(stats);
-    for (let i = 0; i < statIds.length && !state.stopFetch && !problem; i += 10) {
-      await Promise.all(statIds.slice(i, i + 10).map(async (id) => {
-        try { stats[id].recent = await recentUploads(id, now); row = 0; } catch (e) { noUploads++; if (e.stop || ++row >= 30) problem = e; }
-      }));
-      fetchProgress(`Counting recent uploads… ${Math.min(i + 10, statIds.length)} / ${statIds.length}`, 0.5 + 0.45 * Math.min(1, (i + 10) / statIds.length));
-    }
     let ok = 0, saved = true;
     const stopped = state.stopFetch;
     for (const c of state.creators) if (c.channelId && stats[c.channelId]) { applyStats(c, stats[c.channelId], now); ok++; }
@@ -1445,7 +1444,7 @@ async function fetchAll() {
     }
     if (!ok && skipped.length) throw skipped.why;
     const out = new Set(skipped), noStats = noId + state.creators.filter((c) => out.has(c.channelId)).length, missing = state.creators.length - ok - noStats;
-    const noAnswer = [noStats && plural(noStats, 'channel'), noUploads && `the recent uploads of ${plural(noUploads, 'channel')}`].filter(Boolean).join(' and ');
+    const noAnswer = noStats ? plural(noStats, 'channel') : '';
     bad = !saved || (!stopped && !!(problem || noAnswer));
     const text = !saved ? `Fetched ${ok} channels, but they couldn't be saved.`
       : stopped ? `Stopped. Saved ${ok} channels.`

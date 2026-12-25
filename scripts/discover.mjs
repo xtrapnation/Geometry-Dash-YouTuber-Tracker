@@ -223,6 +223,7 @@ async function main() {
   const tracked = new Set(creators.map((c) => c.channelId).filter(Boolean));
   const trackedHandles = new Set(creators.map((c) => (/@([^/?#]+)/.exec(c.url || '') || [])[1]).filter(Boolean).map((h) => { try { return decodeURIComponent(h).toLowerCase(); } catch { return h.toLowerCase(); } }));
   const dismissed = new Set(fromFs(doc.fields?.reviewDismissed) || []);
+  try { for (const id of JSON.parse(fs.readFileSync(path.join(path.dirname(OUT), 'removed.json'), 'utf8'))) dismissed.add(id); } catch {}      // channels the owner removed before 25 Dec 2026
 
   const prev = (() => { try { return JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch { return { candidates: [] }; } })();
   const keep = new Map();
