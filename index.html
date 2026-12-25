@@ -41,19 +41,19 @@
   // Apply the saved theme before first paint (no flash of the wrong theme)
   try { if (localStorage.getItem('gd-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
 </script>
-<link rel="stylesheet" href="css/site.css?v=1.10.3">
-<script defer src="js/core.js?v=1.10.3"></script>
-<script defer src="js/pack.js?v=1.10.3"></script>
-<script defer src="js/milestones.js?v=1.10.3"></script>
-<script defer src="js/data.js?v=1.10.3"></script>
-<script defer src="js/overview.js?v=1.10.3"></script>
-<script defer src="js/list.js?v=1.10.3"></script>
-<script defer src="js/charts.js?v=1.10.3"></script>
-<script defer src="js/creator.js?v=1.10.3"></script>
-<script defer src="js/milestones-page.js?v=1.10.3"></script>
-<script defer src="js/public.js?v=1.10.3"></script>
-<script defer src="js/visits.js?v=1.10.3"></script>
-<script defer src="js/app.js?v=1.10.3"></script>
+<link rel="stylesheet" href="css/site.css?v=1.11.0">
+<script defer src="js/core.js?v=1.11.0"></script>
+<script defer src="js/pack.js?v=1.11.0"></script>
+<script defer src="js/milestones.js?v=1.11.0"></script>
+<script defer src="js/data.js?v=1.11.0"></script>
+<script defer src="js/overview.js?v=1.11.0"></script>
+<script defer src="js/list.js?v=1.11.0"></script>
+<script defer src="js/charts.js?v=1.11.0"></script>
+<script defer src="js/creator.js?v=1.11.0"></script>
+<script defer src="js/milestones-page.js?v=1.11.0"></script>
+<script defer src="js/public.js?v=1.11.0"></script>
+<script defer src="js/visits.js?v=1.11.0"></script>
+<script defer src="js/app.js?v=1.11.0"></script>
 <script>/* This waits for the stylesheet. From there the browser shows the page while it is still reading it; without this line it works through
    all of it first, and a phone shows nothing for about a second longer.
    The list is asked for here and not further up, because the server often sends it before the styles, and nothing shows until those are in. */
@@ -110,7 +110,7 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
       </button>
       <div class="pop-wrap">
-        <button class="btn chip-btn" id="changelog-btn" title="What's new" aria-expanded="false" aria-controls="changelog"><span class="sync-dot" id="sync-dot"></span><span id="upd-chip"><span class="chip-txt-long">Updated </span><span id="upd-text">Dec 25</span></span><span class="chip-sep" aria-hidden="true"></span><span class="v-txt" id="version-txt">v1.7</span><span class="sr-only">, what's new</span></button>
+        <button class="btn chip-btn" id="changelog-btn" title="What's new" aria-expanded="false" aria-controls="changelog"><span class="sync-dot" id="sync-dot"></span><span id="upd-chip"><span class="chip-txt-long">Updated </span><span id="upd-text">Dec 25</span></span><span class="chip-sep" aria-hidden="true"></span><span class="v-txt" id="version-txt">v1.8</span><span class="sr-only">, what's new</span></button>
         <div class="popover" id="changelog">
           <h2 class="pop-title">What's new</h2>
           <div id="changelog-list"></div>
