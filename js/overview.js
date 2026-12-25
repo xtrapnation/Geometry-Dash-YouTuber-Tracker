@@ -96,7 +96,7 @@ function renderRankings() {
   mark('#rk-win', 'aria-pressed', (b) => Number(b.dataset.w) === w);
   mark('#rk-tabs', 'aria-selected', (b) => b.dataset.l === rk.list);
   mark('#rk-kind', 'aria-pressed', (b) => b.dataset.k === rk.kind);
-  $('#rk-kind').hidden = rk.list === 'uploads' || rk.list === 'new';
+  $('#rk-kind').hidden = ['declines', 'uploads', 'new'].includes(rk.list);
   if (!state.source || state.source === 'none') {   // no list yet (or it didn't load), which isn't the same as "nobody gained anything"
     $('#rk-asof').textContent = ''; $('#rk-desc').textContent = '';
     setHtml($('#rk-kpis'), `<div class="empty-note">${state.source ? "Not available: the creator list didn't load." : 'Loading…'}</div>`);
@@ -105,6 +105,8 @@ function renderRankings() {
   }
   const t = trackerTotals(w), n = state.creators.length, added = addedCount(w), cover = coverText(t);
   $('#rk-asof').textContent = state.updatedAt ? `As of ${new Date(numbersFrom()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${n.toLocaleString()} creators` : '';
+  const hours = highlightsData?.overview?.day === statsDay() && highlightsData.overview.windows?.[1]?.hours;      // after a late or missed night
+  if (w === 1 && hours && Math.abs(hours - 24) > 2) $('#rk-asof').textContent += ` · 24h covers ${Math.round(hours)} hours`;
   const tile = (l, v, sub) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   const from = (vs) => vs + (cover ? `<div>${wide('from ')}${cover}</div>` : '') || 'all creators together';
   setHtml($('#rk-kpis'), !t.measured ? `<div class="empty-note">No ${wl} growth data yet. It builds up from the nightly updates.</div>` : [
@@ -116,7 +118,8 @@ function renderRankings() {
     tile('New creators', added ? '+' + added.toLocaleString() : '0', 'joined the tracker'),
   ].join(''));
   // rankings
-  const L = rk.list, kind = rk.kind, isSubs = kind === 'subs';
+  // (only subscribers can go down: lost views are taken out every night, so for views Declines would always be empty)
+  const L = rk.list, isSubs = L === 'declines' || rk.kind === 'subs';
   const growthKey = (isSubs ? 'subGrowth' : 'viewGrowth') + w + 'd', size = (c) => (isSubs ? c.subscribers : c.totalViews);
   const sizeText = (c) => (isSubs ? fmtSubs(c.subscribers) : fmtN(c.totalViews));
   const live = state.creators.filter((c) => !isGone(c));
@@ -133,7 +136,7 @@ function renderRankings() {
   const unit = isSubs ? 'subs' : 'views';
   if (L === 'gains') {
     desc = `Most ${isSubs ? 'subscribers' : 'views'} gained in ${wl}`;
-    rows = live.filter((c) => c[growthKey] > 0).sort((a, b) => b[growthKey] - a[growthKey]).slice(0, RK_TOP)
+    rows = live.filter((c) => c[growthKey] > 0).sort((a, b) => b[growthKey] - a[growthKey] || a._rank - b._rank).slice(0, RK_TOP)
       .map((c) => ({ c, val: `<span class="pill ${colour(c[growthKey])}">${fmtG(c[growthKey])}</span>`, sub: `${sizeText(c)} ${unit}` }));
   } else if (L === 'pct' || L === 'small') {
     const small = L === 'small';
@@ -141,8 +144,8 @@ function renderRankings() {
     rows = pctList(small ? 1000 : 10000, small ? 100000 : Infinity).slice(0, RK_TOP)
       .map(({ c, v, d }) => ({ c, val: `<span class="pill green">${pctTxt(v)}</span>`, sub: `${fmtG(d)} ${unit} · now ${sizeText(c)}` }));
   } else if (L === 'declines') {
-    desc = `Most ${isSubs ? 'subscribers' : 'views'} lost in ${wl}`;
-    rows = live.filter((c) => c[growthKey] < 0).sort((a, b) => a[growthKey] - b[growthKey]).slice(0, RK_TOP)
+    desc = `Most subscribers lost in ${wl}`;
+    rows = live.filter((c) => c[growthKey] < 0).sort((a, b) => a[growthKey] - b[growthKey] || a._rank - b._rank).slice(0, RK_TOP)
       .map((c) => ({ c, val: `<span class="pill t-neg">${fmtG(c[growthKey])}</span>`, sub: `${sizeText(c)} ${unit}` }));
   } else if (L === 'uploads') {
     const k = `uploads${w}d`;
@@ -156,8 +159,12 @@ function renderRankings() {
   }
   $('#rk-desc').textContent = desc;
   const jumpy = isSubs && w === 1 && L !== 'uploads' && L !== 'new' ? '<p class="ms-note">YouTube rounds subscriber counts, so daily gains come in jumps. 7 or 28 days is more accurate.</p>' : '';
-  setHtml($('#rk-list'), jumpy + '<div>' + (rows.length ? rows.map(({ c, val, sub }, i) => `<a class="rk-row" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}"><span class="n">${i + 1}</span>${avatarHtml(c)}<span class="nm"><b>${esc(c.name)}</b><small>${sub}</small></span>${val}</a>`).join('')
-    : `<div class="empty-note">${L === 'new' ? 'No creators added in the last 28 days (this fills in after the next nightly update).' : `Nothing here for ${wl} yet.`}</div>`) + '</div>');
+  // who can't be in it: added after the period began, so there's no number for it yet (a few of them don't matter)
+  const past = w === 1 ? '24 hours' : `${w} days`, start = isoDay(dayMs(statsDay() || pacificDay(Date.now())) - w * 864e5);
+  const late = rows.length && L !== 'uploads' && L !== 'new' ? live.filter((c) => c[growthKey] == null && c.addedAt > start).length : 0;
+  const fresh = late > live.length * 0.05 ? `<p class="ms-note">${late.toLocaleString()} creators aren't in this list yet: they were added to the tracker less than ${past} ago.</p>` : '';
+  setHtml($('#rk-list'), jumpy + fresh + '<div>' + (rows.length ? rows.map(({ c, val, sub }, i) => `<a class="rk-row" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}"><span class="n">${i + 1}</span>${avatarHtml(c)}<span class="nm"><b>${esc(c.name)}</b><small>${sub}</small></span>${val}</a>`).join('')
+    : `<div class="empty-note">${L === 'new' ? 'No creators added in the last 28 days (this fills in after the next nightly update).' : L === 'declines' && t.measured ? `Nobody lost subscribers in the past ${past}.` : `Nothing here for ${wl} yet.`}</div>`) + '</div>');
 }
 
 // Growth text for the stat cards: green up, red down, grey when nothing changed
@@ -239,7 +246,7 @@ function renderMovers() {
   $('#movers-period').value = String(w);
   $('#movers-all').href = `#rankings?l=gains&k=${kind}&w=${w}`;
   const top = state.creators.filter((c) => !isGone(c)).map((c) => ({ c, d: delta(c) })).filter((x) => x.d != null && x.d > 0)
-    .sort((a, b) => b.d - a.d).slice(0, MOVERS_MAX);
+    .sort((a, b) => b.d - a.d || a.c._rank - b.c._rank).slice(0, MOVERS_MAX);
   const html = top.length ? top.map(({ c, d }, i) => `<a class="mover" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}" title="${esc(c.name)}: ${fmtG(d)} ${kind === 'subs' ? 'subscribers' : 'views'} in ${winLabel()}"><span class="mover-rank">#${i + 1}</span>${avatarHtml(c)}<span class="mover-name">${esc(c.name)}</span><span class="pill green">${fmtG(d)}</span></a>`).join('')
     : `<div class="mover-empty">No ${winLabel()} growth data yet. It builds up from the nightly updates.</div>`;
   if (list._html === html) return;   // the same creators and numbers as before
