@@ -141,7 +141,12 @@ body.is-admin .public-only { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* Windows' high-contrast mode drops background colours: what's switched on gets an outline instead */
-@media (forced-colors: active) { .seg .on, .win-pick .on, .rk-tabs .on, .tabs .on, .msel-opt.on .box { outline: 2px solid Highlight; outline-offset: -2px; } }
+@media (forced-colors: active) {
+  .seg .on, .win-pick .on, .rk-tabs .on, .tabs .on, .msel-opt.on .box { outline: 2px solid Highlight; outline-offset: -2px; }
+  .msel-opt:not(.on) .box svg { visibility: hidden; }
+  /* these are nothing but their colour: which line in Compare is whose, how far along, how active */
+  .cmp-chip > i, .cmp-table th i, .chart .tip i, .wk i, .meter, .meter i, .ms-bar-track, .ms-bar-track i, .sync-dot, .status i { forced-color-adjust: none; }
+}
 @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes pulse { 50% { opacity: .35; } }
 
@@ -523,7 +528,7 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 .msel.open .msel-panel { display: block; animation: pop .14s ease; }
 .msel-opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 13px; text-align: left; }
 .msel-opt:hover { background: var(--surface-2); color: var(--text); }
-.msel-opt .box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--line-2); display: grid; place-items: center; color: transparent; }
+.msel-opt .box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--muted); display: grid; place-items: center; color: transparent; }
 .msel-opt.on { color: var(--text); }
 .msel-opt.on .box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .msel-opt .cnt { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -735,7 +740,7 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 .yt-link { right: 36px; display: none; place-items: center; transition: opacity .12s, color .12s; }
 .yt-link:hover { color: #ff3d3d; background: var(--hover); }
 .tbl tbody tr:hover .fav, .fav:focus-visible, .tbl tbody tr:hover .yt-link, .yt-link:focus-visible { opacity: 1; }
-@media (hover: none) { .fav { opacity: 1; } }  /* no mouse to show it with */
+@media (hover: none) { .fav, .yt-link { opacity: 1; } }  /* no mouse to show it with */
 /* moving through the list with the keyboard: not under what's pinned at the top */
 #tbody :is(a, button) { scroll-margin-top: calc(var(--hdr-h) + var(--tb-h) + 64px); }
 .rk-row, .ms-who { scroll-margin-top: calc(var(--hdr-h) + 24px); }
@@ -906,6 +911,7 @@ body:not([data-view="favourites"]) #fav-news { display: none; }
 .ytb { flex: none; display: inline-block; padding: 10px 0; }
 .ytb img { display: block; }
 :root[data-theme="light"] .ytb img { filter: invert(.843); }
+.foot:focus { outline: none; }  /* (it only has the focus until the next Tab, see the skip links) */
 .foot > .ytb { margin-right: calc(100% - 195px); }
 .foot-lists { flex: 1 0 100%; display: flex; gap: 8px 24px; flex-wrap: wrap; }
 .foot :is(a, button) { color: var(--text-2); font-weight: 400; text-decoration: none; }

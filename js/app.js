@@ -263,6 +263,11 @@ function wireMenus() {
     const at = e.composedPath();     // (where the click was, even if that part has been redrawn since)
     for (const m of openMenus()) if (!at.includes(m[0]) && !at.includes(m[1])) setMenu(m, false);
   });
+  // moving on with Tab closes a menu too, or it covers what comes next (not a tap: the click listeners above decide about those)
+  let tabbed = false;
+  document.addEventListener('keydown', (e) => { tabbed = e.key === 'Tab'; }, true);
+  document.addEventListener('pointerdown', () => { tabbed = false; }, true);
+  document.addEventListener('focusin', (e) => { if (tabbed) for (const m of openMenus()) if (!m[0].contains(e.target) && !m[1].contains(e.target)) setMenu(m, false); });
   document.addEventListener('keydown', (e) => {
     const [m] = openMenus(); if (e.key !== 'Escape' || !m) return;
     e.preventDefault();
@@ -447,6 +452,8 @@ function wire() {
   // load more rows as the end of the list comes into view (the scroll listener is for big jumps, like the End key)
   new IntersectionObserver((entries) => { if (entries[0].isIntersecting) fillRows(); }, { rootMargin: '0px 0px 1500px 0px' }).observe($('#more-rows'));
   addEventListener('scroll', () => { if (shownCount < currentRows.length && listView()) fillRows(); }, { passive: true });
+  // (the list waits while a link at the bottom has the keyboard's focus, see fillRows: scrolling ends that)
+  for (const ev of ['wheel', 'touchmove']) addEventListener(ev, () => { const at = document.activeElement; if (at?.closest('.foot')) at.blur(); }, { passive: true });
   $('#period-note').addEventListener('click', (e) => {
     const b = e.target.closest('[data-win-switch]');
     if (b) $(`.period [data-win="${b.dataset.winSwitch}"]`).click();
@@ -479,9 +486,9 @@ function wire() {
     if (await copyText(u.toString())) toast('Link copied. It opens this exact list.', 'ok'); else toast('Couldn\'t copy. Copy the address bar instead.', 'err');
     closeMenus();
   });
-  $('#cols-pop').addEventListener('change', (e) => { const k = e.target.dataset.col; if (k) { setCol(k, e.target.checked); renderColsPop(); } });
+  $('#cols-pop').addEventListener('change', (e) => { const k = e.target.dataset.col; if (k) { setCol(k, e.target.checked); renderColsPop(); $(`#cols-pop [data-col="${k}"]`).focus(); } });     // (the box is a new one now)
   $('#cols-pop').addEventListener('click', (e) => {
-    if (e.target.closest('[data-cols="all"]')) { hiddenCols.clear(); setCol('views', true); renderColsPop(); }
+    if (e.target.closest('[data-cols="all"]')) { hiddenCols.clear(); setCol('views', true); renderColsPop(); $('#cols-pop [data-cols]').focus(); }
   });
 
   // table (the buttons to edit, fetch and reset are only there for the owner; what they do is in admin.js)

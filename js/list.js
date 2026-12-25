@@ -74,6 +74,8 @@ function syncRangeUI() {
     const loIn = $('.lo', el), hiIn = $('.hi', el);
     loIn.max = hiIn.max = max;
     loIn.value = lo; hiIn.value = hi;
+    // (for screen readers, which would only say "4")
+    for (const [el, at] of [[loIn, lo], [hiIn, hi]]) { const v = RANGE_STOPS[key][at]; el.setAttribute('aria-valuetext', !Number.isFinite(v) || (key === 'subs' && !v) ? 'no limit' : key === 'views' ? `${fmtG(v)} views` : `${fmtN(v)} subscribers`); }
     $('.rng-fill', el).style.left = (lo / max) * 100 + '%';
     $('.rng-fill', el).style.right = (100 - (hi / max) * 100) + '%';
     $('.rng-val', el).textContent = rangeText(key);
@@ -628,6 +630,9 @@ function measureRows() {
 }
 // Add rows until there are about 1.5 screens of them below the visible area. Runs while scrolling (see app.js).
 function fillRows() {
+  // someone is at the links at the bottom with the keyboard: don't push them away (unless they have scrolled on since)
+  const foot = $('.foot:focus-visible, .foot :focus-visible')?.getBoundingClientRect();
+  if (foot && foot.bottom > 0 && foot.top < innerHeight) return;
   if (shownCount >= currentRows.length) return;
   const at = measureRows(), short = innerHeight * 2.5 - at.end;
   if (!at.on || short <= 0) return;   // while another tab is showing nothing has a size; this runs again when the list is back

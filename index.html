@@ -72,6 +72,7 @@
 <script>/* a link to another tab: its frame shows straight away instead of the list first (the scripts do the rest) */
 { const tab = /^#(rankings|uploads|compare|milestones|favourites)([?=]|$)/.exec(location.hash); if (tab) document.body.dataset.view = tab[1]; }</script>
 <a class="skip v-list" href="#h-list">Skip to the list</a>
+<a class="skip v-list" href="#foot">Skip to the links at the bottom</a>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
@@ -490,7 +491,7 @@
       </div></div>
     </section>
 
-    <footer class="foot">
+    <footer class="foot" id="foot" tabindex="-1">
       <a class="ytb" href="https://www.youtube.com/" target="_blank" rel="noopener"><img src="developed-with-youtube.png" width="195" height="24" alt="Developed with YouTube" loading="lazy"></a>
       <!-- the links between the markers are rewritten every night by scripts/update-stats.mjs: only lists that exist -->
       <nav class="foot-lists" aria-label="Lists">
