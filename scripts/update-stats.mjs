@@ -377,7 +377,7 @@ async function videoDetails(ids) {
 }
 
 // ── Daily history → 24h / 7d / 28d growth ─────────────────
-// history.json = { days: { "YYYY-MM-DD" (Pacific): { channelId: [subscribers, views] } } }
+// history.json = { days: { "YYYY-MM-DD" (Pacific): { channelId: [subscribers, views] } }, at: { "YYYY-MM-DD": when that was read (ms) } }
 // Kept in the repo (not Firestore: 30 days × 900 channels would blow Firestore's 1 MB doc limit).
 // 30 nights, tonight's included: a night's numbers are deleted when they're 30 days old, and that's as long as they may be kept.
 const HISTORY_DAYS = 29;
@@ -869,6 +869,13 @@ async function main() {
     if (!existing) history.days[today] = snapToday;
     else for (const [id, v] of Object.entries(snapToday)) if (!(id in existing)) existing[id] = v;
     for (const day of Object.keys(history.days)) if (day < shiftDay(today, HISTORY_DAYS)) delete history.days[day];
+    // When each night was read: an update can start hours late, and then a day isn't 24 hours. For last night it's also known without
+    // the list of times, if its numbers are still the ones in last night's file (no second run that day).
+    history.at ||= {};
+    if (!existing) history.at[today] = now;
+    const lastAt = Math.max(0, ...[...prevByCh.values()].map((c) => c.fetchedAt || 0)), lastDay = lastAt && pacificDay(lastAt), last = history.days[lastDay];
+    if (last && !history.at[lastDay] && [...prevByCh].every(([id, c]) => !last[id] || c.fetchedAt !== lastAt || last[id][1] === c.totalViews)) history.at[lastDay] = lastAt;
+    for (const day of Object.keys(history.at)) if (!history.days[day]) delete history.at[day];
     writeJson(process.env.HISTORY_PATH, history);
 
     // view growth without unlisted / re-listed videos (see viewFixes)
@@ -942,11 +949,14 @@ async function main() {
             for (const [d, [shown, rawG]] of Object.entries(allFixes[e.id] || {})) if (d > b2.day && d <= b1.day) pv += shown - rawG;
           }
         }
-        // The period before isn't always as long (a night was missed), so it's counted
-        // as if it were
-        const len = (from, to) => (Date.parse(to) - Date.parse(from)) / 864e5, scale = len(b1.day, today) / len(b2.day, b1.day);
-        w.prevSubs = Math.round(ps * scale); w.prevViews = Math.round(pv * scale);
+        // The period before isn't always as long (a night was late or missed), so it's counted as if it were. For 24 hours a few
+        // hours make all the difference: without the exact times there's no comparison. For longer periods the days will do then.
+        const t1 = history.at[b1.day], t2 = history.at[b2.day], len = (from, to) => (Date.parse(to) - Date.parse(from)) / 864e5;
+        const scale = t1 && t2 ? (now - t1) / (t1 - t2) : n > 1 ? len(b1.day, today) / len(b2.day, b1.day) : null;
+        if (scale) { w.prevSubs = Math.round(ps * scale); w.prevViews = Math.round(pv * scale); }
+        else w.nowSubs = w.nowViews = null;
       }
+      if (n === 1 && b1 && history.at[b1.day]) w.hours = Math.round((now - history.at[b1.day]) / 36e5);       // how long "24h" really is tonight
       windows[n] = w;
     }
     const added = (days) => entries.filter((e) => e.st.addedAt && e.st.addedAt > since && e.st.addedAt > shiftDay(today, days)).length;
