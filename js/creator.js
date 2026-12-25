@@ -226,7 +226,7 @@ function growthTableHtml(c, h) {
   const rows = [row('<span class="m-hide">Subscribers</span><span class="m-show">Subs</span>', c.subscribers, 'subGrowth', 0), row('Views', c.totalViews, 'viewGrowth', 1)];
   // only the periods there's a number for; none yet: no table
   const cols = [1, 2].filter((i) => rows.some((r) => r[i] !== none));
-  return cols.length ? `<table><thead><tr><th scope="col"><span class="sr-only">Gained in</span></th>${cols.map((i) => `<th scope="col">${['7 days', '28 days'][i - 1]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td>${r[0]}</td>${cols.map((i) => r[i]).join('')}</tr>`).join('')}</tbody></table>` : '';
+  return cols.length ? `<table><thead><tr><th scope="col"><span class="sr-only">Gained in</span></th>${cols.map((i) => `<th scope="col">${['7 days', '28 days'][i - 1]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td role="rowheader">${r[0]}</td>${cols.map((i) => r[i]).join('')}</tr>`).join('')}</tbody></table>` : '';
 }
 // [day, rank] for one creator, for each day they were measured.
 // The nightly job counts these for the creators' own files; only the full history files need counting here.
@@ -405,7 +405,7 @@ function weeksHtml(c) {
 }
 
 /* ═══════════════ COMPARE ═══════════════ */
-const CMP_COLORS = ['var(--accent)', 'var(--gold)', 'var(--rose)', 'var(--green)'];
+const CMP_COLORS = ['var(--accent)', 'var(--gold)', 'var(--rose)', 'var(--text)'];
 const CMP_METRICS = { vd: 'views per day', sd: 'subscribers per day', v: 'total views', s: 'total subscribers' };
 // missing: creators in a compare link who aren't in the list yet ({ key, at: their place in the link }). Someone who was
 // added since last night only comes with the live list, so until the list is complete they stay in the address.
@@ -472,11 +472,11 @@ function renderCompare(push = true) {
     ['Uploads, 28d', (c) => c.uploads28d, (v) => (v == null ? '—' : v)],
     ['Uploads a week', (c) => { const k = (c.uploadWeeks || []).filter((x) => x != null); return k.length ? k.reduce((a, x) => a + x, 0) / k.length : null; }, (v) => (v == null ? '—' : v >= 10 ? Math.round(v) : v.toFixed(1))],
   ];
-  write($('#cmp-table'), cmp.list.length ? `<table><thead><tr><th scope="col"><span class="sr-only">Stat</span></th>${cmp.list.map((c, i) => `<th scope="col" title="${esc(c.name)}"><i style="background:${CMP_COLORS[i]}"></i><span class="cmp-nm">${esc(c.name)}</span></th>`).join('')}</tr></thead><tbody>${rows.map(([l, get, f, dir]) => {
+  write($('#cmp-table'), cmp.list.length ? `<table><thead><tr><th scope="col"><span class="sr-only">Stat</span></th>${cmp.list.map((c, i) => `<th scope="col" title="${esc(c.name)}"><i style="background:${CMP_COLORS[i]}"></i><a class="cmp-nm" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}">${esc(c.name)}</a></th>`).join('')}</tr></thead><tbody>${rows.map(([l, get, f, dir]) => {
     const vals = cmp.list.map(get); const ok = vals.filter((v) => v != null);
     // the best one is green, but not when they're all the same: then nobody is ahead
     const best = new Set(ok).size > 1 ? (dir === 'low' ? Math.min(...ok) : Math.max(...ok)) : null;
-    return `<tr><td>${l}</td>${vals.map((v) => `<td class="${v != null && v === best ? 'best' : ''}">${f(v)}</td>`).join('')}</tr>`;
+    return `<tr><td role="rowheader">${l}</td>${vals.map((v) => `<td class="${v != null && v === best ? 'best' : ''}">${f(v)}</td>`).join('')}</tr>`;
   }).join('')}</tbody></table>` : '');
   renderCompareChart();
 }
