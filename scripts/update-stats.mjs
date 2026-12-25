@@ -1,4 +1,4 @@
-// Automatic stats updater for the GD YouTuber Tracker.
+// Automatic stats updater for ChannelRanks: Geometry Dash.
 // Runs every night (GitHub Actions). Never adds, removes or reorders creators.
 //
 // Where things live (since v1.6):

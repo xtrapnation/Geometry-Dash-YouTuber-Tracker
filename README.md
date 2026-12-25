@@ -1,4 +1,4 @@
-# Geometry Dash YouTuber Tracker
+# ChannelRanks: Geometry Dash
 
 Subscribers, views, growth and uploads of 2,000+ Geometry Dash YouTubers, updated every night.
 

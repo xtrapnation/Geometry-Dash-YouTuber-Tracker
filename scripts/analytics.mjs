@@ -1,4 +1,4 @@
-// Visitor counting for the GD YouTuber Tracker — the nightly tally.
+// Visitor counting for ChannelRanks: Geometry Dash — the nightly tally.
 //
 // The site writes one tiny record per visit to the Firestore collection `visits` (create-only for the public):
 //   v  = anonymous visitor id (random, made in the browser, no personal data)

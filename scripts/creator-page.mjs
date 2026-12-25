@@ -118,22 +118,22 @@ export function top({ title, short, desc, url, type, image, ld, css, total, page
 <link rel="canonical" href="${url}">
 <meta property="og:type" content="${type}"><meta property="og:title" content="${esc(short)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${url}"><meta property="og:site_name" content="ChannelRanks">${LOCALE[lang] ? `<meta property="og:locale" content="${LOCALE[lang]}">` : ''}
-${image || `<meta property="og:image" content="${SITE_URL}preview.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Geometry Dash YouTuber Tracker"><meta name="twitter:card" content="summary_large_image">`}
-<meta name="theme-color" content="#060a10"><link rel="icon" href="${up}favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="${up}logo-96.png"><link rel="apple-touch-icon" href="${up}apple-touch-icon.png">
+${image || `<meta property="og:image" content="${SITE_URL}preview.png?v=3"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Geometry Dash YouTubers, ranked by subscribers, views and uploads"><meta name="twitter:card" content="summary_large_image">`}
+<meta name="theme-color" content="#060a10"><link rel="icon" href="${up}favicon.ico?v=3" sizes="48x48"><link rel="icon" type="image/png" href="${up}logo-96.png?v=3"><link rel="apple-touch-icon" href="${up}apple-touch-icon.png?v=3">
 <script>${THEME}</script>
 <script defer src="${up}js/visits.js" data-page="${page}"${id && ` data-id="${esc(id)}"`}></script>
 <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': ld }).replace(/</g, '\\u003c')}</script>
 <style>
 ${CSS}${css}
 </style></head><body><main>
-<header><a class="top" href="${up}"${lang === 'en' ? '' : ' hreflang="en"'}><span aria-hidden="true">← </span>Geometry Dash YouTuber Tracker</a>
+<header><a class="top" href="${up}"${lang === 'en' ? '' : ' hreflang="en"'}><span aria-hidden="true">← </span>ChannelRanks: Geometry Dash</a>
 <p class="m">${intro || `Subscribers, views and growth of ${full(total)} Geometry Dash YouTubers, updated every night.`}</p></header>
 `;
 }
 // The whole of channelranks.com, which every page belongs to: the same name and @id as on the front page
 export const WEBSITE = { '@type': 'WebSite', '@id': 'https://channelranks.com/#website', name: 'ChannelRanks', url: 'https://channelranks.com/' };
 // Where a page is on the site, for search engines: the tracker, then All creators, then the creator
-export const breadcrumbs = (...steps) => ({ '@type': 'BreadcrumbList', itemListElement: [['GD YouTuber Tracker', SITE_URL], ...steps].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) });
+export const breadcrumbs = (...steps) => ({ '@type': 'BreadcrumbList', itemListElement: [['Geometry Dash', SITE_URL], ...steps].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) });
 
 // ── One creator ───────────────────────────────────────────
 const gain = (n) => (n > 0 ? `<b class="up">${fmtG(n)}</b>` : n < 0 ? `<b class="down">${fmtG(n)}</b>` : fmtG(n));
@@ -268,7 +268,7 @@ ${windows.some(([d]) => viewsLost(c, p.history, d)) ? '<p class="m">The total vi
     : `${named} ${has} ${numbers} Geometry Dash YouTubers in this tracker.`;
 
   const image = c.avatar && !gone && `<meta property="og:image" content="${esc(c.avatar)}"><meta property="og:image:alt" content="${esc(called)}'s YouTube profile picture"><meta name="twitter:card" content="summary">`;
-  return `${top({ title, short: `${called} – GD YouTuber Tracker`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined })}<div class="id">${c.avatar && !gone ? `<img onerror="this.remove()" src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
+  return `${top({ title, short: `${called} – ChannelRanks`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined })}<div class="id">${c.avatar && !gone ? `<img onerror="this.remove()" src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
 ${handle || also.length ? `<p class="m">${[esc(handle), also.length && `also known as ${esc(also.join(' and '))}`].filter(Boolean).join(' · ')}</p>` : ''}
 <p class="tags"><span>${TYPE[c.type] || TYPE.regular}</span>${l && `<span>${esc(l)}</span>`}${UPLOADS[c.uploading] && !gone && !(c.uploading === 'no' && c.uploads28d) ? `<span>${UPLOADS[c.uploading]}</span>` : ''}${gone ? '<span class="x">Unavailable</span>' : ''}</p></div></div>
 <p class="say">${say}</p>
@@ -295,7 +295,7 @@ section{content-visibility:auto;contain-intrinsic-size:auto 1200px}h2{scroll-mar
 @media(max-width:560px){h1{font-size:23px}li>*{padding:9px 0}section{contain-intrinsic-size:auto 4150px}}`;
 export function allCreatorsPage(ranked, names, lists = new Map()) {
   const all = full(ranked.length), url = SITE_URL + 'c/', biggest = ranked[0], size = 100;
-  const title = `List of all ${all} Geometry Dash YouTubers | GD YouTuber Tracker`;
+  const title = `List of all ${all} Geometry Dash YouTubers | ChannelRanks`;
   const desc = `Every Geometry Dash YouTuber in the tracker, starting with ${biggest.name} (${fmtSubs(biggest.subscribers)} subscribers): rank, subscribers and a page ${ranked.some((c) => c.subGrowth1d != null || c.subGrowth7d != null) ? 'with daily growth ' : ''}for each of them.`;
   const links = [[TOP_LIST, 'most subscribed'], [WATCH_LIST, 'YouTubers to watch'], [GILLA_LIST, 'Gilla YouTubers'], [SPANISH_LIST, 'en español', 'es'], [RUSSIAN_LIST, 'на русском', 'ru']]
     .filter(([where]) => lists.has(where)).map(([where, text, lang]) => `<a class="in" href="../${where}"${lang ? ` hreflang="${lang}" lang="${lang}"` : ''}>${text}</a>`);

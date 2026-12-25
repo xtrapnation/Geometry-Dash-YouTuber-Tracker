@@ -56,7 +56,7 @@ export async function render(creator, event, getAvatar = avatarImage) {
   <rect width="1200" height="1200" fill="url(#tiles)"/>
   <rect x="44" y="44" width="1112" height="1112" rx="32" fill="#100d18" fill-opacity=".29" stroke="${color}" stroke-opacity=".43" stroke-width="3"/>
   <g font-family="DejaVu Sans,sans-serif" font-weight="bold">
-    <text x="87" y="118" fill="#fff" opacity=".8" font-size="24" letter-spacing="4">GD YOUTUBER TRACKER</text>
+    <text x="87" y="118" fill="#fff" opacity=".8" font-size="24" letter-spacing="4">CHANNELRANKS · GEOMETRY DASH</text>
     <rect x="907" y="81" width="205" height="60" rx="15" fill="${color}"/>
     <text x="1009" y="124" text-anchor="middle" fill="#120f1b" font-size="36">#${creator.rank}</text>
     <rect x="441" y="179" width="318" height="318" rx="73" fill="#160f24" stroke="${color}" stroke-width="5"/>
@@ -72,5 +72,5 @@ export async function render(creator, event, getAvatar = avatarImage) {
 
 export function caption(creator, event, link) {
   const name = graphemes(clean(creator.name)).slice(0, 52).join('');
-  return `🎉 ${name} hit ${event.milestone.toLocaleString('en-US')} subscribers on YouTube!\nRank #${creator.rank} on the GD YouTuber Tracker.\n\n${link}\n#GeometryDash`;
+  return `🎉 ${name} hit ${event.milestone.toLocaleString('en-US')} subscribers on YouTube!\nRank #${creator.rank} on ChannelRanks: Geometry Dash.\n\n${link}\n#GeometryDash`;
 }
