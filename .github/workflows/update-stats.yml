@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0             # full history, so the first run can rebuild past days from old backups
+          fetch-depth: 0             # full history: scripts/clean-history.mjs writes it again without the old numbers
           # The branch as it is now. Without this it's the commit from when the run was asked for, and a run that had
           # to wait for another one would miss that day's update and do everything again.
           ref: ${{ github.ref_name }}
@@ -124,8 +124,19 @@ jobs:
           git commit -m "Stats update $(TZ=America/Los_Angeles date +%Y-%m-%d)"
           # If you pushed something while the job ran, put this commit on top of it instead of failing. Tried a few
           # times, because your push can also land exactly between the pull and the push here.
+          # Only tonight's numbers stay in the history (YouTube's rule: 30 days at most): clean-history.mjs makes the same
+          # branch without the older ones, and that replaces it. The lease refuses that when you pushed in the meantime.
+          branch=$(git rev-parse --abbrev-ref HEAD)
           for try in 1 2 3 4 5; do
-            if git pull --rebase --autostash && git push; then exit 0; fi
+            if git pull --rebase --autostash; then
+              online=$(git rev-parse "origin/$branch")
+              if clean=$(node scripts/clean-history.mjs) && [ -n "$clean" ]; then
+                if git push --force-with-lease="$branch:$online" origin "$clean:refs/heads/$branch"; then git reset -q --soft "$clean"; exit 0; fi
+              else
+                echo "::warning::The older numbers couldn't be taken out of the history tonight, so they're still in there. The update itself went on as usual."
+                if git push; then exit 0; fi
+              fi
+            fi
             git rebase --abort 2>/dev/null || true
             if [ "$try" -lt 5 ]; then echo "That didn't work (try $try of 5), trying again in a moment"; sleep $((try * 5)); fi
           done
