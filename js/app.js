@@ -230,7 +230,17 @@ function wireSignIn() {
 // Filter drop-downs, What's new, Share and Columns: [button, the element that gets .open, what to do before it opens].
 // A click anywhere else closes them, and so does Escape.
 let menus = [];
-const setMenu = ([btn, box], open) => { box.classList.toggle('open', open); btn.setAttribute('aria-expanded', open); };
+// On touch screens Back (Android) closes the open menu too, instead of leaving the page: that's what a CloseWatcher is for.
+const backCloses = new Map();     // open menu → its CloseWatcher
+const setMenu = (m, open) => {
+  const [btn, box] = m, watch = backCloses.get(m);
+  box.classList.toggle('open', open); btn.setAttribute('aria-expanded', open);
+  if (!open && watch) { backCloses.delete(m); watch.destroy(); }
+  else if (open && !watch && window.CloseWatcher && noMouse.matches) {
+    const w = new CloseWatcher(); backCloses.set(m, w);
+    w.onclose = () => { if (backCloses.get(m) === w) { backCloses.delete(m); setMenu(m, false); } };
+  }
+};
 const openMenus = () => menus.filter(([, box]) => box.classList.contains('open'));
 const closeMenus = () => openMenus().forEach((m) => setMenu(m, false));
 function wireMenus() {
@@ -267,6 +277,43 @@ addEventListener('pointerdown', (e) => { pressedOn = e.target; }, true);
 function clickedBeside(d, e) {
   const r = d.getBoundingClientRect(), beganInside = pressedOn !== d && d.contains(pressedOn);
   return e.target === d && !beganInside && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+}
+// Phones: pulling a window down by its title (or the banner above it) closes it, like the handle on it promises. Not the
+// owner's windows, and not a form with something typed in it. Everything else in a window scrolls as always.
+function wireSwipes() {
+  let d = null, id = 0, x = 0, y = 0, down = 0, closing = null, timer = 0;       // closing: the window that's sliding away
+  const back = (win) => { win.style.transform = win.style.transition = ''; };
+  const slide = (win, to) => { win.style.transition = 'transform .2s'; win.style.transform = to; };
+  const snapBack = (win) => { slide(win, ''); setTimeout(() => { if (d !== win && closing !== win) back(win); }, 200); };
+  // however it was closed, the next time it opens in its place
+  document.addEventListener('close', (e) => {
+    if (!e.target.matches?.('dialog')) return;
+    if (closing === e.target) { clearTimeout(timer); closing = null; }
+    if (d === e.target) d = null;
+    back(e.target);
+  }, true);
+  document.addEventListener('pointerdown', (e) => {
+    if (closing) return;
+    if (d) { const win = d; d = null; if (down) snapBack(win); return; }     // a second finger: never mind
+    const grip = e.pointerType === 'touch' && innerWidth <= 560 && e.target.closest('dialog:not(#dlg-edit, #dlg-manage, #dlg-review, #dlg-visitors) :is(.dlg-head, .cr-banner)');
+    if (grip) { d = grip.closest('dialog'); id = e.pointerId; x = e.clientX; y = e.clientY; down = 0; }
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== id) return;
+    const dy = e.clientY - y;
+    if (!down) { if (Math.abs(e.clientX - x) > 10 && Math.abs(e.clientX - x) > dy) { d = null; return; } if (dy < 8) return; }
+    down = Math.max(1, dy); d.style.transition = 'none'; d.style.transform = `translateY(${down}px)`;
+  });
+  const end = (e) => {
+    if (!d || e.pointerId !== id) return;
+    const win = d; d = null;
+    if (!down) return;
+    if (e.type !== 'pointerup' || down <= 90 || $$('form :is(input, textarea)', win).some((i) => i.value)) { snapBack(win); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { win.close(); back(win); return; }
+    closing = win; slide(win, 'translateY(100%)');
+    timer = setTimeout(() => { closing = null; win.close(); back(win); }, 200);
+  };
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, end);
 }
 function renderUpdates() {
   const day =(d) => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -488,6 +535,7 @@ function wire() {
   $$('dialog').forEach((d) => {
     d.addEventListener('click', (e) => { if ((e.detail < 2 && clickedBeside(d, e)) || e.target.closest('[data-close]')) d.close(); });
   });
+  wireSwipes();
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-open-dialog]'), d = b && document.getElementById(b.dataset.openDialog);
     if (d && !d.open) { e.preventDefault(); d.showModal(); }

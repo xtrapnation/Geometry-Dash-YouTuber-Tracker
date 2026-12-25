@@ -983,8 +983,12 @@ dialog.wide .dlg-body { padding: 22px 28px 28px; }
   dialog[open] { animation: sheet .2s ease; }
   dialog::backdrop { backdrop-filter: none; }  /* the sheet covers nearly everything, so save the phone the work */
   dialog .dlg-head { position: sticky; top: 0; z-index: 4; background: var(--surface); padding: 16px 18px 12px; margin-bottom: -6px; }
+  /* pulled down with a finger they close (wireSwipes in js/app.js); upwards the window still scrolls */
+  dialog:not(#dlg-edit, #dlg-manage, #dlg-review, #dlg-visitors) :is(.dlg-head, .cr-banner) { touch-action: none; touch-action: pan-down; }
   dialog .dlg-head::before { content: ''; position: absolute; left: 50%; top: 6px; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--line-2); }
-  .cr-banner:not([hidden]) + .dlg-head::before { content: none; }  /* (not between a banner and the name) */
+  .cr-banner:not([hidden]) + .dlg-head::before { content: none; }  /* (not between a banner and the name: then it's on the banner) */
+  .cr-banner { position: relative; }
+  .cr-banner::before { content: ''; position: absolute; left: 50%; top: 6px; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: rgba(255, 255, 255, .85); box-shadow: 0 0 3px rgba(0, 0, 0, .6); }
   dialog .dlg-body { padding: 14px 18px; }
   dialog .dlg-foot { position: sticky; bottom: 0; background: var(--surface); padding: 12px 18px; }
 }
