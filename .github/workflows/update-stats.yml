@@ -45,8 +45,7 @@ jobs:
           node-version: 22
 
       - name: Already updated today (Pacific)?
-        id: gate
-        if: github.event_name == 'schedule'
+        id: gate                     # (only a start by the clock is ever skipped: by hand or from outside it always runs)
         run: |
           node -e '
             const fs = require("fs");
@@ -54,7 +53,7 @@ jobs:
             let last = null;
             try { last = JSON.parse(fs.readFileSync("backups/tracker-data.json", "utf8")).updatedAt; } catch (e) {}
             const hour = new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" });
-            const skip = (last && day(last) === day(Date.now())) || hour === "23";
+            const skip = process.env.GITHUB_EVENT_NAME === "schedule" && ((last && day(last) === day(Date.now())) || hour === "23");
             console.log(`Pacific now: ${day(Date.now())} ${hour}h, last update: ${last ? day(last) : "never"} -> ${skip ? "skip" : "run"}`);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `skip=${skip ? "true" : "false"}\n`);
           '
