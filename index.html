@@ -50,19 +50,19 @@
     if (m) get('v/' + m[1] + '.json', 'high');
   })();
 </script>
-<link rel="stylesheet" href="css/site.css?v=1.10.1">
-<script defer src="js/core.js?v=1.10.1"></script>
-<script defer src="js/pack.js?v=1.10.1"></script>
-<script defer src="js/milestones.js?v=1.10.1"></script>
-<script defer src="js/data.js?v=1.10.1"></script>
-<script defer src="js/overview.js?v=1.10.1"></script>
-<script defer src="js/list.js?v=1.10.1"></script>
-<script defer src="js/charts.js?v=1.10.1"></script>
-<script defer src="js/creator.js?v=1.10.1"></script>
-<script defer src="js/milestones-page.js?v=1.10.1"></script>
-<script defer src="js/public.js?v=1.10.1"></script>
-<script defer src="js/visits.js?v=1.10.1"></script>
-<script defer src="js/app.js?v=1.10.1"></script>
+<link rel="stylesheet" href="css/site.css?v=1.10.2">
+<script defer src="js/core.js?v=1.10.2"></script>
+<script defer src="js/pack.js?v=1.10.2"></script>
+<script defer src="js/milestones.js?v=1.10.2"></script>
+<script defer src="js/data.js?v=1.10.2"></script>
+<script defer src="js/overview.js?v=1.10.2"></script>
+<script defer src="js/list.js?v=1.10.2"></script>
+<script defer src="js/charts.js?v=1.10.2"></script>
+<script defer src="js/creator.js?v=1.10.2"></script>
+<script defer src="js/milestones-page.js?v=1.10.2"></script>
+<script defer src="js/public.js?v=1.10.2"></script>
+<script defer src="js/visits.js?v=1.10.2"></script>
+<script defer src="js/app.js?v=1.10.2"></script>
 <script>/* This waits for the stylesheet. From there the browser shows the page while it is still reading it; without this line it works through
    all of it first, and a phone shows nothing for about a second longer. */</script>
 </head>
@@ -192,7 +192,7 @@
   </div>
 
   <!-- the footer is below the whole list, so the pages people look for are linked here too -->
-  <div class="wrap"><p class="list-intro v-list">Geometry Dash YouTubers ranked by subscribers, updated every night. See the <a href="most-subscribed-geometry-dash-youtubers/">top 100</a> or <a href="c/">all creators</a>.</p></div>
+  <div class="wrap"><div class="list-intro v-list"><p>Geometry Dash YouTubers ranked by subscribers, updated every night. See the <a href="most-subscribed-geometry-dash-youtubers/">top 100</a> or <a href="c/">all creators</a>.</p><a class="ytb" href="https://www.youtube.com/" target="_blank" rel="noopener"><img src="developed-with-youtube.png" width="195" height="24" alt="Developed with YouTube"></a></div></div>
 
   <!-- ═══════════════ TOOLBAR ═══════════════ -->
   <div class="toolbar v-list" id="toolbar">
@@ -378,6 +378,7 @@
     </section>
 
     <footer class="foot">
+      <a class="ytb" href="https://www.youtube.com/" target="_blank" rel="noopener"><img src="developed-with-youtube.png" width="195" height="24" alt="Developed with YouTube" loading="lazy"></a>
       <!-- the links between the markers are rewritten every night by scripts/update-stats.mjs: only lists that exist -->
       <nav class="foot-lists" aria-label="Lists">
         <a href="c/">All creators</a>
@@ -495,6 +496,7 @@
     <div class="cr-rankline" id="cr-rankline"></div>
     <div class="cr-weeks" id="cr-weeks"></div>
     <p class="hint">Rank, growth, averages and upload status are worked out by this tracker, not by YouTube.</p>
+    <a class="ytb" href="https://www.youtube.com/" target="_blank" rel="noopener"><img src="developed-with-youtube.png" width="195" height="24" alt="Developed with YouTube" loading="lazy"></a>
   </div>
 </dialog>
 

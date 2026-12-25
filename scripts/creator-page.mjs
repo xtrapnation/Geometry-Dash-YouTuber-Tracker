@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOP_LIST, SPANISH_LIST, WATCH_LIST, RUSSIAN_LIST, GILLA_LIST, isSpanish, isRussian, available, SOURCE } from './lists.mjs';
+import { TOP_LIST, SPANISH_LIST, WATCH_LIST, RUSSIAN_LIST, GILLA_LIST, isSpanish, isRussian, available, SOURCE, ytLogo } from './lists.mjs';
 
 export const SITE_URL = 'https://channelranks.com/geometry-dash/';
 export const CHANNEL_ID = /^UC[\w-]{22}$/;
@@ -88,7 +88,7 @@ main{max-width:760px;margin:0 auto;padding:18px 16px 36px}a{color:inherit;text-d
 header{margin-bottom:20px}.top{display:inline-block;padding:4px 0;color:var(--a);font-weight:700;font-size:15px}.m{color:var(--m);font-size:13.5px}p{overflow-wrap:anywhere}p b{unicode-bidi:isolate}
 h1{font-size:26px;line-height:1.2;overflow-wrap:anywhere}h2{font-size:16px;margin:26px 0 8px}
 .btn{padding:12px 18px;border-radius:11px;background:var(--s2);border:1px solid var(--l);font-weight:700;text-align:center}.btn.p{background:var(--b);color:var(--bt);border-color:var(--b)}
-footer{margin-top:26px;font-size:13px;color:var(--m)}footer a{text-decoration:underline}footer p{margin-bottom:8px}`;
+footer{margin-top:26px;font-size:13px;color:var(--m)}footer a{text-decoration:underline}footer p{margin-bottom:8px}.ytb{display:table;margin-bottom:6px;padding:10px 0}footer .ytb img{display:block;width:195px;height:24px;border-radius:0;background:none}:root[data-theme=light] .ytb img{filter:invert(.843)}`;
 const PAGE_CSS = `
 .id{display:flex;gap:16px;align-items:center}.id img{width:84px;height:84px;border-radius:50%;background:var(--s2);flex:none}.id div{min-width:0}
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;font-size:12px;color:var(--m)}.tags span{border:1px solid var(--l);border-radius:6px;padding:1px 7px}.tags .x{color:var(--r);border-color:var(--r)}
@@ -278,7 +278,7 @@ ${cards}
 </dl>
 ${isEmpty(c) ? '' : graph(p.history, `../#c=${esc(c.channelId)}`)}<p class="btns"><a class="btn p" href="../#c=${esc(c.channelId)}">See graphs &amp; compare<span aria-hidden="true"> →</span></a>${gone ? '' : `<a class="btn" href="${esc(yt)}">Open on YouTube</a>`}</p>
 ${growth}${videos}${similar}${others}<a class="more" href="./">All ${all} creators<span aria-hidden="true"> →</span></a>
-<footer>${SOURCE.en} Growth and averages are worked out here from YouTube's numbers. YouTube rounds subscriber counts, so small changes can take a few days to show. ${COUNTED} Another game: <a href="/gorilla-tag/">Gorilla Tag YouTubers</a>.</footer>
+<footer>${ytLogo('../')}${SOURCE.en} Growth and averages are worked out here from YouTube's numbers. YouTube rounds subscriber counts, so small changes can take a few days to show. ${COUNTED} Another game: <a href="/gorilla-tag/">Gorilla Tag YouTubers</a>.</footer>
 </main></body></html>
 `;
 }
@@ -310,7 +310,7 @@ ${starts.map((i) => `<section aria-labelledby="r${i + 1}"><h2 id="r${i + 1}">${f
 <ol start="${i + 1}">
 ${ranked.slice(i, i + size).map((c, k) => row(c, i + k + 1)).join('\n')}
 </ol></section>`).join('\n')}
-<footer>${SOURCE.en} YouTube rounds subscriber counts. ${COUNTED}</footer>
+<footer>${ytLogo('../')}${SOURCE.en} YouTube rounds subscriber counts. ${COUNTED}</footer>
 </main></body></html>
 `;
 }

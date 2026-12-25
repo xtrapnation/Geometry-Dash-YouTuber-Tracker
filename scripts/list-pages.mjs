@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SITE_URL, WEBSITE, TYPE, esc, full, fmtSubs, dateText, newest, rankCreators, pageNames, breadcrumbs, top } from './creator-page.mjs';
-import { TOP_LIST, WATCH_LIST, GILLA_LIST, SPANISH_LIST, RUSSIAN_LIST, available, isUploading, SOURCE } from './lists.mjs';
+import { TOP_LIST, WATCH_LIST, GILLA_LIST, SPANISH_LIST, RUSSIAN_LIST, available, isUploading, SOURCE, ytLogo } from './lists.mjs';
 import { morePages } from './more-lists.mjs';
 // (more-lists.mjs imports this file as well, and is read first: it can use what's exported here inside its functions only)
 
@@ -109,7 +109,7 @@ ${table(['#', 'Channel', 'Subscribers', 'Type', 'Language', 'Last upload'], rows
 <p>The tracker is made by <a class="in" href="https://www.youtube.com/channel/${MAKER}">xtrapnation</a> and Claude${maker < 0 ? '' : `. xtrapnation's own channel is ${maker < SIZE ? 'on this list' : 'in the tracker'} too, ranked by the same numbers as everybody else`}. Not affiliated with the game's developer or YouTube.</p>
 <p class="btns"><a class="btn p" href="${up}">Open the tracker<span aria-hidden="true"> →</span></a><a class="btn" href="${up}c/">All ${all} creators</a></p>
 ${otherLists(lists, up, TOP_LIST)}
-<footer>${SOURCE.en} Visits are counted without personal data: <a href="${up}#what-we-count">what we count</a>. Another game: <a href="/gorilla-tag/most-subscribed-gorilla-tag-youtubers/">most subscribed Gorilla Tag YouTubers</a>.</footer>
+<footer>${ytLogo(up)}${SOURCE.en} Visits are counted without personal data: <a href="${up}#what-we-count">what we count</a>. Another game: <a href="/gorilla-tag/most-subscribed-gorilla-tag-youtubers/">most subscribed Gorilla Tag YouTubers</a>.</footer>
 </main></body></html>
 `;
 }
@@ -141,7 +141,7 @@ ${shortList(world.slice(0, 10), link)}</section></div>
 <p>¿Falta alguien? <a class="in" href="${up}#suggest" hreflang="en">Sugiere un canal</a> (en inglés).</p>
 <p class="btns"><a class="btn p" href="${up}" hreflang="en">Abrir el tracker (en inglés)</a></p>
 ${otherLists(lists, up, SPANISH_LIST, 'es')}
-<footer>${SOURCE.es} Contamos las visitas sin datos personales: <a href="${up}#what-we-count" hreflang="en">qué contamos</a> (en inglés). Otro juego: <a href="/gorilla-tag/most-subscribed-gorilla-tag-youtubers/" hreflang="en">youtubers de Gorilla Tag</a> (en inglés).</footer>
+<footer>${ytLogo(up)}${SOURCE.es} Contamos las visitas sin datos personales: <a href="${up}#what-we-count" hreflang="en">qué contamos</a> (en inglés). Otro juego: <a href="/gorilla-tag/most-subscribed-gorilla-tag-youtubers/" hreflang="en">youtubers de Gorilla Tag</a> (en inglés).</footer>
 </main></body></html>
 `;
 }

@@ -10,7 +10,7 @@
 
 import { SITE_URL, esc, full, fmtSubs, dateText, newest, breadcrumbs, top, OWN } from './creator-page.mjs';
 import { LIST_PAGE_CSS, inWords, rows, table, data, otherLists } from './list-pages.mjs';
-import { WATCH_LIST, GILLA_LIST, RUSSIAN_LIST, SOURCE, aboutGilla, isUploading } from './lists.mjs';
+import { WATCH_LIST, GILLA_LIST, RUSSIAN_LIST, SOURCE, ytLogo, aboutGilla, isUploading } from './lists.mjs';
 
 const SIZE = 100, WATCH_SIZE = 25;
 const OTHER_GAME = { name: 'Gorilla Tag', top: '/gorilla-tag/most-subscribed-gorilla-tag-youtubers/', watch: '/gorilla-tag/gorilla-tag-youtubers-to-watch/' };
@@ -40,7 +40,7 @@ const videoCell = ([id, title, at], extra = '') => `<a href="https://www.youtube
 const ending = ({ up, total, lists, here, other }) => `<p>Is somebody missing? <a class="in" href="${up}#suggest">Suggest a channel</a>.</p>
 <p class="btns"><a class="btn p" href="${up}">Open the tracker<span aria-hidden="true"> →</span></a><a class="btn" href="${up}c/">All ${full(total)} creators</a></p>
 ${otherLists(lists, up, here, 'en')}
-<footer>${SOURCE.en} YouTube rounds subscriber counts. Visits are counted without personal data: <a href="${up}#what-we-count">what we count</a>. Another game: ${other}.</footer>
+<footer>${ytLogo(up)}${SOURCE.en} YouTube rounds subscriber counts. Visits are counted without personal data: <a href="${up}#what-we-count">what we count</a>. Another game: ${other}.</footer>
 </main></body></html>
 `;
 const otherTop = () => `<a href="${OTHER_GAME.top}">most subscribed ${OTHER_GAME.name} YouTubers</a>`;
@@ -107,7 +107,7 @@ ${active.length > 2 ? `<p class="go">Самые крупные каналы, н�
 <p>Кого-то не хватает? <a class="in" href="${up}#suggest" hreflang="en">Предложите канал</a> (на английском).</p>
 <p class="btns"><a class="btn p" href="${up}" hreflang="en">Открыть трекер (на английском)</a></p>
 ${otherLists(lists, up, RUSSIAN_LIST, 'ru')}
-<footer>${SOURCE.ru} Посещения считаются без персональных данных: <a href="${up}#what-we-count" hreflang="en">что мы считаем</a> (на английском). Другая игра: <a href="${OTHER_GAME.top}" hreflang="en">топ ютуберов ${OTHER_GAME.name}</a> (на английском).</footer>
+<footer>${ytLogo(up)}${SOURCE.ru} Посещения считаются без персональных данных: <a href="${up}#what-we-count" hreflang="en">что мы считаем</a> (на английском). Другая игра: <a href="${OTHER_GAME.top}" hreflang="en">топ ютуберов ${OTHER_GAME.name}</a> (на английском).</footer>
 </main></body></html>
 `;
 }

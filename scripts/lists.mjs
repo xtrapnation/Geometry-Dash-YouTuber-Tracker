@@ -33,6 +33,8 @@ export function available(ranked, profiles = new Map()) {
 
 // At the bottom of every page with numbers: whose they are, and what is this site's own work
 const TERMS = 'https://www.youtube.com/t/terms', PRIVACY = 'https://policies.google.com/privacy';
+// YouTube's own logo, linked to YouTube (their rules: as it is, the word at least 20px high). The colours are in creator-page.mjs.
+export const ytLogo = (up) => `<a class="ytb" href="https://www.youtube.com/" target="_blank" rel="noopener"><img src="${up}developed-with-youtube.png" width="195" height="24" alt="Developed with YouTube" loading="lazy"></a>`;
 export const SOURCE = {
   en: `The numbers come from the YouTube Data API (<a href="${TERMS}">YouTube's terms</a>, <a href="${PRIVACY}">Google's privacy policy</a>). The order and the labels are made here, not by YouTube. By using ChannelRanks you agree to the <a href="/privacy/">privacy policy and terms</a>.`,
   es: `Los números vienen de la API de datos de YouTube (<a href="${TERMS}">condiciones de YouTube</a>, <a href="${PRIVACY}">política de privacidad de Google</a>). El orden y las etiquetas son nuestros, no de YouTube. Al usar ChannelRanks aceptas la <a href="/privacy/" hreflang="en">política de privacidad y las condiciones</a> (en inglés).`,

@@ -355,8 +355,8 @@ body[data-view="favourites"] .table-card { grid-row: 2; align-self: start; margi
 body[data-view="favourites"] .foot { grid-row: 3; }
 
 /* the sentence above the list */
-.list-intro { margin: 0 0 4px; font-size: 13px; line-height: 1.7; color: var(--text-2); }
-.list-intro a { padding: 4px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.list-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 32px; font-size: 13px; line-height: 1.7; color: var(--text-2); }
+.list-intro p a { padding: 4px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ═══════════════ OVERVIEW: stat cards and top movers ═══════════════ */
 .overview { display: flex; flex-direction: column; gap: 16px; margin: 28px 0 24px; }
@@ -832,6 +832,12 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 
 /* ═══════════════ FOOTER ═══════════════ */
 .foot { padding: 20px 0 48px; color: var(--muted); font-size: 12.5px; display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
+/* YouTube's rules for its logo: their picture as it is, the word at least 20px high, room around it and a link to YouTube.
+   It's the white one; the light theme gets the colour of their dark one (one colour for all of it is allowed). */
+.ytb { flex: none; display: inline-block; padding: 10px 0; }
+.ytb img { display: block; }
+:root[data-theme="light"] .ytb img { filter: invert(.843); }
+.foot > .ytb { margin-right: calc(100% - 195px); }
 .foot-lists { flex: 1 0 100%; display: flex; gap: 8px 24px; flex-wrap: wrap; }
 .foot :is(a, button) { color: var(--text-2); font-weight: 400; text-decoration: none; }
 .foot :is(a, button):hover { color: var(--accent); }
@@ -844,6 +850,7 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
   .foot, .foot-lists { flex-direction: column; align-items: flex-start; gap: 2px; }
   .foot > span, .foot :is(a, button) { display: inline-block; padding: 10px 0; }
   .foot > .sep { display: none; }
+  .foot > .ytb { margin-right: 0; }
   .foot > span a { margin: -10px 0; }
 }
 
