@@ -315,7 +315,7 @@
     </div>
 
     <section class="page" id="pg-rankings" aria-labelledby="rk-title" hidden>
-      <div class="page-head"><h2 id="rk-title">Rankings</h2><p>Totals for the whole tracker, and who gained, grew or uploaded the most.</p></div>
+      <div class="page-head"><h2 id="rk-title">Rankings</h2><p>Totals for the whole tracker, and who gained, grew or uploaded the most. Worked out by this tracker, not by YouTube.</p></div>
       <div class="card"><div class="dlg-body">
     <div class="rk-bar">
       <div class="seg" id="rk-win" role="group" aria-label="Period"><button data-w="1" aria-pressed="false">24h</button><button data-w="7" aria-pressed="false">7 days</button><button data-w="28" aria-pressed="false">28 days</button></div>
@@ -385,7 +385,7 @@
       </nav>
       <span>Made by <a href="https://www.youtube.com/channel/UCnGNaXrIYZHJa1S-uQmL01g" target="_blank" rel="noopener">xtrapnation</a> &amp; Claude</span>
       <span class="sep" aria-hidden="true">•</span>
-      <span>Stats refresh automatically every day from the YouTube API</span>
+      <span>Numbers from YouTube, refreshed every day. Ranks, growth and averages are worked out here, not by YouTube</span>
       <span class="sep" aria-hidden="true">•</span>
       <button type="button" class="link-btn" id="foot-legend">How to read this table</button>
       <span class="sep" aria-hidden="true">•</span>
@@ -398,6 +398,8 @@
       <a href="/gorilla-tag/">Gorilla Tag tracker</a>
       <span class="sep" aria-hidden="true">•</span>
       <a href="/">ChannelRanks</a>
+      <span class="sep" aria-hidden="true">·</span>
+      <span>By using it you agree to the <a href="/privacy/">privacy policy and terms</a></span>
     </footer>
   </div>
 </main>
@@ -492,6 +494,7 @@
     <div class="cr-growth" id="cr-growth"></div>
     <div class="cr-rankline" id="cr-rankline"></div>
     <div class="cr-weeks" id="cr-weeks"></div>
+    <p class="hint">Rank, growth, averages and upload status are worked out by this tracker, not by YouTube.</p>
   </div>
 </dialog>
 
@@ -509,7 +512,7 @@
         <label class="full">Anything we should know? (optional, anyone can see this)<textarea id="sug-note" maxlength="300" rows="3" placeholder="e.g. Spanish GD shorts, 5K subscribers"></textarea></label>
       </div>
       <p class="msg" id="sug-msg" role="status"></p>
-      <p class="hint">The tracker is for channels with 1,000+ subscribers that mostly make Geometry Dash videos. Suggestions are checked every night, then reviewed by hand.</p>
+      <p class="hint">The tracker is for channels with 1,000+ subscribers that mostly make Geometry Dash videos. Suggestions are checked every night, then reviewed by hand. The link and your note are public while they wait, so don't write anything private.</p>
     </div>
     <div class="dlg-foot">
       <button class="btn" type="button" data-close>Cancel</button>
@@ -533,7 +536,7 @@
       <li>how many creators you opened, and which ones (up to 8)</li>
       <li>your browser's language and time zone</li>
     </ul>
-    <p>Only the owner of the tracker can see these numbers.</p>
+    <p>Only the owner of the tracker can see these numbers. How long they are kept, and everything else about your data, is in the <a href="/privacy/">privacy policy and terms</a>.</p>
     <div id="not-me"><p><b>Don't want to be counted?</b> Open the site once with <code>?me</code> at the end of the address, or use this button. This browser is left out from then on.</p>
     <p><a class="btn" href="./?me">Don't count this browser</a></p></div>
   </div>

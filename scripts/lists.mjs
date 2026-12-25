@@ -34,7 +34,7 @@ export function available(ranked, profiles = new Map()) {
 // At the bottom of every page with numbers: whose they are, and what is this site's own work
 const TERMS = 'https://www.youtube.com/t/terms', PRIVACY = 'https://policies.google.com/privacy';
 export const SOURCE = {
-  en: `The numbers come from the YouTube Data API (<a href="${TERMS}">YouTube's terms</a>, <a href="${PRIVACY}">Google's privacy policy</a>). The order and the labels are made here, not by YouTube.`,
-  es: `Los números vienen de la API de datos de YouTube (<a href="${TERMS}">condiciones de YouTube</a>, <a href="${PRIVACY}">política de privacidad de Google</a>). El orden y las etiquetas son nuestros, no de YouTube.`,
-  ru: `Данные получены через YouTube Data API (<a href="${TERMS}">условия использования YouTube</a>, <a href="${PRIVACY}">политика конфиденциальности Google</a>). Места в списке и формат каналов определяем мы, а не YouTube.`,
+  en: `The numbers come from the YouTube Data API (<a href="${TERMS}">YouTube's terms</a>, <a href="${PRIVACY}">Google's privacy policy</a>). The order and the labels are made here, not by YouTube. By using ChannelRanks you agree to the <a href="/privacy/">privacy policy and terms</a>.`,
+  es: `Los números vienen de la API de datos de YouTube (<a href="${TERMS}">condiciones de YouTube</a>, <a href="${PRIVACY}">política de privacidad de Google</a>). El orden y las etiquetas son nuestros, no de YouTube. Al usar ChannelRanks aceptas la <a href="/privacy/" hreflang="en">política de privacidad y las condiciones</a> (en inglés).`,
+  ru: `Данные получены через YouTube Data API (<a href="${TERMS}">условия использования YouTube</a>, <a href="${PRIVACY}">политика конфиденциальности Google</a>). Места в списке и формат каналов определяем мы, а не YouTube. Пользуясь ChannelRanks, вы соглашаетесь с <a href="/privacy/" hreflang="en">политикой конфиденциальности и условиями</a> (на английском).`,
 };
