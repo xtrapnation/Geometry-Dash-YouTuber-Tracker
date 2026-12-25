@@ -207,6 +207,8 @@ function snapBefore(h, c, w) {
 // Growth over 7 and 28 days: gain, % and per day, from the nightly job (with its corrections).
 // h = undefined while the history is still loading.
 function growthTableHtml(c, h) {
+  // (no gain, and less than half of the views there were before: most of the videos are gone, which says more than "not yet")
+  const lost = '<td title="Most of its videos were unlisted or deleted"><span class="gv na">—</span><span class="gs">videos removed</span></td>';
   const none = '<td title="Not enough history yet"><span class="gv na">—</span><span class="gs">not yet</span></td>';
   const cell = (gain, base, days) => {
     if (gain == null) return none;
@@ -218,7 +220,8 @@ function growthTableHtml(c, h) {
   };
   const row = (label, now, k, idx) => [label, ...[7, 28].map((w) => {
     // (the % is of the count at the start, as above the graph: a corrected view gain can't be taken off today's count for that)
-    const g = c[`${k}${w}d`]; return cell(g, now != null && g != null ? (h && snapBefore(h, c, w)?.[idx]) ?? now - g : null, w);
+    const g = c[`${k}${w}d`]; if (idx === 1 && g == null && now != null && h && now < snapBefore(h, c, w)?.[1] / 2) return lost;
+    return cell(g, now != null && g != null ? (h && snapBefore(h, c, w)?.[idx]) ?? now - g : null, w);
   })];
   const rows = [row('<span class="m-hide">Subscribers</span><span class="m-show">Subs</span>', c.subscribers, 'subGrowth', 0), row('Views', c.totalViews, 'viewGrowth', 1)];
   // only the periods there's a number for; none yet: no table
