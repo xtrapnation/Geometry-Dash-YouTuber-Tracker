@@ -19,13 +19,14 @@ export const aboutGilla = ([, title]) => /\bgilla/i.test(String(title).replace(/
 export const makesGilla = (p) => (p?.videos || []).filter(aboutGilla).length >= 3;
 
 // ranked: everyone with a subscriber count, biggest first (rankCreators) · profiles: Map of channel id → v/<id>.json
+// (uploading "no": the owner marked them Inactive, or the nightly update did)
 // Returns a Map of address → the creators on it, biggest first, with only the lists that have enough of them.
 export function available(ranked, profiles = new Map()) {
   const here = ranked.filter((c) => !gone(c)), now = Math.max(0, ...ranked.map((c) => c.fetchedAt || 0)), out = new Map();
   const add = (where, least, list) => { if (where && list.length >= least) out.set(where, list); };
   add(TOP_LIST, 10, here);
-  add(WATCH_LIST, 20, here.filter((c) => isUploading(c, now) && profiles.get(c.channelId)?.videos?.length));
-  add(GILLA_LIST, 25, here.filter((c) => now - c.lastUploadAt <= 180 * 864e5 && makesGilla(profiles.get(c.channelId))));      // (not the ones that stopped)
+  add(WATCH_LIST, 20, here.filter((c) => c.uploading !== 'no' && isUploading(c, now) && profiles.get(c.channelId)?.videos?.length));
+  add(GILLA_LIST, 25, here.filter((c) => c.uploading !== 'no' && now - c.lastUploadAt <= 180 * 864e5 && makesGilla(profiles.get(c.channelId))));      // (not the ones that stopped)
   add(SPANISH_LIST, 10, here.filter(isSpanish));
   add(RUSSIAN_LIST, 10, here.filter(isRussian));
   return out;

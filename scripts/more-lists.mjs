@@ -1,7 +1,7 @@
 // More lists with an address of their own (their addresses, and who is on them: scripts/lists.mjs):
 //
-//   to watch      the biggest channels that uploaded in the last 30 days, with their newest video: 25 with long videos
-//                 and 25 with Shorts
+//   to watch      the biggest channels that uploaded in the last 30 days, with a new video about the game: 25 with
+//                 long videos and 25 with Shorts
 //   gilla         the biggest YouTubers making Gilla videos (Gorilla Tag only)
 //   russian       the biggest Russian-language channels, in Russian
 //
@@ -49,22 +49,24 @@ const otherTop = () => `<a href="${OTHER_GAME.top}">most subscribed ${OTHER_GAME
 // Some channels moved on to something else, or never were about the game: at least one in four of the newest videos
 // (up to 15 are kept) has to name it. Below that, a channel is still in the tracker and in the other lists.
 const stillAboutIt = (videos) => videos.filter(aboutTheGame).length * 4 >= videos.length;
+// The video to show: the newest one that names the game, if there is one from the last 30 days
+const pick = (videos, at) => videos.find((v) => aboutTheGame(v) && at - v[2] <= 30 * 864e5) || videos[0];
 
 export function watchPage({ ranked, names, lists, profiles }, uploading) {
   const videos = (c) => profiles.get(c.channelId).videos, at = newest(ranked), url = SITE_URL + WATCH_LIST, up = '../', link = (c) => `${up}c/${names.get(c.channelId)}`;
   const list = uploading.filter((c) => stillAboutIt(videos(c))), shorts = list.filter((c) => c.type === 'shorts').slice(0, WATCH_SIZE), long = list.filter((c) => c.type !== 'shorts').slice(0, WATCH_SIZE);
   if (!shorts.length && !long.length) return null;
   const h1 = 'Geometry Dash YouTubers to watch right now', title = `${h1} (${month(at)})`;
-  const desc = `Geometry Dash YouTubers who uploaded in the last 30 days, biggest first, each with their newest video. Long videos: ${long.slice(0, 3).map((c) => c.name).join(', ')}. Shorts: ${shorts.slice(0, 3).map((c) => c.name).join(', ')}.`;
+  const desc = `Geometry Dash YouTubers who uploaded in the last 30 days, biggest first, each with a new video. Long videos: ${long.slice(0, 3).map((c) => c.name).join(', ')}. Shorts: ${shorts.slice(0, 3).map((c) => c.name).join(', ')}.`;
   const biggest = (l) => l.find((c) => !OWN[c.channelId]), first = [[biggest(long), 'for long videos'], [biggest(shorts), 'for Shorts']].filter(([c]) => c).map(([c, what]) => `${who(c)} ${what} (${inWords(c.subscribers, 'million')} subscribers)`);
   const part = (id, heading, channels) => (channels.length ? `<h2 id="${id}">${heading}</h2>
-${withVideo('Newest video', channels, link, (c) => { const language = (c.language || 'English').trim(); return videoCell(videos(c)[0], /^english$/i.test(language) ? '' : ` · ${esc(language)}`); })}
+${withVideo('New video', channels, link, (c) => { const language = (c.language || 'English').trim(); return videoCell(pick(videos(c), at), /^english$/i.test(language) ? '' : ` · ${esc(language)}`); })}
 ` : '');
   const ld = [data({ title, url, at, lang: 'en', count: long.length + shorts.length, ordered: false }), breadcrumbs(['YouTubers to watch', url])];
   return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + VIDEO_CSS, total: ranked.length, page: 'to watch', up })}<h1>${h1}</h1>
 <p class="say">As of ${dateText(at, 'en-US', 'long')}, the biggest Geometry Dash YouTuber${first.length > 1 ? 's' : ''} still active ${first.length > 1 ? 'are' : 'is'} ${inARow(first)}. Everyone below uploaded in the last 30 days. The order is by subscribers, not our opinion.</p>
 ${first.length > 1 ? '<p class="go">Two lists: <a class="in" href="#long">channels with long videos</a> and <a class="in" href="#shorts">Shorts channels</a>.</p>\n' : ''}${part('long', 'Channels with long videos', long)}${part('shorts', 'Shorts channels', shorts)}<h2>How this list works</h2>
-<p>These are the ${WATCH_SIZE} biggest channels of each kind that uploaded in the last 30 days and are still about the game: at least one in four of their newest videos has ${GAME_WORDS_ARE} in the title, and no other big game. A channel that stops uploading leaves the list by itself.</p>
+<p>These are the ${WATCH_SIZE} biggest channels of each kind that uploaded in the last 30 days and are still about the game: at least one in four of their newest videos has ${GAME_WORDS_ARE} in the title, and no other big game. The video shown is the newest one that names the game, if there is one from the last 30 days. A channel that stops uploading leaves the list by itself.</p>
 <p>It goes by subscribers only, so it says who is big and uploading, not who is best. Smaller channels can be just as much fun: they are all in the tracker.</p>
 ${ending({ up, total: ranked.length, lists, here: WATCH_LIST, other: `<a href="${OTHER_GAME.watch}">${OTHER_GAME.name} YouTubers to watch</a>` })}`;
 }
