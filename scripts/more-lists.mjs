@@ -120,24 +120,26 @@ ${ending({ up, total: ranked.length, lists, here: STOPPED_LIST, other: otherTop(
 }
 
 // ── Russian ───────────────────────────────────────────────
-// In Russian from top to bottom, except the pages it links to: those say (на английском). Numbers and dates the way
-// YouTube writes them in Russian (943 тыс., 1,20 млн). By language, not by country. "каналов: 69" and not "69 каналов":
-// so no word has to change its ending with the number.
+// In Russian from top to bottom, except the pages it links to: those say (на английском), and one line in English, as on
+// the Spanish page. People type the name of the game in Cyrillic too, so that is in here as well.
+// Numbers and dates the way YouTube writes them in Russian (943 тыс., 1,20 млн). By language, not by country.
+// "каналов: 69" and not "69 каналов": so no word has to change its ending with the number.
 export function russianPage({ ranked, names, lists }, ours) {
   const list = ours.slice(0, SIZE), at = newest(ranked), url = SITE_URL + RUSSIAN_LIST, up = '../../', link = (c) => `${up}c/${names.get(c.channelId)}`, [a, ...more] = list.slice(0, 3);
   const subs = (n) => n.toLocaleString('ru-RU', n < 1000 ? {} : { notation: 'compact', minimumSignificantDigits: 3, maximumSignificantDigits: 3 }), num = (n) => n.toLocaleString('ru-RU', { useGrouping: 'always' });
-  const title = 'Русскоязычные ютуберы Geometry Dash: топ по подписчикам', date = dateText(at, 'ru-RU', 'long').replace(/\sг\.$/, ' года');
-  const desc = `Топ русскоязычных ютуберов Geometry Dash по числу подписчиков, обновляется каждую ночь: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} — ${subs(c.subscribers)}`).join(', ')}`;
+  const title = 'Русскоязычные ютуберы Geometry Dash (Геометри Даш): топ', h1 = 'Русскоязычные ютуберы Geometry Dash: топ по подписчикам', date = dateText(at, 'ru-RU', 'long').replace(/\sг\.$/, ' года');
+  const desc = `Топ русскоязычных ютуберов Geometry Dash (Геометри Даш) по числу подписчиков, обновляется каждую ночь: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} — ${subs(c.subscribers)}`).join(', ')}`;
   const ld = [data({ title, url, at, lang: 'ru', count: list.length }), breadcrumbs(['Русскоязычные ютуберы Geometry Dash', url])];
   const FORMAT = { shorts: 'Shorts', regular: 'Длинные видео' }, active = ours.filter((c) => isUploading(c, at) && c.uploading !== 'no').slice(0, 10);
-  return `${top({ title, short: title, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'russian', up, lang: 'ru', intro: `Подписчики, просмотры и их прирост у ютуберов Geometry Dash. Каналов в трекере: ${num(ranked.length)}. Обновляется каждую ночь.` })}<h1>${title}</h1>
-<p class="say">По данным на ${date} самый популярный русскоязычный ютубер Geometry Dash — ${who(a)} (${subs(a.subscribers)} подписчиков).${more.length > 1 ? ` Дальше идут ${inARow(more.map((c) => `${who(c)} (${subs(c.subscribers)})`), 'и')}.` : ''} Среди каналов на всех языках больше всего подписчиков у ${who(ranked[0])} (${subs(ranked[0].subscribers)}).</p>
+  return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'russian', up, lang: 'ru', intro: `Подписчики, просмотры и их прирост у ютуберов Geometry Dash. Каналов в трекере: ${num(ranked.length)}. Обновляется каждую ночь.` })}<h1>${h1}</h1>
+<p class="m" lang="en">In English: <a class="in" href="${up}?lang=russian">all Russian-language Geometry Dash YouTubers in the tracker</a>.</p>
+<p class="say">По данным на ${date} самый популярный русскоязычный ютубер Geometry Dash (Геометри Даш) — ${who(a)} (${subs(a.subscribers)} подписчиков).${more.length > 1 ? ` Дальше идут ${inARow(more.map((c) => `${who(c)} (${subs(c.subscribers)})`), 'и')}.` : ''} Среди каналов на всех языках больше всего подписчиков у ${who(ranked[0])} (${subs(ranked[0].subscribers)}).</p>
 ${active.length > 2 ? `<p class="go">Самые крупные каналы, на которых за последние 30 дней выходили новые видео: ${inARow(active.map(who), 'и')}.</p>\n` : ''}${table(['№', 'Канал', 'Подписчики', 'Формат', 'Последнее видео'], rows(list, link, (c) => [FORMAT[c.type] || FORMAT.regular, c.lastUploadAt ? dateText(c.lastUploadAt, 'ru-RU') : '—'], { main: (c) => subs(c.subscribers) }))}
 <h2>Топ-10 каналов по Geometry Dash в мире</h2>
 <ol class="list">${ranked.slice(0, 10).map((c, i) => `<li><a href="${esc(link(c))}" hreflang="en"><i>${i + 1}</i><b>${esc(c.name)}</b><span>${subs(c.subscribers)}</span></a></li>`).join('\n')}</ol>
 <p class="m">Страницы каналов — на английском.</p>
 <h2>Как составлен этот список</h2>
-<p>Каналов по Geometry Dash в трекере: ${num(ranked.length)}, в том числе на русском языке — ${num(ours.length)}. Важен язык видео, а не страна автора. Канал попадает в список, если большинство его видео посвящено Geometry Dash или если он стал известен благодаря этой игре. Каналы, на которых больше не выходят видео, тоже остаются в списке. Данные берутся с YouTube и обновляются каждую ночь. YouTube округляет число подписчиков, поэтому близкие по размеру каналы могут меняться местами.</p>
+<p>Каналов по Геометри Даш (Geometry Dash) в трекере: ${num(ranked.length)}, в том числе на русском языке — ${num(ours.length)}. Важен язык видео, а не страна автора. Канал попадает в список, если большинство его видео посвящено Geometry Dash или если он стал известен благодаря этой игре. Каналы, на которых больше не выходят видео, тоже остаются в списке. Данные берутся с YouTube и обновляются каждую ночь. YouTube округляет число подписчиков, поэтому близкие по размеру каналы могут меняться местами.</p>
 <p>Кого-то не хватает? <a class="in" href="${up}#suggest" hreflang="en">Предложите канал</a> (на английском).</p>
 <p class="btns"><a class="btn p" href="${up}" hreflang="en">Открыть трекер (на английском)</a></p>
 ${otherLists(lists, up, RUSSIAN_LIST, 'ru')}

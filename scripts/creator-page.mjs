@@ -297,7 +297,7 @@ section{content-visibility:auto;contain-intrinsic-size:auto 1200px}h2{scroll-mar
 @media(max-width:560px){h1{font-size:23px}li>*{padding:9px 0}section{contain-intrinsic-size:auto 4150px}}`;
 export function allCreatorsPage(ranked, names, lists = new Map()) {
   const all = full(ranked.length), url = SITE_URL + 'c/', biggest = ranked[0], size = 100;
-  const title = `List of all ${all} Geometry Dash YouTubers | ChannelRanks`;
+  const title = `List of all ${all} Geometry Dash YouTubers: names and ranks`;
   const desc = `Every Geometry Dash YouTuber in the tracker, starting with ${biggest.name} (${fmtSubs(biggest.subscribers)} subscribers): rank, subscribers and a page ${ranked.some((c) => c.subGrowth1d != null || c.subGrowth7d != null) ? 'with daily growth ' : ''}for each of them.`;
   const links = [[TOP_LIST, 'most subscribed'], [WATCH_LIST, 'YouTubers to watch'], [SMALL_LIST, 'small YouTubers to watch'], [GILLA_LIST, 'Gilla YouTubers'], [STOPPED_LIST, 'who stopped uploading'], [SPANISH_LIST, 'en español', 'es'], [RUSSIAN_LIST, 'на русском', 'ru']]
     .filter(([where]) => lists.has(where)).map(([where, text, lang]) => `<a class="in" href="../${where}"${lang ? ` hreflang="${lang}" lang="${lang}"` : ''}>${text}</a>`);
@@ -305,7 +305,7 @@ export function allCreatorsPage(ranked, names, lists = new Map()) {
   const row = (c, rank) => { const name = names.get(c.channelId), text = `<i>${full(rank)}</i><b>${esc(c.name)}</b><span>${fmtSubs(c.subscribers)}</span>`; return `<li>${name ? `<a href="${name}">${text}</a>` : `<div>${text}</div>`}`; };
   const starts = ranked.map((_, i) => i).filter((i) => i % size === 0), at = newest(ranked);
   return `${top({ title, short: `List of all ${all} Geometry Dash YouTubers`, desc, url, type: 'website', ld, css: LIST_CSS, total: ranked.length, page: 'all creators' })}<h1>List of Geometry Dash YouTubers</h1>
-<p class="m">All ${all} of them, biggest first${at ? `, with numbers from ${dateText(at)}` : ''}. Open one for growth, recent videos and similar creators.${links.length ? ` Shorter lists: ${links.join(', ')}.` : ''}</p>
+<p class="m">The names of all ${all}, biggest first${at ? `, with numbers from ${dateText(at)}` : ''}. Open one for growth, recent videos and similar creators.${links.length ? ` Shorter lists: ${links.join(', ')}.` : ''}</p>
 <form action="../" role="search"><input type="search" name="q" aria-label="Search by name" placeholder="Search by name…" autocomplete="off"><button class="btn p">Search</button></form>
 <nav aria-label="Jump to a rank">${starts.map((i) => `<a href="#r${i + 1}">${full(i + 1)}</a>`).join('')}</nav>
 ${starts.map((i) => `<section aria-labelledby="r${i + 1}"><h2 id="r${i + 1}">${full(i + 1)} to ${full(Math.min(i + size, ranked.length))}</h2>

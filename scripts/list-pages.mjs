@@ -20,7 +20,7 @@ const SIZE = 100;
 const DEVELOPER = 'UCz_yk8mDSAnxJq0ar66L4sw';    // RobTopGames, who makes the game: biggest channel, but not a YouTuber like the others
 const MAKER = 'UCnGNaXrIYZHJa1S-uQmL01g';        // xtrapnation, who makes this tracker
 export const LIST_PAGE_CSS = `
-main{max-width:860px}h2{font-size:18px;margin:30px 0 10px}.say{margin:10px 0 18px;font-size:16.5px}.in,footer a{color:var(--a)}.in{text-decoration:underline}
+main{max-width:860px}h2{font-size:18px;margin:30px 0 10px}.say{margin:10px 0 18px;font-size:16.5px}h1+.m{margin-top:6px}.in,footer a{color:var(--a)}.in{text-decoration:underline}
 table,.list{width:100%;background:var(--s);border:1px solid var(--l);border-radius:12px}table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
 th,td{padding:8px 12px;text-align:left;font-weight:500;color:var(--m);white-space:nowrap}thead th{font-size:12.5px;font-weight:700}tbody>*>*{border-top:1px solid var(--l)}
 td:first-child,thead th:first-child{width:1%;padding-right:2px;text-align:right}.s{text-align:right}td.s{color:var(--t);font-weight:700}
@@ -83,7 +83,7 @@ const who = (c) => `<b>${esc(c.name)}</b>`;
 export function mostSubscribedPage({ ranked, names, lists }) {
   const here = lists.get(TOP_LIST), list = here.slice(0, SIZE), at = newest(ranked), url = SITE_URL + TOP_LIST, up = '../', link = (c) => `${up}c/${names.get(c.channelId)}`, all = full(ranked.length);
   const title = `Top ${list.length} Most Subscribed Geometry Dash YouTubers (${new Date(at).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })})`, name = `Top ${list.length} most subscribed Geometry Dash YouTubers`;
-  const desc = `The ${list.length} most subscribed Geometry Dash YouTubers, updated every night: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. With Shorts or longform, language and last upload.`;
+  const desc = `Leaderboard of the ${list.length} most subscribed Geometry Dash YouTubers, updated every night: ${list.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fmtSubs(c.subscribers)})`).join(', ')}. With Shorts or longform, language and last upload.`;
   const million = (c) => inWords(c.subscribers, 'million'), developer = (l) => l[0].channelId === DEVELOPER;
   const [a, b, c] = developer(list) ? list.slice(1) : list, date = dateText(at, 'en-US', 'long');
   const say = developer(list)
@@ -105,7 +105,7 @@ ${shortList(l.slice(0, 10), link)}</section>`;
 ${table(['#', 'Channel', 'Subscribers', 'Type', 'Language', 'Last upload'], rows(list, link, (x) => [TYPE[x.type] || TYPE.regular, esc((x.language || 'English').trim()), x.lastUploadAt ? dateText(x.lastUploadAt) : '—']))}
 <div class="two">${tens.join('\n')}</div>
 <h2>How this list works</h2>
-<p>These are the ${list.length} biggest of the ${all} GD YouTubers in the tracker, by subscribers. A channel is tracked when Geometry Dash is most of what it uploads, or what it became known for; ones that have stopped stay on the list. Shorts or Longform is the kind of video that got a channel most of its recent views.</p>
+<p>This leaderboard has the ${list.length} biggest of the ${all} GD YouTubers in the tracker, by subscribers. A channel is tracked when Geometry Dash is most of what it uploads, or what it became known for; ones that have stopped stay on the list. Shorts or Longform is the kind of video that got a channel most of its recent views.</p>
 <p>The first list was mostly put together by a script that looks at what a channel uploads. New channels come from a weekly YouTube search and from visitors, and a person decides about each one. Is somebody missing? <a class="in" href="${up}#suggest">Suggest a channel</a>.</p>
 <p>The numbers come from YouTube every night. YouTube rounds subscriber counts, so channels that are close together can swap places.</p>
 <p>The tracker is made by <a class="in" href="https://www.youtube.com/channel/${MAKER}">xtrapnation</a> and Claude${maker < 0 ? '' : `. xtrapnation's own channel is ${maker < SIZE ? 'on this list' : 'in the tracker'} too, ranked by the same numbers as everybody else`}. Not affiliated with the game's developer or YouTube.</p>
@@ -116,7 +116,8 @@ ${otherLists(lists, up, TOP_LIST)}
 `;
 }
 
-// In Spanish from top to bottom, except the pages it links to: those say (en inglés). Numbers and dates the way Latin
+// In Spanish from top to bottom, except the pages it links to: those say (en inglés). And one line in English, for
+// whoever asked Google in English: it leads to the same creators in the tracker. Numbers and dates the way Latin
 // America writes them (4.86 M), like YouTube there.
 export function spanishPage({ ranked, names, lists }) {
   const ours = lists.get(SPANISH_LIST), world = lists.get(TOP_LIST), list = ours.slice(0, SIZE), at = newest(ranked), url = SITE_URL + SPANISH_LIST, up = '../../', link = (c) => `${up}c/${names.get(c.channelId)}`;
@@ -128,6 +129,7 @@ export function spanishPage({ ranked, names, lists }) {
   const ld = [data({ title, url, at, lang: 'es', count: list.length }), breadcrumbs(['Youtubers de Geometry Dash', url])];
   const TIPO = { shorts: 'Shorts', regular: 'Videos largos' };
   return `${top({ title, short: title, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'spanish', up, lang: 'es', intro: `Suscriptores, vistas y crecimiento de ${full(ranked.length)} youtubers de Geometry Dash. Se actualiza cada noche.` })}<h1>${title}</h1>
+<p class="m" lang="en">In English: <a class="in" href="${up}?lang=spanish">all Spanish-language Geometry Dash YouTubers in the tracker</a>.</p>
 <p class="say">Al ${date}, el youtuber de Geometry Dash en español con más suscriptores es ${who(a)}, con ${million(a)}. Le siguen ${who(b)} (${million(b)}) y ${who(c)} (${million(c)}). ${place === 1 ? `${who(a)} también es el número 1 del mundo.` : `En todo el mundo, el canal de Geometry Dash con más suscriptores es ${who(first)}${first.channelId === DEVELOPER ? ', del desarrollador del juego' : ''}, con ${million(first)}; ${who(a)} está en el puesto ${full(place)}.`}</p>
 ${active.length > 2 ? '<p class="go">¿Buscas canales activos? Mira <a class="in" href="#activos">los más grandes que siguen subiendo videos</a>.</p>\n' : ''}${table(['#', 'Canal', 'Suscriptores', 'Tipo', 'Último video'], rows(list, link, (x) => [TIPO[x.type] || TIPO.regular, x.lastUploadAt ? dateText(x.lastUploadAt, 'es-419') : '—']))}
 <div class="two">${active.length > 2 ? `<section><h2 id="activos">Los ${active.length} más grandes que siguen subiendo videos</h2>
