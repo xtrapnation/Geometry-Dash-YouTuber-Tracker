@@ -99,6 +99,8 @@ async function startOwner({ token, until }, resumed = false) {
   else if (problem) ownerSay(`Signed in, but the newest list didn't load. ${loadErrorText(problem)} What you see may be out of date.`, 'err');
   else if (!unsaved) { if (!resumed) ownerSay(ownerWindow() ? 'Signed in again. You can carry on.' : 'Signed in. Admin tools are on.', 'ok'); }
   else if (await ownerSave()) ownerSay('Signed in again, and your last change is saved now.', 'ok');
+  for (const [said, keys] of backLater) { said.remove(); offerBack(keys); }
+  backLater.clear();
   await review;
   showReviewBadge();
   if (!problem && !missing) offerKept();
@@ -648,7 +650,10 @@ function reviewHtml() {
     return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · ${esc(labelText(x, x.from))} → <b>${esc(labelText(x, x.to))}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span>
       <button class="btn sm" type="button" data-label-fix="${esc(labelKey(x))}" aria-label="Change ${esc(c.name)} to ${esc(labelText(x, x.to))}">Change</button>
       <button class="btn sm ghost" type="button" data-label-keep="${esc(labelKey(x))}" title="It's right, don't ask again" aria-label="Keep ${esc(c.name)} as ${esc(labelText(x, x.from))}">Keep</button></div>`; }, 'labels');
-  const waiting = cand || `<div class="rev-empty">${!rev.dismissed ? 'Not shown: without the list of channels you dismissed before, those would all look new.'
+  // one box ticks them all. The other button is for when only some of them are mostly GD
+  const known = rev.cands.filter((c) => c.channelId), mixed = known.some((c) => c.looksGD !== false) && known.some((c) => c.looksGD === false);
+  const every = rev.cands.length > 1 ? '<div class="rev-every"><label><input type="checkbox" id="rev-every"> Select all</label><span class="how">Click a row to tick it, Shift-click for all rows in between</span></div>' : '';
+  const waiting = cand ? every + cand : `<div class="rev-empty">${!rev.dismissed ? 'Not shown: without the list of channels you dismissed before, those would all look new.'
     : rev.missing.includes(REV_NEW) ? 'Not loaded.' : 'Nothing waiting. The nightly update checks visitor suggestions, and searches YouTube for new GD channels once a week.'}</div>`;
   return `
     ${rev.missing.length ? `<div class="rev-change drift"><span class="what"><b>Couldn't load ${rev.missing.join(', ')}.</b> That part may be missing or out of date.</span><button class="btn sm" type="button" id="rev-retry">Try again</button></div>` : ''}
@@ -656,7 +661,7 @@ function reviewHtml() {
     ${drift ? `<div class="rev-sec">May not be GD any more (${rev.drift.length})</div>${drift}` : ''}
     ${back ? `<div class="rev-sec">Marked inactive, but making GD again (${rev.back.length})${rev.back.length > 1 ? '<button class="btn sm" type="button" id="rev-back">Set all to automatic</button>' : ''}</div>${back}` : ''}
     ${labels ? `<div class="rev-sec">Labels that look wrong (${rev.labels.length})${rev.labels.length > 1 ? '<button class="btn sm" type="button" id="rev-labels">Change all</button>' : ''}</div>${labels}` : ''}
-    <div class="rev-sec">New channels (${rev.cands.length})${rev.cands.length ? '<button class="btn sm" type="button" id="rev-all">Select the GD ones</button>' : ''}</div>
+    <div class="rev-sec">New channels (${rev.cands.length})${mixed ? '<button class="btn sm" type="button" id="rev-all">Select the GD ones</button>' : ''}</div>
     ${waiting}
     ${rev.pending.length ? `<div class="rev-sec">Suggested by visitors, checked tonight (${rev.pending.length})</div>${pend}` : ''}
     <div class="rev-sec">Changed automatically, last 30 days (${rev.changes.length})</div>
@@ -685,6 +690,22 @@ function updateReviewButtons() {
   const n = $$('#rev-body [data-pick]:checked').length, lost = $$('#rev-body [data-pick="lost"]:checked').length;   // (a channel that wasn't found can only be dismissed)
   $('#rev-add').textContent = n > lost ? `Add ${n - lost} selected` : 'Add selected';
   $('#rev-add').disabled = n === lost; $('#rev-dismiss').disabled = !n;
+  const every = $('#rev-every'), rows = $$('#rev-body [data-pick]').length;
+  if (every) { every.checked = n === rows; every.indeterminate = n > 0 && n < rows; }
+}
+// A click anywhere on a row ticks its box (links, menus and text fields keep their own job, and so does selecting text).
+// With Shift, all rows from the last one clicked to this one get the same.
+let revLast = null;
+function pickRow(e) {
+  const row = e.target.closest('.rev-row'), box = row && $('[data-pick]', row); if (!box) return;
+  if (e.target !== box) {
+    if (e.target.closest('a, button, input, select, label') || (!e.shiftKey && !getSelection().isCollapsed)) return;
+    box.checked = !box.checked;
+  }
+  const rows = $$('#rev-body .rev-row'), from = rows.findIndex((r) => r.dataset.key === revLast), to = rows.indexOf(row);
+  if (e.shiftKey && from >= 0) for (const r of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) $('[data-pick]', r).checked = box.checked;
+  revLast = row.dataset.key;
+  updateReviewButtons();
 }
 async function reviewAdd() {
   if (!canChange()) return;
@@ -713,17 +734,33 @@ async function reviewDismiss() {
   if (!requireOwner()) return;
   const keys = $$('#rev-body .rev-row').filter((r) => $('[data-pick]', r).checked).map((r) => r.dataset.key);
   if (!keys.length || !(await addDismissed(keys))) return;
-  ownerSay(`✓ Dismissed ${keys.length}`, 'ok');
+  ownerSay('');
+  offerBack(keys);
   renderReview();
 }
+// The message after "Dismiss", with a button that takes back exactly those. Dismissing more doesn't change what it does.
+// Pressed when the sign-in had run out: it's offered again after signing in (startOwner).
+const backLater = new Map();                                  // the message → its channels
+function offerBack(keys) {
+  const said = toast(`${plural(keys.length, 'channel')} dismissed.`, 'ok', 10e3), undo = async () => {
+    if (!requireOwner()) { backLater.set(said, keys); return; }
+    if (await addDismissed(keys, true)) { said.remove(); ownerSay(`✓ ${plural(keys.length, 'channel')} put back`, 'ok'); }
+    else if (!state.token) backLater.set(said, keys);
+    else if (!said.isConnected) offerBack(keys);              // (not saved, and the button's time was up)
+    renderReview();
+  };
+  said.append(Object.assign(document.createElement('button'), { type: 'button', className: 'btn sm', textContent: 'Undo', onclick: (e) => whileBusy(e.currentTarget, undo) }));
+}
 // Dismissed channels never come back from the search. Saved in tracker/data → reviewDismissed. → true when saved
-async function addDismissed(keys) {
+// (back: takes them off that list again)
+async function addDismissed(keys, back = false) {
   const job = saveQueue.then(async () => {
     for (let again = 0; ; again++) {
       const r = await ownerFetch(`${FS_URL}?mask.fieldPaths=reviewDismissed`, { signal: AbortSignal.timeout?.(60e3) });     // (saves wait for this one)
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const cur = await r.json();
-      const set = new Set([...(fromFs(cur.fields?.reviewDismissed) || []), ...keys]);
+      const set = new Set(fromFs(cur.fields?.reviewDismissed) || []);
+      for (const k of keys) if (back) set.delete(k); else set.add(k);
       const qs = new URLSearchParams({ 'updateMask.fieldPaths': 'reviewDismissed', 'currentDocument.updateTime': cur.updateTime });
       const res = await ownerFetch(`${FS_URL}?${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { reviewDismissed: toFs([...set]) } }), signal: AbortSignal.timeout?.(60e3) });
       const doc = await res.json().catch(() => ({}));
@@ -1705,9 +1742,13 @@ function wireOwner() {
   // review
   on('#rev-add', 'click', () => whileBusy($('#rev-add'), reviewAdd).then(updateReviewButtons));
   on('#rev-dismiss', 'click', () => whileBusy($('#rev-dismiss'), reviewDismiss).then(updateReviewButtons));
-  on('#rev-body', 'change', (e) => { if (e.target.matches('[data-pick]')) updateReviewButtons(); });
+  on('#rev-body', 'change', (e) => {
+    if (e.target.id === 'rev-every') for (const box of $$('#rev-body [data-pick]')) box.checked = e.target.checked;
+    if (e.target.matches('[data-pick], #rev-every')) updateReviewButtons();
+  });
+  on('#rev-body', 'mousedown', (e) => { if (e.shiftKey && e.target.closest('.rev-row') && !e.target.closest('a, input, select')) e.preventDefault(); });      // (Shift-click would select the text in between)
   on('#rev-body', 'click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
+    const b = e.target.closest('button'); if (!b) { pickRow(e); return; }
     const d = b.dataset, run = (fn) => whileBusy(b, fn);
     if (b.id === 'rev-all') { for (const r of $$('#rev-body .rev-row')) { const c = rev.cands.find((x) => (x.channelId || x.key) === r.dataset.key); $('[data-pick]', r).checked = !!(c && c.channelId && c.looksGD !== false); } updateReviewButtons(); }
     else if (b.id === 'rev-more') { rev.all = true; renderReview(); }
