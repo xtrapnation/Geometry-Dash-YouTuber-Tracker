@@ -140,6 +140,7 @@ function writeProfiles(dir, entries, now, histories) {
     const file = path.join(dir, e.id + '.json');
     if (e.later && !fs.existsSync(file)) continue;   // added while this ran: nothing is known about its videos yet
     const old = e.forget ? {} : readJson(file, {});
+    const before = (Array.isArray(old.videos) ? old.videos : []).filter((v) => v?.[0] && !neverStarted({ at: v[2], views: v[3], dur: v[4] }, now));
     const p = e.profile || {}, fresh = now - (old.videosAt || 0) < 25 * 864e5;      // (videos that couldn't be read again for weeks aren't shown any more)
     const out = {
       createdAt: p.createdAt ?? old.createdAt ?? null,
@@ -148,8 +149,8 @@ function writeProfiles(dir, entries, now, histories) {
       // [video id, title, published (ms), views, length (s)], newest first, up to 15
       videos: e.videos
         ? [...new Map(e.videos.map((v) => [v.v, v])).values()].filter((v) => v.at).map((v) => [v.v, v.t.slice(0, 120), v.at, v.views, v.dur ?? null])
-          .concat((Array.isArray(old.videos) ? old.videos : []).filter((v) => fresh && e.missed?.includes(v?.[0]))).sort((a, b) => b[2] - a[2]).slice(0, 15)
-        : fresh ? old.videos || [] : [],
+          .concat(before.filter((v) => fresh && e.missed?.includes(v[0]))).sort((a, b) => b[2] - a[2]).slice(0, 15)
+        : fresh ? before : [],
       videosAt: e.videos && !(fresh && e.missed?.length) ? now : old.videosAt ?? null,
       history: histories?.get(e.id),   // left out if it couldn't be made: the site then uses the full history files
     };
@@ -312,7 +313,23 @@ async function recentUploads(channelId, now) {
     medianIds: vids.filter(([, t]) => t <= now - 2 * 864e5 && t >= now - 180 * 864e5).slice(0, 10).map(([id]) => id),
     // the 5 newest, however old: what a channel that rarely uploads shows on its own page
     lastIds: [...vids].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id),
+    listed: vids.sort((a, b) => b[1] - a[1]), complete,
   };
+}
+
+// A stream that was planned but never started has no length and no views. YouTube lists it as an upload, which it isn't.
+// (After a day: one that's on right now, or a video that has just come out, stays.)
+const neverStarted = (v, now) => !(v.dur > 0) && !v.views && v.at < now - 864e5;
+// Takes those (empty: their ids) out of the numbers that recentUploads counted
+function withoutEmpty(st, { listed, complete, old }, empty, now) {
+  for (const [id, t] of listed) {
+    if (!empty.has(id)) continue;
+    const days = (now - t) / 864e5, week = Math.floor(days / 7);
+    for (const n of [7, 28, 120]) if (days <= n && st[`uploads${n}d`]) st[`uploads${n}d`]--;
+    if (st.uploadWeeks?.[week]) st.uploadWeeks[week]--;
+  }
+  const first = listed.find(([id]) => !empty.has(id));
+  st.lastUploadAt = first ? first[1] : complete ? null : old ?? st.lastUploadAt;
 }
 
 // 'yes' / 'rare' / 'no' from upload dates (used when a creator's uploadingMode is 'auto')
@@ -699,8 +716,9 @@ async function main() {
     const av = s.avatar || c.avatar || avatars[e.id] || '';
     if (av && e.id) avatars[e.id] = packAvatar(av);
     if (s.recent) {
-      const { weekIds, uploadDays, uploadsKnownSince, medianIds, lastIds, ...r } = s.recent;
+      const { weekIds, uploadDays, uploadsKnownSince, medianIds, lastIds, listed, complete, ...r } = s.recent;
       e.uploadDays = new Set(uploadDays); e.uploadsKnownSince = uploadsKnownSince; e.medianIds = medianIds; e.lastIds = lastIds;
+      e.uploads = { listed, complete, old: st.lastUploadAt };
       Object.assign(st, r);
       e.weekIds = weekIds;
     }
@@ -712,29 +730,12 @@ async function main() {
       changes.push({ day: today, channelId: e.id, kind: 'name', from: c.name, to: s.title });
       f.name = strVal(s.title);
     }
-    // upload status from upload dates. First run: creators already marked "stopped" although they still
-    // upload were set by hand (e.g. no longer GD) → keep those manual; everything else becomes automatic.
-    if (s.recent) {
-      const auto = autoUploading(st, now);
-      let mode = c.uploadingMode;
-      if (mode !== 'auto' && mode !== 'manual') {
-        mode = c.uploading === 'no' && auto !== 'no' ? 'manual' : 'auto';
-        f.uploadingMode = strVal(mode);
-        migrated++;
-      }
-      if (mode === 'auto' && auto !== c.uploading) {
-        changes.push({ day: today, channelId: e.id, kind: 'uploading', from: c.uploading || null, to: auto, name: s.title || c.name });
-        f.uploading = strVal(auto);
-      }
-    }
   }
   console.log(`Stats changed for ${updated}, unchanged ${unchanged}, not found ${failed.length}`);
   if (failed.length) console.log('Not found:', failed.join(', '));
   const hiding = entries.filter((e) => stats[e.id]?.hiddenSubs);
   if (forgotten.length) console.log(`Not read for ${HISTORY_DAYS} days, so the old numbers were deleted: ${forgotten.join(', ')}`);
   if (hiding.length) console.log(`Subscriber count hidden, last known number kept: ${hiding.map((e) => e.c.name).join(', ')}`);
-  if (migrated) console.log(`Set the upload-status mode for ${migrated} creators (first run of automatic statuses)`);
-  console.log(`Automatic changes: ${changes.filter((x) => x.kind === 'name').length} names, ${changes.filter((x) => x.kind === 'uploading').length} upload statuses`);
   const goneNow = entries.filter((e) => (e.st.goneChecks || 0) >= 2).length;
   if (goneNow) console.log(`${goneNow} channel(s) YouTube hasn't found for 2+ nights (shown as unavailable)`);
   if (failed.length > entries.length / 2) {
@@ -774,17 +775,40 @@ async function main() {
     } catch (err) { console.log(`::warning::${missed.size} videos of channels that rarely upload not read tonight: ${err.message}`); }
     console.log(`Newest videos of channels that rarely upload: ${older.length} read`);
     // recent videos per channel for the creator profiles (only channels whose uploads were read tonight)
-    const byCh = new Map();
+    const byCh = new Map(); let neverOn = 0;
     for (const v of [...vids, ...older]) { if (!v.c) continue; if (!byCh.has(v.c)) byCh.set(v.c, []); byCh.get(v.c).push(v); }
     for (const e of entries) {
       if (!e.medianIds && !e.weekIds) continue;
-      e.videos = byCh.get(e.id) || [];
+      const read = byCh.get(e.id) || [], empty = new Set(read.filter((v) => neverStarted(v, now)).map((v) => v.v));
+      e.videos = read.filter((v) => !empty.has(v.v));
       e.missed = e.lastIds.filter((id) => missed.has(id));   // (not read because of a failure just now: last night's stay)
+      if (empty.size) { withoutEmpty(e.st, e.uploads, empty, now); neverOn += empty.size; }
     }
+    if (neverOn) console.log(`Streams that never started: ${neverOn}, not counted as uploads`);
   } catch (err) {
     vids = null;
     console.log('::warning::Highlights skipped, last night\'s stay:', err.message);
   }
+
+  // Upload status from upload dates. First run: creators already marked "stopped" although they still
+  // upload were set by hand (e.g. no longer GD) → keep those manual; everything else becomes automatic.
+  for (const { id, c, f, st } of entries) {
+    const s = id && stats[id];
+    if (!s?.recent) continue;
+    const auto = autoUploading(st, now);
+    let mode = c.uploadingMode;
+    if (mode !== 'auto' && mode !== 'manual') {
+      mode = c.uploading === 'no' && auto !== 'no' ? 'manual' : 'auto';
+      f.uploadingMode = strVal(mode);
+      migrated++;
+    }
+    if (mode === 'auto' && auto !== c.uploading) {
+      changes.push({ day: today, channelId: id, kind: 'uploading', from: c.uploading || null, to: auto, name: s.title || c.name });
+      f.uploading = strVal(auto);
+    }
+  }
+  if (migrated) console.log(`Set the upload-status mode for ${migrated} creators (first run of automatic statuses)`);
+  console.log(`Automatic changes: ${changes.filter((x) => x.kind === 'name').length} names, ${changes.filter((x) => x.kind === 'uploading').length} upload statuses`);
 
   // 4b. History + windowed growth (subGrowth1d/7d/28d, viewGrowth1d/7d/28d)
   let history = null, overview = null;
