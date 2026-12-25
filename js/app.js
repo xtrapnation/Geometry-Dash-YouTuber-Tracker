@@ -98,7 +98,8 @@ async function updateList(have, { version = askVersion(), night = !have, quiet =
   if (b) {
     if (newer(b)) showNight(b, 'backup'); else state.source = 'backup';
     setSync('local');
-    showNotice('warn', `Couldn't reach the live database, so this is the daily backup from ${b.updatedAt ? new Date(b.updatedAt).toLocaleDateString() : 'recently'}.`);
+    // (visitors see the same numbers as always, so there's nothing to warn them about)
+    if (ownerBrowser()) showNotice('warn', `Couldn't reach the live database, so this is the daily backup from ${b.updatedAt ? new Date(b.updatedAt).toLocaleDateString() : 'recently'}.`);
   } else if (have) {
     setSync('local');
     showNotice('warn', "Couldn't reach the live database, so this is the copy saved in your browser from your last visit.");
@@ -143,7 +144,7 @@ async function openFromFile() {
   openCreator(id, false);
 }
 async function init() {
-  applyUrl();
+  applyUrl(); showWaiting();
   const version = askVersion();            // on its way while the saved copy is being drawn
   let local = loadLocal();
   if (local) {

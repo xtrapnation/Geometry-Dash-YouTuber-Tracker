@@ -789,9 +789,17 @@ function emptyText() {
   const near = $('#empty-near') || {}; near.hidden = !some.length;
   setHtml(near, some.length ? `<span>${hidden.length ? 'Hidden by your filters:' : 'Did you mean:'}</span> ${some.map((c) => `<button type="button" class="btn" data-near="${esc(c.name)}">${esc(c.name)}</button>`).join(' ')}` : '');
 }
+// Searched, sorted or filtered before the list is there: say that it's coming, or the page seems to ignore it
+function showWaiting() {
+  const loading = !state.source, asked = filtersActive() || state.sortKey !== 'subscribers' || state.sortDir !== -1 || winKey() !== 1;
+  const el = $('#waiting'), text = loading && asked ? `Loading the full list. ${state.q ? 'Your search works' : 'Your choice shows'} as soon as it is here.` : '';
+  $('#tbody').classList.toggle('waiting', !!text);
+  if (el && el.textContent !== text) { if (text && el.firstChild) el.firstChild.textContent = text; else el.innerHTML = text && `<span>${text}</span>`; }     // (a new <span> would fade in again)
+  if (loading) markControls();
+}
 // Show the list as it's searched, filtered and sorted now
 function render() {
-  syncActiveCard();
+  syncActiveCard(); showWaiting();
   $('#clear-btn').classList.toggle('show', filtersActive());
   const on = [state.type, state.filters.upload.size, langsOn().length, state.range.subs || state.range.views].filter(Boolean).length;
   const more = $('#filters-btn'); if (more) { more.textContent = on ? `Filters (${on})` : 'Filters'; more.classList.toggle('on', on > 0); }
@@ -833,7 +841,8 @@ function render() {
 // it's still the same list, so the visitor keeps the place they scrolled to and the rows they had.
 function showRows(old) {
   const view = JSON.stringify([state.q, state.type, [...state.filters.upload], langsOn(), state.range, state.sortKey, state.sortDir, state.favOnly]);
-  const same = shownView === null || view === shownView;
+  // (the first list has the same rows as the page itself, unless someone has searched, filtered or sorted already)
+  const same = shownView === null ? !filtersActive() && state.sortKey === 'subscribers' && state.sortDir === -1 : view === shownView;
   shownView = view;
   rowSig = [state.uploadWin, compact.matches && state.sortKey, state.q].join('|');
   const at = measureRows();

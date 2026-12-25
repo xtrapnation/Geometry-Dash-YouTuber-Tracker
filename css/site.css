@@ -677,7 +677,14 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 @media (max-width: 860px) { .rank { min-width: 24px; height: 24px; font-size: 11.5px; border-radius: 7px; padding: 0 4px; } }
 
 /* ═══════════════ TABLE ═══════════════ */
-.table-card { margin: 18px 0 32px; overflow: clip; }
+.table-card { position: relative; margin: 18px 0 32px; overflow: clip; }
+/* searched or sorted before the list was there: a line over the rows (no height, so nothing moves), pinned like the column heads. Not for a blink */
+.waiting-note { position: sticky; z-index: 6; top: calc(var(--hdr-h) + var(--tb-h) - 2px); height: 0; margin: 0; pointer-events: none; }
+.waiting-note > span { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 11px 16px; border: 1px solid var(--line-2); border-radius: 11px; background: var(--surface); box-shadow: var(--shadow-lg); font-size: 13px; font-weight: 600; text-align: center; animation: waiting .15s .35s backwards; }
+@media (max-width: 1023px) { .waiting-note { top: calc(var(--hdr-h) - 1px); } }  /* (the toolbar isn't pinned there) */
+@media (max-width: 700px) { .waiting-note { top: calc(var(--hdr-h) - var(--hdr-top-h, 0px)); } }  /* (only the tabs are pinned) */
+#tbody.waiting { opacity: .4; transition: opacity .15s .35s; }
+@keyframes waiting { from { opacity: 0; } }
 .tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .tbl thead th {
   position: sticky; top: calc(var(--hdr-h) + var(--tb-h) - 2px); z-index: 5;
