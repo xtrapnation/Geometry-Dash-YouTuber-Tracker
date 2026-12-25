@@ -86,10 +86,14 @@ $('#tbody').addEventListener('click', (e) => { const tr = !e.target.closest('[da
 // prof and hist: the creator's own file and the history in it (undefined while loading, null = none, { error } / { failed })
 const cr = { c: null, metric: 'v', range: '28', vtab: 'latest', prof: undefined, hist: undefined, banner: '' };
 const CR_METRICS = { v: 'views per day', s: 'subscribers per day', tv: 'total views', ts: 'total subscribers' };
+// Nothing for a channel that's gone (the note says it). "Inactive" while they do upload means another game by now: that
+// contradicts the uploads right below it, so only the owner sees it, and how a status was set as well.
 function statusText(c) {
+  if (isGone(c)) return '';
+  const quiet = c.uploading === 'no' && c.uploads28d && !c.movedOn;
   const auto = c.uploadingMode === 'auto' || (!c.uploadingMode && c.uploading !== 'no');
   // one piece that never breaks, so "· automatic" can't end up alone on a line
-  return `<span style="white-space:nowrap">${statusHtml(c)}${c.uploadingMode ? `<span class="dim" style="font-size:11.5px"> · ${auto ? 'automatic' : 'set by hand'}</span>` : ''}</span>`;
+  return `<span${quiet ? ' class="admin-only"' : ''} style="white-space:nowrap">${statusHtml(c)}${c.uploadingMode ? `<span class="dim admin-only" style="font-size:11.5px">&nbsp;· ${auto ? 'automatic' : 'set by hand'}</span>` : ''}</span>`;
 }
 // Writes a part of the page only when it's different from what this wrote there last time, so new numbers coming in
 // don't redraw (or move the focus out of) parts that stay the same. crDrawn is emptied whenever a creator is opened.
