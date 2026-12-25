@@ -1120,7 +1120,7 @@ const VIS_SRC = { direct: 'Direct / bookmark', google: 'Google', bing: 'Bing', d
   milestone: 'A milestone post', ytprofile: 'Your YouTube profile', ytsecond: 'Your second channel' };
 const VIS_LAND = { creators: 'Creators list', 'creator page': "A creator's page", 'all creators': 'List of all creators', 'most subscribed': 'Most subscribed page', spanish: 'Spanish page', 'front page': 'ChannelRanks front page',
   'top list': 'Most subscribed page', creator: 'Shared creator link', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare',
-  milestones: 'Milestones', favourites: 'Favourites' };
+  milestones: 'Milestones', favourites: 'Favourites', game: 'Game' };
 const VIS_TABS = { creators: 'Creators', rankings: 'Rankings', uploads: 'Top uploads', compare: 'Compare', milestones: 'Milestones', favourites: 'Favourites' };
 // All trackers on channelranks.com count together. A page of the Gorilla Tag one has "gt " in front of its name.
 const landName = (l) => l === 'front page' || !VIS_LAND[l.replace(/^gt /, '')] ? VIS_LAND[l] || l : `${l.startsWith('gt ') ? 'Gorilla Tag' : 'Geometry Dash'}: ${VIS_LAND[l.replace(/^gt /, '')]}`;

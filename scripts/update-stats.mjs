@@ -39,6 +39,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { CHANNEL_ID, isGone, esc, fmtN, fmtSubs, fmtG, ytLink, rankCreators, pageNames, writeCreatorPages, writeSitemap } from './creator-page.mjs';
 import { writeListPages, listLinks } from './list-pages.mjs';
+import { writeGame, GAME } from './game.mjs';
 import { available } from './lists.mjs';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
@@ -982,7 +983,7 @@ async function main() {
     // (when this can't be made, last night's stays: the front page says which day its numbers are from)
     extra('data/front.json', null, () => siteData.writeFront(dataDir, { updatedAt, creators }, readJson(path.join(dataDir, 'milestones.json'), {}), readJson(path.join(dir, 'highlights.json'), {}).topUploads));
     const histories = nights && extra("Each creator's own history (v/)", null, () => siteData.creatorHistories(creators, nights));
-    let pages = [], lists = [];   // null: couldn't be made
+    let pages = [], lists = [], game = null;   // null: couldn't be made
     if (process.env.SITE_HTML) {
       const site = path.dirname(process.env.SITE_HTML); let profiles;
       try { writeStaticTop(process.env.SITE_HTML, creators, pageNames(rankCreators(creators))); }
@@ -997,12 +998,14 @@ async function main() {
       catch (err) { pages = null; console.log('::warning::Creator pages skipped:', err.message); }
       try { lists = writeListPages(site, creators, profiles); }
       catch (err) { lists = null; console.log('::warning::The lists of creators skipped:', err.message); }
+      try { game = writeGame(site, { updatedAt, creators }); }
+      catch (err) { console.log('::warning::The daily game skipped, the last one stays:', err.message); if (fs.existsSync(path.join(site, GAME, 'index.html'))) game = { path: GAME, changed: false }; }
       const made = new Set((lists || []).filter((p) => !p.hide).map((p) => p.path));
       try { writeListLinks(process.env.SITE_HTML, new Map([...available(rankCreators(creators), profiles)].filter(([where]) => made.has(where)))); }
       catch (err) { console.log('::warning::Links to the lists skipped:', err.message); }
     }
     if (!process.env.SITEMAP) return;
-    if (pages && lists) writeSitemap(process.env.SITEMAP, [{ path: '', changed: true }, ...lists, ...pages]);
+    if (pages && lists) writeSitemap(process.env.SITEMAP, [{ path: '', changed: true }, ...(game ? [game] : []), ...lists, ...pages]);
     else console.log('::warning::Sitemap left as it was: not all of the pages in it could be made');   // (never one without them)
   };
   writeBackup(null);

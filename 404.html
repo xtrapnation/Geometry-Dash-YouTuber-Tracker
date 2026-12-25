@@ -41,7 +41,7 @@ a:focus-visible{outline:2px solid var(--a);outline-offset:3px}
 <script>
   if (who) {
     document.getElementById('h').textContent = isId ? 'No page for this channel' : 'No page for @' + who;
-    document.getElementById('p').textContent = 'The link may be old, the name may have changed, or this channel isn\'t in the tracker yet. You can suggest channels on the main page.';
+    document.getElementById('p').textContent = isId ? 'Channels have their page under their @name. The button below opens this one, if it\'s in the tracker.' : 'The link may be old, the name may have changed, or this channel isn\'t in the tracker yet. You can suggest channels on the main page.';
     var box = document.getElementById('b'), a = document.createElement('a');
     a.className = 'p'; a.href = home + (isId ? '#c=' + who : '?q=' + encodeURIComponent(who));
     a.textContent = isId ? 'Look for it in the tracker' : 'Search for “' + who + '”';

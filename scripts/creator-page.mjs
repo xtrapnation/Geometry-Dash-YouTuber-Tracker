@@ -382,13 +382,13 @@ export function writeSitemap(file, pages, day = new Date().toISOString().slice(0
 // Run by hand: rebuild the pages from the last nightly update
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const { creators } = JSON.parse(fs.readFileSync(path.join(root, 'backups', 'tracker-data.json'), 'utf8'));
+  const { creators, updatedAt } = JSON.parse(fs.readFileSync(path.join(root, 'backups', 'tracker-data.json'), 'utf8'));
   const profiles = new Map();
   for (const c of creators) { try { profiles.set(c.channelId, JSON.parse(fs.readFileSync(path.join(root, 'v', c.channelId + '.json'), 'utf8'))); } catch { /* made by the next nightly update */ } }
   const to = process.argv[2] ? path.resolve(process.argv[2]) : root;
   // (no "await" here: that file needs this one to be finished first)
-  import('./list-pages.mjs').then(({ writeListPages }) => {
+  Promise.all([import('./list-pages.mjs'), import('./game.mjs')]).then(([{ writeListPages }, { writeGame }]) => {
     const pages = writeCreatorPages(path.join(to, 'c'), creators, profiles);
-    writeSitemap(path.join(to, 'sitemap.xml'), [{ path: '', changed: true }, ...writeListPages(to, creators, profiles), ...pages]);
+    writeSitemap(path.join(to, 'sitemap.xml'), [{ path: '', changed: true }, writeGame(to, { updatedAt, creators }), ...writeListPages(to, creators, profiles), ...pages]);
   });
 }
