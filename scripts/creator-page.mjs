@@ -139,11 +139,13 @@ export const breadcrumbs = (...steps) => ({ '@type': 'BreadcrumbList', itemListE
 const gain = (n) => (n > 0 ? `<b class="up">${fmtG(n)}</b>` : n < 0 ? `<b class="down">${fmtG(n)}</b>` : fmtG(n));
 const WINDOWS = [[1, '24 hours'], [7, '7 days'], [28, '28 days']];
 // Views the total lost in a window because videos were unlisted or deleted: what the gain has more than the total itself
-// (the nightly job leaves such a loss out of the gain). h: the creator's own history in v/<channel id>.json
+// (the nightly job leaves such a loss out of the gain, and gives no gain when more than half of all views went). h: the creator's own
+// history in v/<channel id>.json
 function viewsLost(c, h, days) {
   const gained = c[`viewGrowth${days}d`], now = (h?.views?.length || 0) - 1;
-  if (gained == null || c.totalViews == null) return 0;
-  const start = [0, 1, 2, 3].map((k) => h?.views?.[now - days - k]).find((x) => x != null), lost = start == null ? 0 : gained - (c.totalViews - start);
+  if (c.totalViews == null) return 0;
+  const start = [0, 1, 2, 3].map((k) => h?.views?.[now - days - k]).find((x) => x != null), lost = start == null ? 0 : (gained ?? 0) - (c.totalViews - start);
+  if (gained == null) return c.totalViews < start / 2 ? lost : 0;
   return lost > 0 && lost >= 0.05 * Math.max(Math.abs(gained), lost) ? lost : 0;     // (a small one isn't worth a line, as on the site)
 }
 // "+2K in 7 days". Without a full week of history: the longest period there is. A creator added tonight has none
@@ -237,7 +239,7 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
   const typical = c.medianViews != null, empty = c.videoCount === 0 && 'no public videos';
   const cards = [
     card('Subscribers', fmtSubs(c.subscribers), recentGain(c, 'subGrowth')),
-    card('Total views', fmtN(c.totalViews), recentGain(c, 'viewGrowth')),
+    card('Total views', fmtN(c.totalViews), WINDOWS.every(([d]) => c[`viewGrowth${d}d`] == null) && WINDOWS.some(([d]) => viewsLost(c, p.history, d)) ? 'most videos were removed' : recentGain(c, 'viewGrowth')),
     card('Rank', '#' + full(rank), `of ${all} GD YouTubers`),
     // channels without enough new videos have no typical number: their average over all videos instead
     typical ? card('Views per new video', fmtN(c.medianViews), c.medianOf ? `typical, last ${plural(c.medianOf, 'video')}` : 'typical')
@@ -249,7 +251,7 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
   const row = (label, key) => `<tr><th scope="row">${label}</th>${windows.map(([d]) => `<td>${gain(c[`${key}${d}d`])}</td>`).join('')}</tr>`;
   const growth = windows.length ? `<h2 id="g">Growth</h2>
 <table aria-labelledby="g"><thead><tr><td></td>${windows.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${row('Subscribers', 'subGrowth')}${row('Views', 'viewGrowth')}</tbody></table>
-${windows.some(([d]) => viewsLost(c, p.history, d)) ? '<p class="m">The total views went up less than this, because videos were unlisted or deleted. The growth leaves that out.</p>\n' : ''}` : '';
+${windows.some(([d]) => viewsLost(c, p.history, d)) ? '<p class="m">Videos were unlisted or deleted, which took views off the total. The growth leaves that out.</p>\n' : ''}` : '';
   const list = (heading, items, kind = '') => (items.length ? `<h2>${heading}</h2>\n<ul class="list${kind}">${items.map(([href, text, side]) => { const x = `<b>${esc(text)}</b><span>${side}</span>`; return href ? `<li><a href="${esc(href)}">${x}</a></li>` : `<li><div>${x}</div></li>`; }).join('\n')}</ul>\n` : '');
   const videos = list(newVideos, recent.map(([id, text, day, views]) => [gone ? '' : 'https://www.youtube.com/watch?v=' + id, text, [views && `${fmtN(views)} view${views === 1 ? '' : 's'}`, day && dateText(day)].filter(Boolean).join(' · ')]), ' vids');
   const l = languageOf(c), other = alike && l !== 'English' ? `${esc(l)}-language ` : '';

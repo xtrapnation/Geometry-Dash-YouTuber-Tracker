@@ -881,6 +881,8 @@ async function main() {
     let fixedChannels = 0;
     for (const e of entries) {
       if (!e.id) continue;
+      // Most of its videos are gone: from a day before that until now, a gain or a loss says nothing about what people watch
+      if (!e.waits && e.st.totalViews != null) for (const n of WINDOWS) if (e.st.totalViews < e.bases[n]?.snap[e.id]?.[1] / 2) e.st[`viewGrowth${n}d`] = null;
       const vals = hDays.map((d) => history.days[d][e.id]?.[1] ?? null);
       const got = Object.fromEntries(Object.entries(known[e.id] || {}).filter(([d]) => d >= hDays[0]));
       // (a second run on the same day: that day's numbers are the first one's)
