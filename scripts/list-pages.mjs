@@ -101,7 +101,7 @@ ${shortList(l.slice(0, 10), link)}</section>`;
   const ld = [data({ title, url, at, lang: 'en', count: list.length }), breadcrumbs(['Most subscribed', url])];
   return `${top({ title, short: name, desc, url, type: 'website', ld, css: LIST_PAGE_CSS, total: ranked.length, page: 'most subscribed', up })}<h1>${name}</h1>
 <p class="say">${say}</p>
-<p class="go">Or go to: ${[...types.map(([id, , kinds]) => `<a class="in" href="#${id}">${kinds}</a>`), lists.has(WATCH_LIST) && `<a class="in" href="${up}${WATCH_LIST}">YouTubers to watch now</a>`].filter(Boolean).join(', ')}.</p>
+<p class="go">Or go to: ${[...types.map(([id, , kinds]) => `<a class="in" href="#${id}">${kinds}</a>`), lists.has(WATCH_LIST) && `<a class="in" href="${up}${WATCH_LIST}">YouTubers to watch now</a>`, lists.has(GILLA_LIST) && `<a class="in" href="${up}${GILLA_LIST}">Gilla YouTubers</a>`].filter(Boolean).join(', ')}.</p>
 ${table(['#', 'Channel', 'Subscribers', 'Type', 'Language', 'Last upload'], rows(list, link, (x) => [TYPE[x.type] || TYPE.regular, esc((x.language || 'English').trim()), x.lastUploadAt ? dateText(x.lastUploadAt) : '—']))}
 <div class="two">${tens.join('\n')}</div>
 <h2>How this list works</h2>
