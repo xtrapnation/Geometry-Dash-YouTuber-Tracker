@@ -4,8 +4,8 @@
 
 /* ═══════════════ HISTORY ═══════════════ */
 // A creator's own history comes with their small file (v/<channel id>.json, made by scripts/site-data.mjs):
-//   { since, from, subs: [], views: [], rank: [], weekly: [[day, subs, views]], fixes }, one number per day from `from`.
-// → the history of one or more creators for the graphs: { daily: { day: { id: [subs, views] } }, weekly: { … },
+//   { from, subs: [], views: [], rank: [], fixes }, one number per day from `from` (the last 30 nights).
+// → the history of one or more creators for the graphs: { daily: { day: { id: [subs, views] } },
 //   fixes: { id: … }, ranks: { id: [[time, rank], …] } }, or { failed } when a download didn't work.
 async function historyFor(list) {
   const files = await Promise.all(list.map(loadProfile));
@@ -18,16 +18,12 @@ const historyNow = (list) => historyIn(list, list.map(profileNow));
 function historyIn(list, files) {
   if (files.some((f) => f === undefined || (f && !f.history))) return undefined;
   // no file at all = added today: nothing measured yet, only how far back the tracker itself goes
-  const none = { since: CONFIG.historyStart, from: pacificDay(state.statsAt || Date.now()), subs: [null], views: [null], rank: [null], weekly: [] };
+  const none = { from: pacificDay(state.statsAt || Date.now()), subs: [null], views: [null], rank: [null] };
   return joinHistories(files.map((f, i) => [list[i].channelId, f ? f.history : none]));
 }
 function joinHistories(list) {
-  const h = { daily: {}, weekly: {}, fixes: {}, ranks: {} };
+  const h = { daily: {}, fixes: {}, ranks: {} };
   for (const [id, x] of list) {
-    // Days without a number are in here too, and so is the first day of the tracker's history: together they say how
-    // far back the graphs can go, also for a creator who was added later.
-    if (x.since && (!x.from || x.since < x.from)) h.weekly[x.since] ||= {};
-    for (const [d, ...v] of x.weekly) (h.weekly[d] ||= {})[id] = v;
     h.ranks[id] = [];
     x.subs.forEach((subs, i) => {
       const t = dayMs(x.from) + i * 864e5, day = (h.daily[isoDay(t)] ||= {});
@@ -46,7 +42,7 @@ function loadHistory() {
   // which the graphs show with a "Try again" button (historyP is cleared so that retries the download).
   let failed = null;
   const get = (u, main) => getJson(u, { timeout: 30000 }).catch((e) => { if (main && e.status !== 404) failed = e; return { days: {} }; });
-  historyP = Promise.all([get(CONFIG.historyUrl, true), get(CONFIG.weeklyUrl), get(CONFIG.fixesUrl)]).then(([daily, weekly, fx]) => failed ? { failed } : ({ daily: daily.days || {}, weekly: weekly.days || {}, fixes: fx.fixes || {} }))
+  historyP = Promise.all([get(CONFIG.historyUrl, true), get(CONFIG.fixesUrl)]).then(([daily, fx]) => failed ? { failed } : ({ daily: daily.days || {}, fixes: fx.fixes || {} }))
     .then((h) => { if (h.failed) historyP = null; else historyData = h; return h; });
   historyP.catch(() => { historyP = null; });
   return historyP;
@@ -66,17 +62,15 @@ function chartChanged(box, what) {
 }
 // a message in the place of the graph
 function chartMessage(box, html) { box._drawn = null; chartTips.delete(box); box.innerHTML = html; }
-const RANGE_NAMES = { 7: 'last 7 days', 30: 'last 30 days', 90: 'last 90 days', 180: 'last 6 months', 365: 'last year', all: 'all time' };
+// (the history is 30 nights long)
+const RANGE_NAMES = { 7: 'last 7 days', 28: 'last 28 days' };
 const dayMs = (d) => Date.parse(d + 'T12:00:00Z');
-// [time, subscribers, views] points for one channel: weekly snapshots before the daily ones begin, then every day
-// range: '7' / '30' / '90' / '180' / '365' days or 'all'. "30 days" = 30 daily gains, so 31 nightly snapshots.
-// Weekly snapshots fill in wherever the daily history doesn't reach back far enough.
+// [time, subscribers, views] points for one channel, one for every night
+// range: '7' or '28' days, or 'all'. "28 days" = 28 daily gains, so 29 nightly snapshots.
 function seriesFor(h, c, range, noLive = false) {
   const id = c.channelId; if (!id) return [];
   const days = Object.keys(h.daily).sort();
-  const first = days[0] || '9999';
   let pts = [];
-  for (const d of Object.keys(h.weekly).sort()) if (d < first && h.weekly[d][id]) pts.push([dayMs(d), ...h.weekly[d][id]]);
   for (const d of days) if (h.daily[d][id]) pts.push([dayMs(d), ...h.daily[d][id]]);
   if (range !== 'all') {
     const end = days.length ? dayMs(days[days.length - 1]) : (pts.length ? pts[pts.length - 1][0] : 0);
@@ -86,29 +80,12 @@ function seriesFor(h, c, range, noLive = false) {
   if (!noLive && c.subscribers != null && c.fetchedAt && (!pts.length || c.fetchedAt - pts[pts.length - 1][0] > 6 * 3600e3)) pts.push([c.fetchedAt, c.subscribers, c.totalViews]);
   return pts;
 }
-// How far back the history goes (all creators); ranges the history can't fill yet are greyed out
-function historySpanDays(h) {
-  const ds = [...Object.keys(h.weekly), ...Object.keys(h.daily)].sort();
-  return ds.length ? (dayMs(ds[ds.length - 1]) - dayMs(ds[0])) / 864e5 : 0;
-}
-function updateRangeButtons(sel, h, cur, set) {
-  const span = historySpanDays(h), since = fmtDay(dayMs([...Object.keys(h.weekly), ...Object.keys(h.daily)].sort()[0] || isoDay(Date.now())));
-  const sizes = [7, 30, 90, 180, 365];
-  $$(sel + ' button').forEach((b) => {
-    const r = b.dataset.r, k = sizes.indexOf(Number(r));
-    // a range is useful once the history is longer than the next shorter one (otherwise it would look the same)
-    const ok = r === 'all' || k <= 1 || span > sizes[k - 1];
-    b.disabled = !ok;
-    b.title = ok ? '' : `Not enough history yet (the tracker's history starts ${since})`;
-  });
-  if ($(`${sel} button[data-r="${cur}"]`)?.disabled) set('30');
-}
 // The nightly job's corrections to someone's views after the snapshot of t0, up to the one of t1 (fixes: h.fixes[channel id])
 const viewFixes = (fixes, t0, t1) => { let x = 0; if (fixes) for (const [d, [shown, raw]] of Object.entries(fixes)) if (d > isoDay(t0) && d <= isoDay(t1)) x += shown - raw; return x; };
 // What a channel gained over the chosen range and in the same-length stretch before it, or null with too little history.
 // Views include the nightly job's corrections for unlisted / re-listed videos, like the per-day graph.
 // → { gain, fixed: how much of it are corrections, base: where it started, days, when: 'in the last 30 days' / 'since Dec 3', before: the gain before that
-//     (null = not tracked yet, undefined = there's no stretch before it to look at) }
+//     (null = not tracked yet, undefined = there's no stretch before it to look at, or it's longer ago than the history goes) }
 function periodGain(h, c, i, range) {
   const all = seriesFor(h, c, 'all').filter((p) => p[i] != null);
   if (all.length < 2) return null;
@@ -122,12 +99,12 @@ function periodGain(h, c, i, range) {
   if (a === all[0] && Math.round((end[0] - a[0]) / 864e5) < N) partial = true;      // tracked for less than that
   const days = Math.max(1, Math.round((end[0] - a[0]) / 864e5));
   let before;
-  if (N && !partial) {
+  if (N && N <= 14 && !partial) {
     const b = near(a[0] - days * 864e5, Math.max(1, days * 0.15));
-    before = b && b !== a ? (a[i] - b[i] + viewFixes(fixes, b[0], a[0])) * days / ((a[0] - b[0]) / 864e5) : null;      // (weekly snapshots: that stretch can be a few days longer or shorter)
+    before = b && b !== a ? (a[i] - b[i] + viewFixes(fixes, b[0], a[0])) * days / ((a[0] - b[0]) / 864e5) : null;      // (after a missed night that stretch can be longer or shorter)
   }
   const fixed = viewFixes(fixes, a[0], end[0]);
-  return { gain: end[i] - a[i] + fixed, fixed, base: a[i], days, before, when: !N || partial ? `since ${fmtDay(a[0])}` : `in the last ${N === 365 ? 'year' : N === 180 ? '6 months' : N + ' days'}` };
+  return { gain: end[i] - a[i] + fixed, fixed, base: a[i], days, before, when: !N || partial ? `since ${fmtDay(a[0])}` : `in the last ${N} days` };
 }
 // The line above a graph: gained over the range, as % of where it started, per day, and against the stretch before
 function periodSummaryHtml(h, c, i, range) {
@@ -157,13 +134,13 @@ function roundedNote(list) {
 // Key under a graph for the line styles it uses
 function chartKeyHtml(kinds) {
   const k = [];
-  if (kinds.has('dash')) k.push('<span><svg width="22" height="6"><line x1="1" y1="3" x2="21" y2="3" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 3"/></svg>averaged</span>'.replace('<span>', '<span title="Dashed where there is no nightly number for every day (a missed night, or only weekly snapshots that far back), so the gain is spread evenly over those days">'));
+  if (kinds.has('dash')) k.push('<span><svg width="22" height="6"><line x1="1" y1="3" x2="21" y2="3" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 3"/></svg>averaged</span>'.replace('<span>', '<span title="Dashed where there is no nightly number for every day (a missed night), so the gain is spread evenly over those days">'));
   if (kinds.has('fix')) k.push('<span><svg width="10" height="10"><circle cx="5" cy="5" r="3.5" fill="none" stroke="var(--gold)" stroke-width="1.8"/></svg>adjusted</span>'.replace('<span>', '<span title="Days changed by the nightly clean-up: views hidden by unlisted or deleted videos, views coming back when videos are made public again, or YouTube lowering its count. Hover the point for details">'));
   return k.join('');
 }
 // Gains per day from the snapshots, like YouTube Studio. The snapshot taken just after midnight on day D
 // holds the totals at the end of D-1, so the difference between two nights is the previous day's gain.
-// Gaps (weekly snapshots, missed nights) become an average per day for that stretch.
+// Gaps (missed nights) become an average per day for that stretch.
 // Subscribers can go down, and then the gain is below zero. Views only go up, so when YouTube lowers a view count that
 // day is shown as 0 and marked as adjusted.
 const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
@@ -254,7 +231,7 @@ function drawChart(box, series, fmt, signed = false, opt = {}) {
   const ink = (sr) => (red ? `url(#${inkId})` : sr.color), dot = (sr, p) => (red && p[1] < 0 ? 'var(--rose)' : sr.color);
   const defs = red ? `<defs><linearGradient id="${inkId}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${T}" y2="${H - B}"><stop offset="${edge}" style="stop-color:${live[0].color}"/><stop offset="${edge}" style="stop-color:var(--rose)"/></linearGradient></defs>` : '';
   const area = opt.area ? live.map((sr) => `<path d="M${x(sr.pts[0][0]).toFixed(1)},${y(Math.max(0, y0)).toFixed(1)}${sr.pts.map((p) => `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('')}L${x(sr.pts[sr.pts.length - 1][0]).toFixed(1)},${y(Math.max(0, y0)).toFixed(1)}Z" style="fill:${ink(sr)};opacity:.14"/>`).join('') : '';
-  // a stretch is dashed when it's averaged (missed nights, weekly snapshots) rather than measured night by night
+  // a stretch is dashed when it's averaged (missed nights) rather than measured night by night
   const kinds = new Set();
   const P = (p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
   const lines = area + live.map((sr) => {

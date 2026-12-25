@@ -5,14 +5,16 @@
 //   Firestore tracker/data      the creator LIST + settings (name, url, type, uploading, language, …)
 //                               — small, so there's room for thousands of creators
 //   backups/tracker-data.json   everything incl. stats (what the site shows), written here every night
-//   backups/history.json        daily subs/views for the last 35 days  → 24h/7d/28d growth + graphs
-//   backups/history-weekly.json one snapshot a week, kept forever      → long-range graphs
+//   backups/history.json        daily subs/views of the last 30 nights → 24h/7d/28d growth + graphs
 //   backups/highlights.json     this week's top uploads + biggest single days
 //   backups/auto-changes.json   names / upload statuses this job changed (shown to the owner on the site)
 //   data/, v/                   smaller files only the website uses, made from the ones above (scripts/site-data.mjs)
 //   c/                          one page per creator for search engines (scripts/creator-page.mjs)
 //   most-subscribed-…/, es/, …  the lists with an address of their own (scripts/lists.mjs says which, scripts/list-pages.mjs makes them)
 // Stats for a creator only stay in Firestore until the first nightly run after it was added.
+//
+// Nothing that came from YouTube is kept for more than 30 days without being read again (YouTube's Developer Policies,
+// III.E.4.d): the history is 30 nights long, and the last numbers of a channel that's gone are deleted after that time.
 //
 // Automatic fields:
 //   name       follows the channel's YouTube name, unless nameLocked is true (set on the site)
@@ -134,7 +136,7 @@ function writeProfiles(dir, entries, now, histories) {
     keep.add(e.id + '.json');
     const file = path.join(dir, e.id + '.json');
     if (e.later && !fs.existsSync(file)) continue;   // added while this ran: nothing is known about its videos yet
-    const old = readJson(file, {});
+    const old = e.forget ? {} : readJson(file, {});
     const p = e.profile || {}, fresh = now - (old.videosAt || 0) < 25 * 864e5;      // (videos that couldn't be read again for weeks aren't shown any more)
     const out = {
       createdAt: p.createdAt ?? old.createdAt ?? null,
@@ -338,8 +340,10 @@ async function videoDetails(ids) {
 
 // ── Daily history → 24h / 7d / 28d growth ─────────────────
 // history.json = { days: { "YYYY-MM-DD" (Pacific): { channelId: [subscribers, views] } } }
-// Kept in the repo (not Firestore: 35 days × 900 channels would blow Firestore's 1 MB doc limit).
-const HISTORY_DAYS = 35;
+// Kept in the repo (not Firestore: 30 days × 900 channels would blow Firestore's 1 MB doc limit).
+// 30 nights, tonight's included: a night's numbers are deleted when they're 30 days old, and that's as long as they may be kept.
+const HISTORY_DAYS = 29;
+const OLDEST = HISTORY_DAYS * 864e5;                        // for everything else that couldn't be read again
 const WINDOWS = [1, 7, 28];
 const pacificDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 const shiftDay = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
@@ -376,9 +380,8 @@ function loadHistory(file, backupPath) {
 //  • a very big one-day jump (8× typical, 50K+) on a day with no upload in the 4 days before, that falls back
 //    the next day, is videos being made public again: only a typical day counts (or what its recent videos got).
 // A video going viral ramps up over several days, so it isn't caught by the last rule.
-// before = what this returned last night. The history only goes back 35 days. Corrections from before that are kept as they
-// are (the weekly part of the graphs and the 28 days before the last 28 need them), and a day on which videos came back
-// stays corrected when the day they were hidden is too long ago to see.
+// before = what this returned last night. Only for days that are still in the history; and there, a day on which videos
+// came back stays corrected when the day they were hidden is too long ago to see.
 // gained = { day: views the recent videos got }, where that's known.
 // Returns { day: [shownGain, rawGain, kind] } for the days that were changed.
 function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {}) {
@@ -387,9 +390,7 @@ function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {})
     const a = vals[k - 1], b = vals[k];
     raw.push(a != null && b != null && days[k] === shiftDay(days[k - 1], -1) ? b - a : null);
   }
-  const fixes = Object.fromEntries(Object.entries(before).filter(([d]) => d <= days[0]).sort());
-  let older = 0;                                              // views hidden before the history starts, and not back yet
-  for (const [shown, g] of Object.values(fixes)) older = Math.max(0, older + shown - g);
+  const fixes = {};
   const pos = raw.filter((g) => g != null && g >= 0).sort((x, y) => x - y);
   if (!pos.length) return fixes;
   const med = pos[Math.floor(pos.length / 2)];
@@ -404,10 +405,7 @@ function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {})
     const next = raw[k + 1], was = before[day];
     const quiet = day > knownSince ? ![0, 1, 2, 3, 4].some((n) => uploadDays.has(shiftDay(day, n))) : was?.[2] === 'relist';
     if (quiet && g > Math.max(8 * med, 50000) && next != null && next < 3 * med + 1000) { back = most; kind = 'relist'; }
-    else if (was?.[2] === 'back') {
-      const more = Math.max(0, Math.min(most, was[1] - was[0], back + older) - back);
-      back += more; older -= more;
-    }
+    else if (was?.[2] === 'back') back = Math.max(back, Math.min(most, was[1] - was[0]));
     if (back > 0) { hidden = Math.max(0, hidden - back); fixes[day] = [g - back, g, kind]; }
   });
   return fixes;
@@ -420,8 +418,6 @@ function videoGain(videos, old, today) {
   const was = new Map(old.videos.map((v) => [v[0], v[3]]));
   return Math.max(0, [...new Map(videos.map((v) => [v.v, v])).values()].reduce((sum, v) => sum + (was.has(v.v) ? v.views - was.get(v.v) : v.at > old.videosAt ? v.views : 0), 0));
 }
-// The same for three channels from before this was kept, worked out from the older v/ files (no longer needed from February 2027)
-const PAST_GAINS = {};
 
 // Snapshot from exactly N days ago, or the closest one up to 3 days older than that.
 function snapshotFor(history, today, n) {
@@ -430,32 +426,6 @@ function snapshotFor(history, today, n) {
     if (history.days[day]) return { day, snap: history.days[day] };
   }
   return null;
-}
-
-// ── Weekly history (kept forever, for long-range graphs) ──
-// history-weekly.json = { days: { "YYYY-MM-DD": { channelId: [subscribers, views] } } }, one day per week
-function loadWeekly(file, backupPath) {
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  // First run: one snapshot per week from earlier commits of the daily backup file
-  const weekly = { days: {} };
-  try {
-    const log = execSync(`git log --reverse --format=%H -- "${backupPath}"`, { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
-    let last = '';
-    for (const hash of log) {
-      let snap;
-      try { snap = JSON.parse(execSync(`git show ${hash}:"${backupPath}"`, { encoding: 'utf8', maxBuffer: 64e6 })); } catch { continue; }
-      if (!snap.updatedAt) continue;
-      const day = pacificDay(snap.updatedAt);
-      if (last && day < shiftDay(last, -7)) continue;     // keep one per 7 days
-      const d = {};
-      for (const c of snap.creators || []) if (c.channelId && c.subscribers != null) d[c.channelId] = [c.subscribers, c.totalViews ?? null];
-      if (Object.keys(d).length) { weekly.days[day] = d; last = day; }
-    }
-    console.log(`Seeded weekly history with ${Object.keys(weekly.days).length} week(s) from git backups`);
-  } catch (e) {
-    console.log('No git history for weekly seed:', e.message.split('\n')[0]);
-  }
-  return weekly;
 }
 
 // ── index.html: top 100, tiles and top movers ─────────────
@@ -611,6 +581,7 @@ async function main() {
     const st = {};
     for (const k of STAT_KEYS) st[k] = src[k] ?? null;
     if (st.uploadsCapped == null) st.uploadsCapped = false;
+    if (src.hiddenSince) st.hiddenSince = src.hiddenSince;
     return { raw, f: raw.mapValue.fields, c, st, old };
   };
   let entries = list.map(makeEntry);
@@ -660,13 +631,20 @@ async function main() {
   const today = pacificDay(now);
   let changes = [];
   let updated = 0, unchanged = 0, migrated = 0;
-  const failed = [];
+  const failed = [], forgotten = [], forgetIds = new Set();
+  // Numbers that couldn't be read again for 30 days are deleted: the stats, the picture, the profile and the history.
+  const forget = (e) => {
+    for (const k of STAT_KEYS) if (!['goneSince', 'goneChecks', 'addedAt'].includes(k)) e.st[k] = null;
+    e.st.uploadsCapped = false; e.forget = true; delete avatars[e.id]; forgotten.push(e.c.name);
+    if (e.id) forgetIds.add(e.id);
+  };
   for (const e of entries) {
     const s = e.id && stats[e.id];
     const { f, st, c } = e;
     if (e.id) f.channelId = strVal(e.id);
     if (!s) {
       failed.push(c.name);
+      if (st.fetchedAt && st.fetchedAt <= now - OLDEST) forget(e);
       // YouTube answered but doesn't know this channel (deleted, terminated or hidden), or its @handle no longer
       // exists. Shown as unavailable on the site after 2 nights in a row, so a one-off hiccup doesn't count.
       if (e.id || e.handle) {
@@ -680,6 +658,9 @@ async function main() {
       if ((st.goneChecks || 0) >= 2) changes.push({ day: today, channelId: e.id, kind: 'back', from: '', to: '', name: c.name });
       delete st.goneSince; delete st.goneChecks;
     }
+    // The owner hid the subscriber count: the last known number stays for as long as it may be kept
+    if (!s.hiddenSubs || st.subscribers == null) delete st.hiddenSince;
+    else if ((st.hiddenSince = st.hiddenSince || today) <= shiftDay(today, HISTORY_DAYS)) { forget(e); delete st.hiddenSince; }
     const sChg = s.subscribers != null && st.subscribers != null && st.subscribers !== s.subscribers;
     const vChg = s.totalViews != null && st.totalViews != null && st.totalViews !== s.totalViews;
     if (sChg || vChg) updated++; else unchanged++;
@@ -726,6 +707,7 @@ async function main() {
   console.log(`Stats changed for ${updated}, unchanged ${unchanged}, not found ${failed.length}`);
   if (failed.length) console.log('Not found:', failed.join(', '));
   const hiding = entries.filter((e) => stats[e.id]?.hiddenSubs);
+  if (forgotten.length) console.log(`Not read for ${HISTORY_DAYS} days, so the old numbers were deleted: ${forgotten.join(', ')}`);
   if (hiding.length) console.log(`Subscriber count hidden, last known number kept: ${hiding.map((e) => e.c.name).join(', ')}`);
   if (migrated) console.log(`Set the upload-status mode for ${migrated} creators (first run of automatic statuses)`);
   console.log(`Automatic changes: ${changes.filter((x) => x.kind === 'name').length} names, ${changes.filter((x) => x.kind === 'uploading').length} upload statuses`);
@@ -782,14 +764,15 @@ async function main() {
   let history = null, overview = null;
   if (process.env.HISTORY_PATH) {
     history = loadHistory(process.env.HISTORY_PATH, BACKUP_PATH || 'backups/tracker-data.json');
+    for (const day of Object.values(history.days)) for (const id of forgetIds) delete day[id];
     const snapToday = {};
     for (const e of entries) if (e.id && e.st.subscribers != null) snapToday[e.id] = [e.st.subscribers, e.st.totalViews];
-    const have = {};
+    const have = {}, bases = {};
     // A growth reset set from the site (✕ / ↺) is a day before which history is ignored for that
     // channel, so a one-off jump can't come back. Windows that would reach past it show "—".
     const resetDay = (f, key) => (f[key] && 'stringValue' in f[key] ? f[key].stringValue : '');
     for (const n of WINDOWS) {
-      const base = snapshotFor(history, today, n);
+      const base = bases[n] = snapshotFor(history, today, n);
       have[n] = !!base;
       for (const e of entries) {
         const cur = snapToday[e.id], old = base && e.id ? base.snap[e.id] : null;
@@ -819,7 +802,7 @@ async function main() {
     for (const e of entries) {
       if (!e.id) continue;
       const vals = hDays.map((d) => history.days[d][e.id]?.[1] ?? null);
-      const got = Object.fromEntries(Object.entries({ ...PAST_GAINS[e.id], ...known[e.id] }).filter(([d]) => d >= hDays[0]));
+      const got = Object.fromEntries(Object.entries(known[e.id] || {}).filter(([d]) => d >= hDays[0]));
       // (a second run on the same day: that day's numbers are the first one's)
       const tonight = !existing && profileDir && e.videos ? videoGain(e.videos, readJson(path.join(profileDir, e.id + '.json'), null), today) : 0;
       if (tonight) got[today] = tonight;
@@ -828,7 +811,7 @@ async function main() {
       allFixes[e.id] = fx; fixedChannels++;
       if (Object.keys(got).length) gained[e.id] = got;
       for (const n of WINDOWS) {
-        const base = snapshotFor(history, today, n);
+        const base = bases[n];
         if (!base || e.st[`viewGrowth${n}d`] == null) continue;
         let corr = 0;
         for (const [d, [shown, rawG]] of Object.entries(fx)) if (d > base.day && d <= today) corr += shown - rawG;
@@ -839,27 +822,17 @@ async function main() {
     console.log(`View clean-up: ${fixedChannels} channel(s) had unlisted / re-listed videos taken out`);
     console.log(`History: ${Object.keys(history.days).length} day(s). Growth available for: ${WINDOWS.filter((n) => have[n]).map((n) => n + 'd').join(', ') || 'none yet'}`);
 
-    // weekly snapshots, kept forever (graphs on the creator pages)
-    const WEEKLY_PATH = process.env.HISTORY_WEEKLY_PATH || path.join(path.dirname(process.env.HISTORY_PATH), 'history-weekly.json');
-    const weekly = loadWeekly(WEEKLY_PATH, BACKUP_PATH || 'backups/tracker-data.json');
-    const lastWeek = Object.keys(weekly.days).sort().pop();
-    if (!lastWeek || today >= shiftDay(lastWeek, -7)) weekly.days[today] = snapToday;
-    writeJson(WEEKLY_PATH, weekly);
-    console.log(`Weekly history: ${Object.keys(weekly.days).length} snapshot(s)`);
-
     // When each creator joined the tracker: the first snapshot it appears in (new ones: tonight).
     // Creators in the very first snapshot were there from the start, so they don't count as new.
-    const allDays = [...new Set([...Object.keys(weekly.days), ...Object.keys(history.days)])].sort();
-    const since = allDays[0] || today;
+    const since = hDays[0] || today;
     for (const e of entries) {
       if (!e.id || e.st.addedAt) continue;
-      e.st.addedAt = allDays.find((d) => (history.days[d] || weekly.days[d])?.[e.id]) || today;
+      e.st.addedAt = hDays.find((d) => history.days[d][e.id]) || today;
     }
     // Whole-tracker totals for the site's overview: gains in each window (the same corrected per-creator
     // numbers as the table), how many grew / shrank, and the same-length window before for comparison.
     const snapAt = (day) => {
       for (let k = 0; k <= 3; k++) { const d = shiftDay(day, k); if (history.days[d]) return { day: d, snap: history.days[d] }; }
-      for (let k = -3; k <= 3; k++) { const d = shiftDay(day, k); if (weekly.days[d]) return { day: d, snap: weekly.days[d] }; }
       return null;
     };
     const windows = {};
@@ -885,7 +858,7 @@ async function main() {
             for (const [d, [shown, rawG]] of Object.entries(allFixes[e.id] || {})) if (d > b2.day && d <= b1.day) pv += shown - rawG;
           }
         }
-        // The period before isn't always as long (it starts at a weekly snapshot, or a night was missed), so it's counted
+        // The period before isn't always as long (a night was missed), so it's counted
         // as if it were
         const len = (from, to) => (Date.parse(to) - Date.parse(from)) / 864e5, scale = len(b1.day, today) / len(b2.day, b1.day);
         w.prevSubs = Math.round(ps * scale); w.prevViews = Math.round(pv * scale);

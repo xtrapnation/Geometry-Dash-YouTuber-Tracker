@@ -50,6 +50,8 @@ export function detect(state, snapshot) {
   const now = observations(snapshot);
   const ranked = rankCreators(snapshot);
   let added = 0;
+  // the counts of channels that weren't read for 30 days (removed, or gone from YouTube) aren't kept
+  for (const [id, obs] of Object.entries(state.baseline)) if (!now[id] && obs.at <= Date.parse(snapshot.updatedAt) - 29 * 864e5) delete state.baseline[id];
   for (const [id, obs] of Object.entries(now)) {
     const prev = state.baseline[id];
     if (prev && prev.at >= obs.at) continue;

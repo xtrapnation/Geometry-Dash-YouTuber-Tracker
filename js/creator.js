@@ -80,7 +80,7 @@ $('#tbody').addEventListener('click', (e) => { const tr = !e.target.closest('[da
 
 /* ═══════════════ CREATOR PAGE ═══════════════ */
 // prof and hist: the creator's own file and the history in it (undefined while loading, null = none, { error } / { failed })
-const cr = { c: null, metric: 'v', range: '30', vtab: 'latest', prof: undefined, hist: undefined, banner: '' };
+const cr = { c: null, metric: 'v', range: '28', vtab: 'latest', prof: undefined, hist: undefined, banner: '' };
 const CR_METRICS = { v: 'views per day', s: 'subscribers per day', tv: 'total views', ts: 'total subscribers' };
 function statusText(c) {
   const auto = c.uploadingMode === 'auto' || (!c.uploadingMode && c.uploading !== 'no');
@@ -157,18 +157,8 @@ const fmtDate = (() => {
   const day = make({ day: 'numeric' }), dayAndYear = make({ day: 'numeric', year: 'numeric' }), month = make({ year: 'numeric' });
   return (t, withDay = true) => (!withDay ? month : new Date(t).getFullYear() !== new Date().getFullYear() ? dayAndYear : day).format(new Date(t));
 })();
-// value of a channel nearest to a date, from the daily and weekly snapshots (within `tol` days)
-function snapNear(h, id, t, tol) {
-  let best = null;
-  for (const src of [h.daily, h.weekly]) for (const d of Object.keys(src)) {
-    const v = src[d][id]; if (!v) continue;
-    const dt = Math.abs(dayMs(d) - t);
-    if (dt <= tol * 864e5 && (!best || dt < best.dt)) best = { dt, t: dayMs(d), v };
-  }
-  return best;
-}
 function firstSeen(h, id) {
-  const ds = [...Object.keys(h.weekly), ...Object.keys(h.daily)].filter((d) => (h.weekly[d] || h.daily[d])?.[id]).sort();
+  const ds = Object.keys(h.daily).filter((d) => h.daily[d][id]).sort();
   return ds[0] ? dayMs(ds[0]) : null;
 }
 // The snapshot the nightly job counts a 7 or 28 day gain from: that many days back, or up to 3 more after missed nights
@@ -177,11 +167,9 @@ function snapBefore(h, c, w) {
   for (let n = w; n <= w + 3; n++) { const v = h.daily[isoDay(day - n * 864e5)]?.[c.channelId]; if (v) return v; }
   return null;
 }
-// Growth over 7 / 28 / 90 / 365 days: gain, % and per day. 7d and 28d come from the nightly job (they
-// include its corrections); 90d and 1 year are worked out from the snapshots once there's enough history.
+// Growth over 7 and 28 days: gain, % and per day, from the nightly job (with its corrections).
 // h = undefined while the history is still loading.
 function growthTableHtml(c, h) {
-  const nowT = c.fetchedAt || Date.now();
   const none = '<td title="Not enough history yet"><span class="gv na">—</span><span class="gs">not yet</span></td>';
   const cell = (gain, base, days) => {
     if (gain == null) return none;
@@ -191,18 +179,14 @@ function growthTableHtml(c, h) {
     if (gain === 0) return '<td><span class="gv">0</span><span class="gs">no change</span></td>';
     return `<td title="${pctTxt ? pctTxt + ', ' : ''}about ${fmtG(Math.round(perDay))} a day"><span class="gv ${gain > 0 ? 'pos' : gain < 0 ? 'neg' : ''}">${fmtG(gain)}</span><span class="gs">${pctTxt ? `<span>${pctTxt}</span>` : ''}<span>${fmtG(Math.round(perDay))}/day</span></span></td>`;
   };
-  const row = (label, now, k, idx) => [label, ...[7, 28, 90, 365].map((w) => {
+  const row = (label, now, k, idx) => [label, ...[7, 28].map((w) => {
     // (the % is of the count at the start, as above the graph: a corrected view gain can't be taken off today's count for that)
-    if (w <= 28) { const g = c[`${k}${w}d`]; return cell(g, now != null && g != null ? (h && snapBefore(h, c, w)?.[idx]) ?? now - g : null, w); }
-    if (!h || now == null) return cell(null);
-    const b = snapNear(h, c.channelId, nowT - w * 864e5, w >= 365 ? 10 : 5);
-    if (!b || b.v[idx] == null || c[k + 'ResetDay'] > isoDay(b.t)) return cell(null);
-    return cell(now - b.v[idx] + (idx === 1 ? viewFixes(h.fixes[c.channelId], b.t, nowT) : 0), b.v[idx], Math.max(1, Math.round((nowT - b.t) / 864e5)));
+    const g = c[`${k}${w}d`]; return cell(g, now != null && g != null ? (h && snapBefore(h, c, w)?.[idx]) ?? now - g : null, w);
   })];
   const rows = [row('<span class="m-hide">Subscribers</span><span class="m-show">Subs</span>', c.subscribers, 'subGrowth', 0), row('Views', c.totalViews, 'viewGrowth', 1)];
   // only the periods there's a number for; none yet: no table
-  const cols = [1, 2, 3, 4].filter((i) => rows.some((r) => r[i] !== none));
-  return cols.length ? `<table><thead><tr><th scope="col"><span class="sr-only">Gained in</span></th>${cols.map((i) => `<th scope="col">${['7 days', '28 days', '90 days', '1 year'][i - 1]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td>${r[0]}</td>${cols.map((i) => r[i]).join('')}</tr>`).join('')}</tbody></table>` : '';
+  const cols = [1, 2].filter((i) => rows.some((r) => r[i] !== none));
+  return cols.length ? `<table><thead><tr><th scope="col"><span class="sr-only">Gained in</span></th>${cols.map((i) => `<th scope="col">${['7 days', '28 days'][i - 1]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td>${r[0]}</td>${cols.map((i) => r[i]).join('')}</tr>`).join('')}</tbody></table>` : '';
 }
 // [day, rank] for one creator, for each day they were measured.
 // The nightly job counts these for the creators' own files; only the full history files need counting here.
@@ -323,14 +307,13 @@ function renderCreatorChart() {
   segOn('#cr-metric', 'm', cr.metric);
   // fewer than three nights: no graph can be drawn, whichever button is pressed
   $('#dlg-creator .chart-box').classList.toggle('young', !!h && !h.failed && seriesFor(h, c, 'all').length < 3);
-  if (h && !h.failed) updateRangeButtons('#cr-range', h, cr.range, (r) => { cr.range = r; });
   segOn('#cr-range', 'r', cr.range);
   if (!c.channelId) { chartMessage(box, '<div class="chart-msg">The graph appears after this creator\'s first nightly update.</div>'); around('', '', ''); return; }
   if (!h) {
     chartMessage(box, CHART_LOADING);
-    // (as long as the real text will be: with less history than twice the range there's nothing, or no number, to compare with)
-    const N = Number(cr.range) || 0, had = (Date.now() - Date.parse(CONFIG.historyStart)) / 864e5 - 1;
-    around(crHold(`+100K ${unit} ${had < N ? 'since Nov 26' : 'in the last 30 days'} (+1.0%) · about +10K a day${!N || had < N ? '' : had < 2 * N ? ` · the ${N} days before aren't tracked yet` : ` · ▲ 10% vs the ${N} days before`}`), '', total ? '' : crHold(`<i></i>Best day: Nov 26, +100K ${unit}`));
+    // (as long as the real text will be: only 7 days have a stretch before them to compare with)
+    const N = Number(cr.range) || 0, had = (dayMs(pacificDay(state.statsAt || Date.now())) - dayMs(CONFIG.historyStart)) / 864e5, gain = c[`${i === 1 ? 'sub' : 'view'}Growth${N}d`] ?? 1e5;
+    around(crHold(`${fmtG(gain)} ${unit} ${had < N ? 'since Nov 26' : `in the last ${N} days`} (+1.0%) · about ${fmtG(Math.round(gain / (N || 1)))} a day${N > 14 || had < N ? '' : had < 2 * N ? ` · the ${N} days before aren't tracked yet` : ` · ▲ 10% vs the ${N} days before`}`), '', total ? '' : crHold(`<i></i>Best day: Nov 26, +100K ${unit}`));
     return;
   }
   if (h.failed) { chartMessage(box, chartErrorHtml(h.failed)); around('', '', ''); return; }
@@ -383,11 +366,11 @@ const CMP_COLORS = ['var(--accent)', 'var(--gold)', 'var(--rose)', 'var(--green)
 const CMP_METRICS = { vd: 'views per day', sd: 'subscribers per day', v: 'total views', s: 'total subscribers' };
 // missing: creators in a compare link who aren't in the list yet ({ key, at: their place in the link }). Someone who was
 // added since last night only comes with the live list, so until the list is complete they stay in the address.
-const cmp = { list: [], missing: [], metric: 'vd', range: '30' };
-// opts from the link (#compare=A,B?m=sd&r=90); anything missing keeps its current value
+const cmp = { list: [], missing: [], metric: 'vd', range: '28' };
+// opts from the link (#compare=A,B?m=sd&r=7); anything missing keeps its current value (older links can say 30, 90 or all)
 function openCompare(keys = [], push = true, opts = {}) {
   if (Object.hasOwn(CMP_METRICS, opts.m)) cmp.metric = opts.m;
-  if (Object.hasOwn(RANGE_NAMES, opts.r)) cmp.range = opts.r;
+  if (opts.r) cmp.range = Object.hasOwn(RANGE_NAMES, opts.r) ? opts.r : '28';
   keys = [...new Set(keys)];
   cmp.list = [...new Set(keys.map(findCreator).filter(Boolean))].slice(0, 4);
   const lost = keys.map((key, at) => ({ key, at })).filter((x) => !findCreator(x.key));
@@ -478,7 +461,6 @@ async function renderCompareChart() {
     if (keys() !== asked || state.view !== 'compare') return;       // other creators were picked, or another tab
     if (h.failed) { chartMessage(box, chartErrorHtml(h.failed)); return; }
   }
-  updateRangeButtons('#cmp-range', h, cmp.range, (r) => { cmp.range = r; segOn('#cmp-range', 'r', r); if (!$('#dlg-creator').open) setHash(viewHash()); });
   if (!chartChanged(box, [cmp.list.map((c) => [creatorKey(c), c.name, c.subscribers, c.totalViews, c.fetchedAt]), cmp.metric, cmp.range])) return;
   const i = cmp.metric[0] === 's' ? 1 : 2, perDay = cmp.metric.length > 1;
   const unit = i === 1 ? 'subscribers' : 'views', label = `${cmp.list.map((c) => c.name).join(' and ')}: ${CMP_METRICS[cmp.metric]}, ${RANGE_NAMES[cmp.range]}`;
@@ -605,7 +587,7 @@ function creatorLeft() {
 addEventListener('popstate', () => { if (leavingCreator) creatorLeft(); });
 
 const VIEWS = ['creators', 'rankings', 'uploads', 'compare', 'milestones', 'favourites'];
-// What an address means: "rankings?l=pct&k=views&w=7" → { view, opts }, "compare=A,B?m=sd&r=90" → { view, keys, opts }, "c=A" → { creator }.
+// What an address means: "rankings?l=pct&k=views&w=7" → { view, opts }, "compare=A,B?m=sd&r=7" → { view, keys, opts }, "c=A" → { creator }.
 // view is null for a tab that doesn't exist. A link that got damaged on the way (a stray %) is read as it is.
 const plainHash = (h) => { try { return decodeURIComponent(h); } catch (e) { return h; } };
 function readHash(hash) {

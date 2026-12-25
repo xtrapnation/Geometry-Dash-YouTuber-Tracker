@@ -12,8 +12,7 @@ const CONFIG = {
   backupUrl: 'backups/tracker-data.json',    // the same list in full, committed daily by the GitHub Action (the fallback, and what the owner tools use)
   avatarsUrl: 'backups/avatars.json',        // channelId → avatar, kept out of Firestore to stay under its 1 MB limit
   // Graphs use the creator's own small file (v/<channel id>.json). These hold everyone's history and are only the fallback:
-  historyUrl: 'backups/history.json',        // daily subs/views, last 35 days
-  weeklyUrl: 'backups/history-weekly.json',  // one snapshot a week, all time
+  historyUrl: 'backups/history.json',        // daily subs/views, last 30 nights
   fixesUrl: 'backups/view-fixes.json',       // days where unlisted / re-listed videos were taken out of view gains
   highlightsUrl: 'backups/highlights.json',  // top uploads this week + biggest days
   candidatesUrl: 'backups/candidates.json',  // channels the nightly search found, for the owner to review
@@ -49,7 +48,7 @@ const YT = 'https://www.googleapis.com/youtube/v3';
 
 // Newest first. The header button shows the first version. date = when it went live (YYYY-MM-DD), shown in the "What's new" list.
 const UPDATES = [
-  { version: '1.7', date: '2026-12-25', text: 'Top uploads shows big pictures, and a creator opens with the graph and their videos first. Compare and Favourites suggest creators to start with. Search copes with typing mistakes. On phones the search box comes first and all filters are behind one button. Every creator page has a graph, and there is a button to the Gorilla Tag tracker.' },
+  { version: '1.7', date: '2026-12-25', text: 'Top uploads shows big pictures, and a creator opens with the graph and their videos first. Compare and Favourites suggest creators to start with. Search copes with typing mistakes. On phones the search box comes first and all filters are behind one button. Every creator page has a graph, and there is a button to the Gorilla Tag tracker. Graphs show the last 7 or 28 days.' },
   { version: '1.6', date: '2026-12-23', text: 'The tracker moved to channelranks.com, and Gorilla Tag has its own tracker there. Old links still work. Favourites are saved in your browser per address, so please add yours again. Loads much faster, works better on phones and with a keyboard, and the Back button closes a creator instead of leaving the site. Search also finds @handles and names in fancy letters. New pages with the most subscribed Geometry Dash YouTubers in English and Spanish, and one with every creator. The logo leads to the front page, which searches both games.' },
   { version: '1.5', date: '2026-12-15', text: 'Tabs for Creators, Rankings, Top uploads, Compare, Milestones and Favourites, compact rows, and links that keep every setting. Now tracking 2,000+ Geometry Dash YouTubers (1,000+ added). Creator pages with graphs, banners and recent videos, compare creators, favourites, stats & rankings, top uploads, shareable links and CSV export. Names and upload status now update automatically.' },
   { version: '1.4', date: '2026-11-27', text: 'Full redesign, stats now update automatically every day, much faster loading.' },

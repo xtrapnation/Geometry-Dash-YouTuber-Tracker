@@ -81,6 +81,7 @@ async function loadLiveVersion() {
 function loadLocal() {
   try {
     const raw = JSON.parse(localStorage.getItem(CONFIG.localKey));
+    if (raw?.statsAt && Date.now() - raw.statsAt > 29 * 864e5) { localStorage.removeItem(CONFIG.localKey); return null; }     // YouTube's numbers aren't kept longer than 30 days
     const creators = raw?.list ? GDPack.unpack(raw.list, raw.pics) : Array.isArray(raw) ? raw : raw?.creators;   // (the last two: copies saved before v1.6)
     if (!Array.isArray(creators) || !creators.some((c) => c.subscribers != null)) return null;   // (one without any stats is no use)
     // (copies in the old format have every picture, from the same night as their stats)

@@ -50,19 +50,19 @@
     if (m) get('v/' + m[1] + '.json', 'high');
   })();
 </script>
-<link rel="stylesheet" href="css/site.css?v=1.9.9">
-<script defer src="js/core.js?v=1.9.9"></script>
-<script defer src="js/pack.js?v=1.9.9"></script>
-<script defer src="js/milestones.js?v=1.9.9"></script>
-<script defer src="js/data.js?v=1.9.9"></script>
-<script defer src="js/overview.js?v=1.9.9"></script>
-<script defer src="js/list.js?v=1.9.9"></script>
-<script defer src="js/charts.js?v=1.9.9"></script>
-<script defer src="js/creator.js?v=1.9.9"></script>
-<script defer src="js/milestones-page.js?v=1.9.9"></script>
-<script defer src="js/public.js?v=1.9.9"></script>
-<script defer src="js/visits.js?v=1.9.9"></script>
-<script defer src="js/app.js?v=1.9.9"></script>
+<link rel="stylesheet" href="css/site.css?v=1.10.0">
+<script defer src="js/core.js?v=1.10.0"></script>
+<script defer src="js/pack.js?v=1.10.0"></script>
+<script defer src="js/milestones.js?v=1.10.0"></script>
+<script defer src="js/data.js?v=1.10.0"></script>
+<script defer src="js/overview.js?v=1.10.0"></script>
+<script defer src="js/list.js?v=1.10.0"></script>
+<script defer src="js/charts.js?v=1.10.0"></script>
+<script defer src="js/creator.js?v=1.10.0"></script>
+<script defer src="js/milestones-page.js?v=1.10.0"></script>
+<script defer src="js/public.js?v=1.10.0"></script>
+<script defer src="js/visits.js?v=1.10.0"></script>
+<script defer src="js/app.js?v=1.10.0"></script>
 <script>/* This waits for the stylesheet. From there the browser shows the page while it is still reading it; without this line it works through
    all of it first, and a phone shows nothing for about a second longer. */</script>
 </head>
@@ -345,7 +345,7 @@
     <div class="chart-box">
       <div class="chart-bar">
         <div class="seg" id="cmp-metric" role="group" aria-label="What the graph shows"><button class="on" data-m="vd" aria-pressed="true">Views per day</button><button data-m="sd" aria-pressed="false">Subs per day</button><button data-m="v" aria-pressed="false">Total views</button><button data-m="s" aria-pressed="false">Total subs</button></div>
-        <div class="seg range-seg" id="cmp-range" role="group" aria-label="Time range"><button data-r="7" aria-pressed="false">7d</button><button class="on" data-r="30" aria-pressed="true">30d</button><button data-r="90" aria-pressed="false">90d</button><button data-r="180" aria-pressed="false">6m</button><button data-r="365" aria-pressed="false">1y</button><button data-r="all" aria-pressed="false">All</button></div>
+        <div class="seg range-seg" id="cmp-range" role="group" aria-label="Time range"><button data-r="7" aria-pressed="false">7d</button><button class="on" data-r="28" aria-pressed="true">28d</button></div>
       </div>
       <div class="chart" id="cmp-chart"><div class="chart-msg">Pick two or more creators to compare.</div></div>
       <div class="chart-key" id="cmp-key"></div>
@@ -479,7 +479,7 @@
     <div class="chart-box">
       <div class="chart-bar">
         <div class="seg" id="cr-metric" role="group" aria-label="What the graph shows"><button class="on" data-m="v" aria-pressed="true">Views per day</button><button data-m="s" aria-pressed="false">Subs per day</button><button data-m="tv" aria-pressed="false">Total views</button><button data-m="ts" aria-pressed="false">Total subs</button></div>
-        <div class="seg range-seg" id="cr-range" role="group" aria-label="Time range"><button data-r="7" aria-pressed="false">7d</button><button class="on" data-r="30" aria-pressed="true">30d</button><button data-r="90" aria-pressed="false">90d</button><button data-r="180" aria-pressed="false">6m</button><button data-r="365" aria-pressed="false">1y</button><button data-r="all" aria-pressed="false">All</button></div>
+        <div class="seg range-seg" id="cr-range" role="group" aria-label="Time range"><button data-r="7" aria-pressed="false">7d</button><button class="on" data-r="28" aria-pressed="true">28d</button></div>
       </div>
       <div class="chart-sum" id="cr-sum"></div>
       <div class="chart" id="cr-chart"><div class="chart-msg">Loading graph…</div></div>

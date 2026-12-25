@@ -134,7 +134,7 @@ function loadMilestones() {
     msFile = false;
   }));
 }
-// Every milestone passed, newest first: from that file ({ since, events }), or worked out from the history ({ daily, weekly })
+// Every milestone passed, newest first: from that file ({ since, events }), or worked out from the history ({ daily })
 function passedMilestones(from) {
   const events = [], known = new Map();
   for (const [id, m, day] of from.events || []) { if (!known.has(id)) known.set(id, []); known.get(id).push([m, dayMs(day)]); }
@@ -149,7 +149,7 @@ function passedMilestones(from) {
     }
   }
   events.sort((a, b) => b.t - a.t || b.m - a.m);
-  return { events, since: from.events ? from.since : Object.keys(from.weekly).sort()[0] || Object.keys(from.daily).sort()[0] || null };
+  return { events, since: from.events ? from.since : Object.keys(from.daily).sort()[0] || null };
 }
 let msRecentCache = null;
 async function renderRecentMilestones() {
@@ -161,15 +161,15 @@ async function renderRecentMilestones() {
   if (from.failed) { setHtml(note, ''); setHtml(box, `<div class="empty-note">Couldn't load the history. ${esc(loadErrorText(from.failed))} <button type="button" class="btn sm" data-ms-retry>Try again</button></div>`); return; }
   if (msRecentCache?.v !== dataVersion || msRecentCache.from !== from) msRecentCache = { v: dataVersion, from, ...passedMilestones(from) };
   const list = msRecentCache.events.filter((e) => e.m >= ms.min).slice(0, 100);
-  const since = msRecentCache.since ? dayText(msRecentCache.since) : null;
-  setHtml(note, `Milestones passed since the tracker's history began${since ? ` (${since})` : ''}, newest first. The date is the first nightly snapshot at or above the milestone.`);
+  const { since } = msRecentCache, all = !since || since <= CONFIG.historyStart;     // the history: all of it so far, or its last 30 nights
+  setHtml(note, `Milestones passed ${all ? `since the tracker's history began${since ? ` (${dayText(since)})` : ''}` : 'in the last 30 days'}, newest first. The date is the first nightly snapshot at or above the milestone.`);
   setHtml(box, list.length ? `<div class="ms-row ms-rec ms-headrow" aria-hidden="true"><span>Creator</span><span>Milestone</span><span>First recorded</span><span>Now</span><span></span></div>`
     + list.map(({ c, m, t }) => `<div class="ms-row ms-rec">${msWho(c, c.type === 'shorts' ? 'Shorts' : 'Longform')}
       <span class="ms-next">${msPill(m)}</span>
       <span class="ms-date" data-label="First recorded">${dayText(isoDay(t))}</span>
       <span class="ms-now" data-label="Now">${fmtSubs(c.subscribers)}</span>
       <button type="button" class="btn sm ms-share" data-ms-share="${esc(creatorKey(c))}" data-m="${m}" aria-label="Share ${esc(c.name)} reaching ${fmtN(m)}">Share</button></div>`).join('')
-    : '<div class="empty-note">No milestones passed in the tracked history yet.</div>');
+    : '<div class="empty-note">No milestones passed in the last 30 days.</div>');
 }
 async function shareMilestone(key, m) {
   const c = findCreator(key); if (!c) return;

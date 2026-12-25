@@ -8,7 +8,7 @@
 //   data/front.json        for the front page of channelranks.com (its own repository): the ten biggest creators, the
 //                          newest milestones and this week's most watched longform videos
 //   data/names.json        for the search box there: every creator's name, page and subscribers, in the order of the ranks
-//   v/<channel id>.json    "history": that creator's own daily and weekly numbers and rank (graphs, growth table)
+//   v/<channel id>.json    "history": that creator's own daily numbers and rank (graphs, growth table)
 //
 // scripts/update-stats.mjs calls this every night. If something goes wrong the packed list is deleted instead of
 // left out of date: the site then uses backups/tracker-data.json, just slower.
@@ -36,11 +36,10 @@ function writeFile(file, data) {
   return Buffer.byteLength(json);
 }
 
-// { daily, weekly, fixes } from the nightly history files in backups/
+// { daily, fixes } from the nightly history files in backups/
 export function readHistory(dir) {
   const h = {
     daily: readJson(path.join(dir, 'history.json'), {}).days || {},
-    weekly: readJson(path.join(dir, 'history-weekly.json'), {}).days || {},
     fixes: readJson(path.join(dir, 'view-fixes.json'), {}).fixes || {},
   };
   // without it every creator would get an empty graph; better to leave the files alone (the site has a fallback)
@@ -49,12 +48,12 @@ export function readHistory(dir) {
 }
 
 // Every creator's own history: Map of channel id →
-//   { since, from, subs: [], views: [], rank: [], weekly: [[day, subs, views]], fixes }
-// since = the first day of the tracker's history; the lists have one entry per day from `from` to the newest night
-// (null where there's no number); weekly = the weekly snapshots from before the daily ones begin.
-export function creatorHistories(creators, { daily, weekly, fixes }) {
-  const days = Object.keys(daily).sort(), weeks = Object.keys(weekly).sort();
-  const from = days[0] || null, since = [days[0], weeks[0]].filter(Boolean).sort()[0] || null;
+//   { since, from, subs: [], views: [], rank: [], weekly: [], fixes }
+// from (and since) = the first night in the history; the lists have one entry per day from there to the newest night
+// (null where there's no number). weekly is always empty: pages opened before 26 December 2026 still ask for it.
+export function creatorHistories(creators, { daily, fixes }) {
+  const days = Object.keys(daily).sort();
+  const from = days[0] || null, since = from;
   const pos = new Map();   // day → its place in the lists
   if (from) for (let t = Date.parse(from + 'T00:00:00Z'), end = Date.parse(days[days.length - 1] + 'T00:00:00Z'); t <= end; t += 864e5) pos.set(new Date(t).toISOString().slice(0, 10), pos.size);
 
@@ -78,7 +77,7 @@ export function creatorHistories(creators, { daily, weekly, fixes }) {
       subs[i] = x[0]; views[i] = x[1] ?? null;
       if (x[0] != null) rank[i] = ranks[k].get(id) ?? null;
     });
-    const h = { since, from, subs, views, rank, weekly: weeks.filter((d) => (!from || d < from) && weekly[d][id]).map((d) => [d, ...weekly[d][id]]) };
+    const h = { since, from, subs, views, rank, weekly: [] };
     if (fixes[id]) h.fixes = fixes[id];
     out.set(id, h);
   }
@@ -87,11 +86,12 @@ export function creatorHistories(creators, { daily, weekly, fixes }) {
 
 // The newest milestones, newest first: [[channel id, milestone, day], …]. Only a new highest count can pass one, so
 // dipping under and back over doesn't count twice. Keeps enough for the list with all sizes and the 50K+ list.
-// before: the events in last night's file. The daily history only goes back 35 days, and after that there's one snapshot
-// a week: worked out again from those, a milestone would get a later day or disappear. So one that was found keeps its day.
-export function recentMilestones(creators, { daily, weekly }, before = [], keep = 150) {
-  const days = Object.keys(daily).sort(), weeks = Object.keys(weekly).sort();
-  const nights = [...weeks.filter((d) => !days.length || d < days[0]).map((d) => [d, weekly[d]]), ...days.map((d) => [d, daily[d]])];
+// before: the events in last night's file. One that was found keeps its day. After 30 days, when the history doesn't go back to
+// it any more, it leaves the list.
+export function recentMilestones(creators, { daily }, before = [], keep = 150) {
+  const days = Object.keys(daily).sort();
+  before = before.filter((e) => !days.length || e[2] >= days[0]);
+  const nights = days.map((d) => [d, daily[d]]);
   const events = [], found = new Map();       // channel id → milestone → day
   // (a full list: the ones that fell off its end can't come back a few days later than they were)
   const full = before.length >= keep ? before.reduce((d, e) => (e[2] < d ? e[2] : d), '9999') : '', end = full && new Date(Date.parse(full) + 7 * 864e5).toISOString().slice(0, 10);
@@ -111,7 +111,7 @@ export function recentMilestones(creators, { daily, weekly }, before = [], keep 
   }
   events.sort((a, b) => (a[2] === b[2] ? b[1] - a[1] : a[2] < b[2] ? 1 : -1));
   const big = new Set(events.filter((e) => GDMilestones.announceable(e[1])).slice(0, keep));
-  return { since: weeks[0] || days[0] || null, events: events.filter((e, i) => i < keep || big.has(e)) };
+  return { since: days[0] || null, events: events.filter((e, i) => i < keep || big.has(e)) };
 }
 
 // The @handle a channel has now, where the link on the list doesn't have it (it changed, or the link goes by the channel's

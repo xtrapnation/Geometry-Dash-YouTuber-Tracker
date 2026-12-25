@@ -332,7 +332,9 @@ async function main() {
   for (const s of [...open.values()]) if (now - Date.parse(s.at) > 14 * DAY) cantAdd(s, "couldn't be checked for 14 days");
   if (open.size) console.log(`${open.size} suggestions couldn't be checked tonight and stay for the next night`);
 
-  const candidates = [...keep.values()].filter((c) => !tracked.has(c.channelId || c.key)).sort((a, b) => (b.subs || 0) - (a.subs || 0));
+  // (YouTube's numbers aren't kept for more than 30 days: one that couldn't be checked again for that long leaves the list)
+  const fresh = (x) => !x.checkedAt || now - Date.parse(x.checkedAt) < 30 * DAY;
+  const candidates = [...keep.values()].filter((c) => !tracked.has(c.channelId || c.key) && fresh(c)).sort((a, b) => (b.subs || 0) - (a.subs || 0));
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify({ updatedAt: new Date(now).toISOString(), lastSearchAt: doSearch ? new Date(now).toISOString() : prev.lastSearchAt || null, candidates }) + '\n');
   console.log(`Wrote ${candidates.length} candidates to ${OUT}`);
@@ -360,8 +362,14 @@ async function main() {
         nonGd: r.nonGd || [], sample: r.sample || [], checkedAt: new Date(now).toISOString() });
     }
   }
-  fs.writeFileSync(DRIFT, JSON.stringify({ updatedAt: new Date(now).toISOString(), flagged: [...flagged.values()] }) + '\n');
+  fs.writeFileSync(DRIFT, JSON.stringify({ updatedAt: new Date(now).toISOString(), flagged: [...flagged.values()].filter(fresh) }) + '\n');
   console.log(`Drift check: ${driftChecked} tracked channels rechecked, ${flagged.size} flagged as maybe not GD any more`);
+
+  // Who was looked at for the first list of a new tracker (scripts/import.mjs): after 30 days only that and the answer, no numbers
+  try {
+    const file = path.join(path.dirname(OUT), 'import-report.json'), r = JSON.parse(fs.readFileSync(file, 'utf8')), at = ['id', 'name', 'result'].map((k) => r.columns.indexOf(k));
+    if (r.columns.length > 3 && now - Date.parse(r.at) > 29 * DAY) fs.writeFileSync(file, JSON.stringify({ ...r, columns: at.map((i) => r.columns[i]), rows: r.rows.map((x) => at.map((i) => x[i])) }) + '\n');
+  } catch { /* this tracker has none */ }
 
   // 4. processed suggestions are now in the candidates file → remove them from Firestore
   if (DRY_RUN) return;
