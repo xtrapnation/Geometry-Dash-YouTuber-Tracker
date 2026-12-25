@@ -107,15 +107,16 @@ function showWholeGroup(btn) {
 function upcomingRow(x) {
   const { c, subs, next, left, step, pct, days, soon, known } = x, eta = etaText(days, soon, known);
   const approx = step > 1 ? `<span title="YouTube rounds counts, so this can be off by up to ${fmtN(step)}">~</span>` : '';
-  return `<div class="ms-row">${msWho(c, `${fmtSubs(subs)} subscribers`)}
+  // (phones: "9.99K · ~10 to go" under the name, and the date or "not growing" under the milestone)
+  return `<div class="ms-row">${msWho(c, `${fmtSubs(subs)}<span class="ms-long"> subscribers</span><span class="ms-short"> · ${step > 1 ? '~' : ''}${left.toLocaleString()} to go</span>`)}
     <span class="ms-next">${msPill(next)}</span>
     <span class="ms-left" data-label="Remaining"><span>${approx}${left.toLocaleString()}</span></span>
     <span class="ms-prog" data-label="Progress"><span class="ms-bar-track"><i style="width:${Math.min(100, Math.max(2, pct * 100)).toFixed(1)}%"></i></span><span class="ms-pct">${Math.floor(pct * 100)}%</span></span>
-    <span class="ms-eta" data-label="Estimate"${soon ? ' title="YouTube rounds counts down, so the real count may already be closer"' : ''}><span><b>${eta.main}</b><small>${eta.sub}</small></span></span></div>`;
+    <span class="ms-eta${days == null ? ' none' : ''}" data-label="Estimate"${soon ? ' title="YouTube rounds counts down, so the real count may already be closer"' : ''}><span><b>${eta.main}</b><small>${eta.sub}</small></span></span></div>`;
 }
 function predictionRow(x) {
   const { c, subs, next, days, rate, soon } = x, eta = etaText(days, soon), perDay = Math.round(rate.perDay);
-  return `<div class="ms-row ms-pred">${msWho(c, `${fmtSubs(subs)} now · ${perDay ? '+' + fmtN(perDay) : 'less than 1'}/day (${rate.basis} average)`)}
+  return `<div class="ms-row ms-pred">${msWho(c, `${fmtSubs(subs)}<span class="ms-long"> now</span> · ${perDay ? '+' + fmtN(perDay) : 'less than 1'}/day<span class="ms-long"> (${rate.basis} average)</span>`)}
     <span class="ms-next">${msPill(next)}</span>
     <span class="ms-eta"><span><b>${eta.main}</b><small>${eta.sub}</small></span></span></div>`;
 }
@@ -164,12 +165,12 @@ async function renderRecentMilestones() {
   const { since } = msRecentCache, all = !since || since <= CONFIG.historyStart;     // the history: all of it so far, or its last 30 nights
   setHtml(note, `Milestones passed ${all ? `since the tracker's history began${since ? ` (${dayText(since)})` : ''}` : 'in the last 30 days'}, newest first. The date is the first nightly snapshot at or above the milestone.`);
   setHtml(box, list.length ? `<div class="ms-row ms-rec ms-headrow" aria-hidden="true"><span>Creator</span><span>Milestone</span><span>First recorded</span><span>Now</span><span></span></div>`
-    + list.map(({ c, m, t }) => `<div class="ms-row ms-rec">${msWho(c, c.type === 'shorts' ? 'Shorts' : 'Longform')}
+    + list.map(({ c, m, t }) => `<div class="ms-row ms-rec">${msWho(c, `${c.type === 'shorts' ? 'Shorts' : 'Longform'}<span class="ms-short"> · ${dayText(isoDay(t))}</span>`)}
       <span class="ms-next">${msPill(m)}</span>
       <span class="ms-date" data-label="First recorded">${dayText(isoDay(t))}</span>
       <span class="ms-now" data-label="Now">${fmtSubs(c.subscribers)}</span>
-      <button type="button" class="btn sm ms-share" data-ms-share="${esc(creatorKey(c))}" data-m="${m}" aria-label="Share ${esc(c.name)} reaching ${fmtN(m)}">Share</button></div>`).join('')
-    : '<div class="empty-note">No milestones passed in the last 30 days.</div>');
+      <button type="button" class="btn sm ms-share" data-ms-share="${esc(creatorKey(c))}" data-m="${m}" aria-label="Share ${esc(c.name)} reaching ${fmtN(m)}"><span class="ms-long">Share</span><svg class="ms-short" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg></button></div>`).join('')
+    : `<div class="empty-note">${all ? 'Nobody has passed one yet since then.' : 'No milestones passed in the last 30 days.'}</div>`);
 }
 async function shareMilestone(key, m) {
   const c = findCreator(key); if (!c) return;

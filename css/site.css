@@ -1186,31 +1186,33 @@ a.up-title:hover { color: var(--accent); }
 @media (max-width: 760px) {
   .ms-sort { margin-left: 0; }
   .ms-headrow { display: none; }
-  /* creator on top, then the numbers in a row underneath */
-  .ms-row, .ms-rec, .ms-pred { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 10px 2px; }
-  .ms-row .ms-who { grid-column: 1; }
+  /* one compact row: the creator, on the right the milestone with its date under it, and how far along as a thin line below */
+  .ms-row, .ms-rec, .ms-pred { grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 10px 2px; }
+  .ms-row .ms-who { grid-column: 1; grid-row: 1 / 3; }
   .ms-row .ms-next { grid-column: 2; grid-row: 1; }
-  .ms-row > [data-label] { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; text-align: left; font-size: 12.5px; }
+  .ms-row .ms-eta { grid-column: 2; grid-row: 2; }
+  .ms-row .ms-eta b { font-size: 12px; font-weight: 600; }
+  .ms-row .ms-eta small, .ms-row > :is(.ms-left, .ms-date, .ms-now), .ms-pct, .ms-eta.none b { display: none; }
+  .ms-row .ms-eta.none small { display: inline; }
+  .ms-row > .ms-prog { grid-column: 1 / -1; margin-top: 7px; }
+  .ms-prog .ms-bar-track { height: 3px; }
   .ms-headrow + .ms-row::before { content: none; }
-  .ms-row > [data-label]::before { content: attr(data-label); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-right: 12px; }
-  .ms-row > .ms-prog::before { flex: none; }
-  .ms-row .ms-eta > span { flex-direction: row; gap: 8px; align-items: baseline; }
-  .ms-pred .ms-eta { grid-column: 1 / -1; text-align: left; padding-left: 50px; }
-  .ms-prog { gap: 10px; }
-  .ms-prog .ms-bar-track { margin-left: auto; max-width: 60%; }
   #ms-tabs { display: flex; width: 100%; }
   #ms-tabs button { flex: 1; white-space: nowrap; padding: 0 8px; }
   .ms-long { display: none; } .ms-short { display: inline; }
-  .ms-rec .ms-share { grid-column: 1 / -1; justify-self: stretch; }
-  .ms-pred .ms-nm small { white-space: normal; }
+  .ms-rec { grid-template-columns: minmax(0, 1fr) auto 36px; }
+  .ms-rec > .ms-next { grid-row: 1 / 3; }
+  .ms-rec .ms-share { position: relative; grid-column: 3; grid-row: 1 / 3; width: 36px; height: 36px; padding: 0; }
+  .ms-rec .ms-share::after { content: ''; position: absolute; inset: -5px; }  /* (a thumb needs a bit more than you see) */
   .ms-rank { min-width: 40px; }
+  @media (max-width: 350px) { .ms-nm small { white-space: normal; } .ms-who { gap: 6px; } .ms-rank { min-width: 36px; } }  /* two lines rather than half of it */
 }
 
 /* Compare */
 /* no dates to show yet: the list goes without that column */
 .no-eta .ms-row:not(.ms-rec, .ms-pred) { grid-template-columns: minmax(0, 1fr) 84px 110px minmax(120px, 190px); }
 .no-eta .ms-row:not(.ms-rec, .ms-pred) > :nth-child(5) { display: none; }
-@media (max-width: 760px) { .no-eta .ms-row:not(.ms-rec, .ms-pred) { grid-template-columns: minmax(0, 1fr) auto; } }
+@media (max-width: 760px) { .no-eta .ms-row:not(.ms-rec, .ms-pred) { grid-template-columns: minmax(0, 1fr) auto; } .no-eta .ms-row:not(.ms-rec, .ms-pred) .ms-next { grid-row: 1 / 3; } }
 .cmp-pick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .cmp-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .cmp-chips:empty { display: none; }
