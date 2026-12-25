@@ -107,15 +107,16 @@ const bigAvatarHtml = (c) => (c.avatar
 function openCreator(key, push = true) {
   const c = findCreator(key);
   if (!c) return false;
-  const d = $('#dlg-creator');
+  const d = $('#dlg-creator'), wasOpen = d.open;
   if (push) addCreatorStep(c);
-  trackVisit('creator', c.channelId);
+  if (push || !wasOpen) trackVisit('creator', c.channelId);      // (Back and Forward between two that were opened: not once more)
   cr.c = c; cr.prof = profileNow(c); cr.hist = c.channelId ? historyNow([c]) : null;
   crDrawn.clear();
   drawCreator(c);
   if (!d.open) { crOpenedAt = performance.now(); d.showModal(); }
   drawCreatorFile(c);
   d.scrollTop = 0;             // it would start where the creator before was scrolled to
+  if (wasOpen) $('#cr-id').focus({ preventScroll: true });    // the link that was pressed is gone: carry on at the new name
   fillProfile(c);
   return true;
 }
@@ -146,7 +147,34 @@ function drawCreator(c) {
     ['Per new video', fmtN(c.medianViews), [typical]],
     ['Videos', c.videoCount == null ? '—' : c.videoCount.toLocaleString(), [`<b>${c.uploads7d ?? '—'}</b> this week`, ...(c.lastUploadAt ? [`last upload ${timeAgo(c.lastUploadAt)}`] : [])]],
   ].map(([l, v, sub]) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub.map((x) => `<span>${x}</span>`).join('')}</div></div>`).join(''));
+  crPut('#cr-next', nextMilestoneHtml(c));
   crPut('#cr-weeks', weeksHtml(c));
+  crPut('#cr-similar', similarHtml(c));
+}
+// Their next milestone and when that could be, as on the Milestones tab (msInfo in milestones-page.js)
+function nextMilestoneHtml(c) {
+  const m = !isGone(c) && c.subscribers >= 1000 && msInfo(c); if (!m) return '';
+  const when = m.days == null ? '' : m.days > 730 ? '2+ years' : `~${fmtDate(Date.now() + m.days * 864e5, m.days <= 60)}`;
+  return `<div class="cr-next"><span>Next milestone <b>${fmtN(m.next)}</b></span><span class="ms-bar-track" aria-hidden="true"><i style="width:${Math.min(100, Math.max(2, m.pct * 100)).toFixed(1)}%"></i></span><span>${fmtN(m.left)} to go${when ? ` · <span class="nb">${when} (estimate)</span>` : ''}</span></div>`;
+}
+// Where to go on from here: creators like this one, and who is right above and below in the ranking
+const byRank = perList(() => state.creators.filter((c) => c._rank).sort((a, b) => a._rank - b._rank));
+// Six of the same type and language, three a bit bigger and three a bit smaller (at both ends of the list: the closest
+// six). With fewer than six of those: out of everybody. The pages in c/ do it much the same way (scripts/creator-page.mjs).
+function similarTo(c) {
+  const all = byRank().filter((x) => x !== c && x.uploading !== 'no' && !isGone(x) && x.videoCount !== 0);
+  const same = all.filter((x) => x.type === c.type && langKey(x) === langKey(c)), alike = same.length >= 6, from = alike ? same : all;
+  const k = from.findIndex((x) => x._rank > c._rank), start = Math.max(0, Math.min((k < 0 ? from.length : k) - 3, from.length - 6));
+  return { alike, list: from.slice(start, start + 6) };
+}
+function similarHtml(c) {
+  if (!c._rank) return '';                 // (not in the ranking, or the list isn't here yet)
+  const { alike, list } = similarTo(c), close = list.every((x) => x.subscribers < c.subscribers * 3 && x.subscribers > c.subscribers / 3);
+  const title = `${close ? alike ? 'Similar' : 'Similar-sized' : 'More'}${alike ? `${langKey(c) === 'english' ? '' : ' ' + esc(c.language)} ${c.type === 'shorts' ? 'Shorts' : 'longform'}` : ''} channels`;
+  const link = (x, html) => `<a href="${esc(creatorHref(x))}" data-creator="${esc(creatorKey(x))}">${html}</a>`;
+  const beside = (x, arrow) => (x ? link(x, `<i aria-hidden="true">${arrow}</i>${avatarHtml(x)}<span><small>#${x._rank}</small><b>${esc(x.name)}</b></span>`) : '<span></span>');
+  return (list.length ? `<h3 class="cr-sec">${title}</h3><div class="cr-near">${list.map((x) => link(x, `${avatarHtml(x)}<b>${esc(x.name)}</b><small>${fmtSubs(x.subscribers)}<span class="sr-only"> subscribers</span></small>`)).join('')}</div>` : '')
+    + `<nav class="cr-beside" aria-label="Next to them in the ranking">${beside(byRank()[c._rank - 2], '↑')}${beside(byRank()[c._rank], '↓')}</nav>`;
 }
 // @handle from the channel link (the profile file has YouTube's own one)
 const handleOf = (c) => { const m = /youtube\.com\/(@[^/?#\s]+)/i.exec(c.url || ''); try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return m[1]; } };
@@ -572,18 +600,19 @@ const creatorLink = (c) => new URL(creatorHref(c), CONFIG.siteUrl).href;
 // closes the window instead of leaving the site. The step remembers which tab is underneath (view), with its settings
 // (under) and how far it was scrolled (y). pop = closing the window goes back to that step. A shared #c= link has no
 // step of its own: closing it only puts the tab's address back (the "close" listener in app.js).
+// From one creator to another is a step too, so Back shows the one before; pop counts them, and closing leaves all of them.
 let leavingCreator = 0;   // a timer while the step of a closed creator is being removed (going back takes a moment)
 function addCreatorStep(c) {
   if (leavingCreator) return;                     // added as soon as the old one is gone, see creatorLeft()
-  const url = '#c=' + encodeURIComponent(creatorKey(c));
-  if (location.hash.startsWith('#c=')) history.replaceState(history.state, '', url);     // from one creator straight to another
-  else history.pushState({ view: state.view, under: viewHash(), y: Math.round(scrollY), pop: 1 }, '', url);
+  const url = '#c=' + encodeURIComponent(creatorKey(c)), at = location.hash.startsWith('#c=') && history.state;
+  if (location.hash === url) return;
+  history.pushState({ view: state.view, under: viewHash(), y: Math.round(scrollY), ...at, pop: (at?.pop || 0) + 1 }, '', url);
 }
 $('#dlg-creator').addEventListener('close', (e) => {
   if (e.currentTarget.open) { e.stopImmediatePropagation(); return; }                      // opened again before this arrived
   if (leavingCreator || !history.state?.pop || !location.hash.startsWith('#c=')) return;   // Back did it, or a shared link
   leavingCreator = setTimeout(creatorLeft, 1000);   // in case the browser never says that it went back
-  history.back();
+  history.go(-history.state.pop);
 });
 function creatorLeft() {
   clearTimeout(leavingCreator); leavingCreator = 0;
