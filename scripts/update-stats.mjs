@@ -494,8 +494,8 @@ function avatarHtml(c, pic = true) {
     : `<span class="av-ph">${letter}</span>`;
 }
 const pageLink = (c, names) => (names.has(c.channelId) ? 'c/' + names.get(c.channelId) : ytLink(c) || '#');
-// Places moved in the last 24h, counted like the site does (computeRankDeltas in js/data.js): only among creators
-// with a 24h number, so newly added channels don't make everyone else look like they dropped.
+// Places moved in the last 24h, only among creators with a 24h number, so newly added channels don't make everyone else
+// look like they dropped. The site counts among everyone (computeRankDeltas in js/data.js): for the top 100 that's the same.
 function rankMoves(creators) {
   const had = creators.filter((c) => c.subscribers != null && c.subGrowth1d != null);
   const order = (subs, views) => [...had].sort((a, b) => subs(b) - subs(a) || views(b) - views(a) || a.id - b.id);
