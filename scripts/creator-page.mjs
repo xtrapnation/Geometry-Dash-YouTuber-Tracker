@@ -1,6 +1,6 @@
 // The creator pages (c/<handle>.html): one small page per creator, so search engines can find "<name> subscribers"
 // and links shared on Discord / X get a preview card. They have no graphs: a button opens the creator on the main page
-// (#c=<channel id>), which has them. Their only script counts the visit (js/visits.js).
+// (#c=<channel id>), which has them. Their scripts count the visit (js/visits.js) and fetch what that button needs (AHEAD).
 // c/index.html ("All creators") links to every one of them. The other lists for search engines: scripts/list-pages.mjs.
 //
 // scripts/update-stats.mjs writes them every night (and uses the helpers here for the top 100 inside index.html).
@@ -210,6 +210,17 @@ function about(c, p) {
   return `${isGone(c) ? 'It was' : "It's"} ${/^(?!uk)[aeiou]/i.test(kind) ? 'an' : 'a'} ${esc(kind)}${since}${count}.${c.videoCount === 0 ? '' : latest}`;
 }
 
+// The tracker's styles and scripts, fetched ahead once a creator's page is ready, so its main button opens faster. Not for
+// people who save data or have a very slow line, and not the list (it's big). The addresses with their ?v= come from
+// index.html: after a new version run this file (node scripts/creator-page.mjs), or the pages fetch the old ones until the
+// next nightly update.
+const AHEAD = (() => {
+  try {
+    const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8'), files = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].map((m) => m[1]);
+    return `<script>addEventListener('load',function(){var n=navigator.connection||{};if(!n.saveData&&!/2g/.test(n.effectiveType))${JSON.stringify(files)}.forEach(function(f){var l=document.createElement('link');l.rel='prefetch';l.as=/^css/.test(f)?'style':'script';l.href='../'+f;document.head.append(l)})})</script>\n`;
+  } catch { return ''; }
+})();
+
 // c: the creator with stats and picture · name: the page's own name (pageNames) · near: [{ name, title, subscribers }]
 // similar creators, alike: the same kind and language too · profile: what v/<channel id>.json has (handle, channel
 // start, recent videos); may be missing · twin: another creator has the same name · lists: the ones there are (lists.mjs)
@@ -274,7 +285,7 @@ ${windows.some(([d]) => viewsLost(c, p.history, d)) ? '<p class="m">Videos were 
     : `${named} ${has} ${numbers} Geometry Dash YouTubers in this tracker.`;
 
   const image = c.avatar && !gone && `<meta property="og:image" content="${esc(c.avatar)}"><meta property="og:image:alt" content="${esc(called)}'s YouTube profile picture"><meta name="twitter:card" content="summary">`;
-  return `${top({ title, short: `${called} – ChannelRanks`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined })}<div class="id">${c.avatar && !gone ? `<img onerror="this.remove()" src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
+  return `${top({ title, short: `${called} – ChannelRanks`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined }).replace('</head>', () => AHEAD + '</head>')}<div class="id">${c.avatar && !gone ? `<img onerror="this.remove()" src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
 ${handle || also.length ? `<p class="m">${[esc(handle), also.length && `also known as ${esc(also.join(' and '))}`].filter(Boolean).join(' · ')}</p>` : ''}
 <p class="tags"><span>${TYPE[c.type] || TYPE.regular}</span>${l && `<span>${esc(l)}</span>`}${UPLOADS[c.uploading] && !gone && !(c.uploading === 'no' && c.uploads28d) ? `<span>${UPLOADS[c.uploading]}</span>` : c.uploading === 'no' && c.movedOn && !gone ? '<span>Moved on to other videos</span>' : ''}${gone ? '<span class="x">Unavailable</span>' : ''}</p></div></div>
 <p class="say">${say}</p>
