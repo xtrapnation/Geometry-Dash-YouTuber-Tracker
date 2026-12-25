@@ -449,6 +449,7 @@
         <input id="cmp-input" type="search" placeholder="Add a creator (up to 4)…" autocomplete="off" aria-label="Add a creator to compare">
         <div class="cmp-sugg" id="cmp-sugg"></div>
       </div>
+      <button class="btn" id="cmp-share" type="button" hidden>Share</button>
     </div>
     <div class="cmp-start" id="cmp-start" hidden></div>
     <div class="chart-box">
@@ -606,6 +607,15 @@
     <div class="cr-weeks" id="cr-weeks"></div>
     <p class="hint">Rank, growth, averages and upload status are worked out by this tracker, not by YouTube.</p>
     <a class="ytb" href="https://www.youtube.com/" target="_blank" rel="noopener"><img src="developed-with-youtube.png" width="195" height="24" alt="Developed with YouTube" loading="lazy"></a>
+  </div>
+</dialog>
+
+<!-- a picture to post, drawn by js/share.js. After the creator's window: messages go into the last open one in the page -->
+<dialog id="dlg-share" aria-labelledby="share-title">
+  <div class="dlg-head"><h2 class="dlg-title" id="share-title">Share</h2><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-body">
+    <div class="share-pic" id="share-pic"></div>
+    <div class="share-btns" id="share-btns"></div>
   </div>
 </dialog>
 

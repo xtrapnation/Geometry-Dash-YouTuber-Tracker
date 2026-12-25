@@ -287,6 +287,17 @@ body.is-admin .public-only { display: none !important; }
 .share-opt svg { margin-top: 2px; color: var(--accent); }
 .share-opt b { display: block; font-size: 13px; }
 .share-opt small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+/* the window with a picture to post */
+#dlg-share { width: min(720px, calc(100vw - 32px)); }
+#share-title { min-width: 0; overflow-wrap: anywhere; }
+/* (as wide as fits with the title and the buttons in sight) */
+.share-pic { width: min(100%, calc((100vh - 270px) * 1.905)); margin: 0 auto; display: grid; place-items: center; aspect-ratio: 1200 / 630; border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; background: var(--surface-2); color: var(--muted); font-size: 13.5px; text-align: center; }
+.share-pic span { padding: 0 20px; }
+.share-pic img { display: block; width: 100%; height: 100%; }
+.share-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+@media (max-width: 860px) { .share-btns { gap: 8px; } .share-btns .btn { flex: 1 1 calc(50% - 4px); height: 44px; } .share-btns .btn.primary { flex-basis: 100%; } }
+@media (max-height: 520px) { .share-pic { width: min(100%, calc((100vh - 200px) * 1.905)); } .share-btns { flex-wrap: nowrap; margin-top: 12px; } .share-btns .btn, .share-btns .btn.primary { flex: 1 1 0; min-width: 0; padding: 0 8px; } }
+.btn[aria-busy="true"] { opacity: .6; cursor: progress; }
 /* column picker */
 .cols-pop { width: 240px; padding: 12px; }
 .col-opt { display: flex; align-items: center; gap: 10px; padding: 7px 6px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; }
@@ -625,7 +636,7 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
   .rng-track input { height: 36px; }
   .rng-track input::-webkit-slider-thumb { width: 26px; height: 26px; }
   .tb-right { flex: 1 1 100%; margin: 0; }
-  .tb-right:not(:has(.show)) .share-wrap { display: none; }
+  body:not([data-view="favourites"]) .tb-right:not(:has(.show)) .share-wrap { display: none; }
   .count { order: -1; margin-right: auto; }
   #share-btn { padding: 0 14px; }
   #compact-btn { display: none; }
@@ -1181,6 +1192,8 @@ dialog.wide .dlg-body { padding: 22px 28px 28px; }
 .cmp-chip button { flex: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .cmp-chip button:hover { background: var(--surface-3); color: var(--text); }
 .cmp-search { position: relative; flex: 1 1 220px; }
+#cmp-share { height: 34px; }
+@media (max-width: 860px) { #cmp-share { height: 44px; } }
 .cmp-search input { width: 100%; height: 34px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--surface-2); font-size: 13px; }
 .cmp-sugg { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 4px; display: none; max-height: 280px; overflow-y: auto; }
 .cmp-sugg.open { display: block; }

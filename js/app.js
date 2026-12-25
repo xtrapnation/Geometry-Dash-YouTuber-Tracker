@@ -411,6 +411,7 @@ function wire() {
   $('#share-pop').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-share]'); if (!b) return;
     if (b.dataset.share === 'csv') { downloadCsv(); closeMenus(); return; }
+    if (b.dataset.share === 'favpic') { closeMenus(); $('#share-btn').focus({ preventScroll: true }); sharePicture('favs', favsToShare().filter(canPicture), favsLink(), $('#share-btn')); return; }
     syncUrl();
     const u = new URL(location.search, CONFIG.siteUrl);
     if (await copyText(u.toString())) toast('Link copied. It opens this exact list.', 'ok'); else toast('Couldn\'t copy. Copy the address bar instead.', 'err');
@@ -526,7 +527,7 @@ function wire() {
     else if (b.dataset.cr === 'share') {
       // the nightly job makes a page per creator (c/<handle>) — those links get a preview card on Discord / X
       const url = creatorLink(c);
-      try { await navigator.clipboard.writeText(url); toast('Link copied.', 'ok'); } catch (err) { prompt('Copy this link:', url); }
+      if (canPicture(c)) sharePicture('creator', [c], url, b); else copyLink(url);
     }
   });
   // (which button is on is marked by the code that draws that part)
@@ -541,6 +542,11 @@ function wire() {
   segPick('#cr-range', (b) => { cr.range = b.dataset.r; renderCreatorChart(); });
   segPick('#cmp-metric', (b) => { cmp.metric = b.dataset.m; setHash(viewHash()); renderCompareChart(); });
   segPick('#cmp-range', (b) => { cmp.range = b.dataset.r; setHash(viewHash()); renderCompareChart(); });
+  // two of them: a picture. More don't fit in one, so the link
+  $('#cmp-share')?.addEventListener('click', () => {
+    const l = cmp.list, url = compareLink(l);
+    if (l.length === 2 && l.every(canPicture)) sharePicture('versus', l, url, $('#cmp-share')); else shareLink(l.map((c) => c.name).join(' vs '), url);
+  });
   $('#cmp-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; const n = Number(b.dataset.rm); cmp.list = cmp.list.filter((c, i) => i !== n); renderCompare(); });
   const cmpAdd = (key) => { const c = findCreator(key); if (c && cmp.list.length < 4 && !cmp.list.includes(c)) { cmp.list = [...cmp.list, c]; renderCompare(); } $('#cmp-input').value = ''; $('#cmp-sugg').classList.remove('open'); $('#cmp-input').focus(); };
   $('#cmp-input').addEventListener('input', compareSuggest);
@@ -560,7 +566,7 @@ function wire() {
   // (both: when the ?… part of the address changes too, going back or forward only says "popstate". "hashchange" comes a
   // moment later: when the address has changed again by then, it's about a place that was already left)
   // (the windows without an address of their own don't stay open over another tab. The owner's do: there may be typing in them)
-  addEventListener('popstate', () => { for (const id of ['legend', 'suggest', 'privacy']) $('#dlg-' + id).close(); routeHash(); syncUrl(); });      // (syncUrl: the address says which search and filters are on now)
+  addEventListener('popstate', () => { for (const id of ['share', 'legend', 'suggest', 'privacy']) $('#dlg-' + id)?.close(); routeHash(); syncUrl(); });      // (syncUrl: the address says which search and filters are on now)
   addEventListener('hashchange', (e) => { if (e.newURL === location.href) routeHash(); });
   updateFavBtn();
   // suggest

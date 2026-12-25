@@ -133,7 +133,7 @@ function drawCreator(c) {
   crPut('#cr-actions', goneNote + `${ytLink(c) !== '#' ? `<a class="btn primary" href="${esc(ytLink(c))}" target="_blank" rel="noopener">Open on YouTube ↗</a>` : ''}
     ${crFavBtn(c)}
     <button class="btn" type="button" data-cr="compare">Compare<span class="m-hide"> with…</span></button>
-    <button class="btn" type="button" data-cr="share">Copy link</button>
+    <button class="btn" type="button" data-cr="share">${canPicture(c) ? 'Share' : 'Copy link'}</button>
     <button class="btn admin-only" type="button" data-cr="edit">Edit</button>`);
   // views per new video: the middle one of their last uploads (2+ days old, last 6 months), from 3 uploads on
   const lately = c.lastUploadAt && (c.fetchedAt || Date.now()) - c.lastUploadAt < 180 * 864e5;
@@ -407,6 +407,7 @@ function renderCompare(push = true) {
   const chips = $('#cmp-chips'), hadFocus = chips.contains(document.activeElement);
   const write = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
   write(chips, cmp.list.map((c, i) => `<span class="cmp-chip"><i style="background:${CMP_COLORS[i]}"></i>${avatarHtml(c)}${esc(c.name)}<button type="button" data-rm="${i}" aria-label="Remove ${esc(c.name)}">✕</button></span>`).join(''));
+  if ($('#cmp-share')) $('#cmp-share').hidden = cmp.list.length < 2;
   const input = $('#cmp-input');
   input.disabled = cmp.list.length >= 4;
   input.placeholder = cmp.list.length >= 4 ? 'Up to 4 creators' : cmp.list.length ? 'Add another creator…' : 'Search for a creator to compare…';
@@ -563,6 +564,7 @@ function setHash(h) {
   const hash = h ? '#' + h : '';
   if (location.hash !== hash || (!hash && location.href.endsWith('#'))) history.replaceState({ view: state.view }, '', hash || location.pathname + location.search);
 }
+const compareLink = (list) => `${CONFIG.siteUrl}#compare=${list.map((c) => encodeURIComponent(creatorKey(c))).join(',')}`;
 // The link to share for a creator: their own page has a preview card
 const creatorLink = (c) => new URL(creatorHref(c), CONFIG.siteUrl).href;
 

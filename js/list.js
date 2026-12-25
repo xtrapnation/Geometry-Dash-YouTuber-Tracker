@@ -156,11 +156,42 @@ async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; }
   catch (e) {   // older browsers: copy from a text box. It has to be inside an open window, because nothing outside that can be selected
     const ta = Object.assign(document.createElement('textarea'), { value: text }); ta.style.cssText = 'position:fixed;top:0;opacity:0';
-    ($('dialog[open]') || document.body).append(ta); ta.select();
+    ($$('dialog[open]').pop() || document.body).append(ta); ta.select();
     let ok = false; try { ok = document.execCommand('copy'); } catch (err) {}
     ta.remove(); return ok;
   }
 }
+async function copyLink(url) { if (await copyText(url)) toast('Link copied.', 'ok'); else prompt('Copy this link:', url); }
+// Phones have a share menu of their own; everywhere else the link is copied
+async function shareLink(title, url) {
+  if (navigator.share && matchMedia('(hover: none)').matches) { try { await navigator.share({ title, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  await copyLink(url);
+}
+// A picture to post, with its own window (js/share.js, only downloaded now). kind: creator, versus or favs. When that can't
+// be loaded, the link is copied.
+let shareP = null, sharePress = 0;        // sharePress: which press this is. Only the last one opens, and only where it was pressed
+const canPicture = (c) => !!c._rank && !isGone(c);
+const sharePlace = () => [sharePress, state.view, ...$$('dialog[open]').map((d) => d.id), $('#dlg-creator').open && creatorKey(cr.c), state.view === 'compare' && cmp.list.map(creatorKey)].join();
+$('#dlg-creator').addEventListener('close', (e) => { if (!e.currentTarget.open) sharePress++; });
+// The button while the script is on its way: "Loading…", or just fading when it's only an icon
+function shareBusy(btn, on) {
+  if (!btn) return;
+  if (!on) { btn.removeAttribute('aria-busy'); if (btn._label) { btn.textContent = btn._label; btn.style.minWidth = ''; btn._label = null; } return; }
+  btn.setAttribute('aria-busy', 'true');
+  if (!btn._label && !btn.children.length) { btn._label = btn.textContent; btn.style.minWidth = btn.offsetWidth + 'px'; btn.textContent = 'Loading…'; }
+}
+async function sharePicture(kind, list, link, btn = null) {
+  if ($('#dlg-share')?.open) return;
+  const press = ++sharePress, place = sharePlace(), mine = () => btn?._press === press; if (btn) btn._press = press;
+  const slow = setTimeout(() => { if (mine()) shareBusy(btn, true); }, 250);
+  if (!shareP && $('#dlg-share')) shareP = loadScript('js/share.js' + ASSET_V).then(() => true, () => { shareP = null; return false; });
+  const ok = await Promise.race([shareP, sleep(10000)]);
+  clearTimeout(slow); if (mine()) shareBusy(btn, false);      // (pressed again: that press takes it off)
+  if (place !== sharePlace()) return;                       // (another press, or they went somewhere else meanwhile)
+  if (ok) openShare(kind, list); else await copyLink(link);
+}
+const favsToShare = () => state.creators.filter(isFav).sort((a, b) => (b.subscribers || 0) - (a.subscribers || 0));
+const favsLink = () => CONFIG.siteUrl + '#favourites';
 // The list exactly as it's shown (filters + sort), every number in full, ready for Excel / Google Sheets
 function downloadCsv() {
   const rows = sorted(filtered());
@@ -197,6 +228,7 @@ function renderSharePop() {
   $('#share-pop').innerHTML = `<div class="pop-title">Share &amp; export</div>
     <div class="share-what">${n === all ? `All <b>${all.toLocaleString()}</b> creators` : `<b>${n.toLocaleString()}</b> of ${all.toLocaleString()} creators`}${bits.length ? ' · ' + bits.join(' · ') : ''}<br>sorted by ${esc(SORT_LABEL[state.sortKey] || state.sortKey)} · ${winLabel()} period${fav ? "<br>Favourites are saved in this browser only, so there's no link to this list." : ''}</div>
     ${fav ? '' : `<button type="button" class="share-opt" data-share="link"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span><b>Copy link to this view</b><small>Opens with the same search, filters, sort and period</small></span></button>`}
+    ${fav ? `<button type="button" class="share-opt" data-share="favpic"${favsToShare().some(canPicture) ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/></svg><span><b>Picture of your favourites</b><small>Up to 12 of them, to post anywhere</small></span></button>` : ''}
     <button type="button" class="share-opt" data-share="csv"${n ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><span><b>Download as spreadsheet (CSV)</b><small>${n ? `${n.toLocaleString()} row${n === 1 ? '' : 's'}, all numbers in full · opens in Excel / Google Sheets` : 'No creators in this list'}</small></span></button>`;
 }
 
