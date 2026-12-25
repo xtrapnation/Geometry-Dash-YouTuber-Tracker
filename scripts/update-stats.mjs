@@ -144,6 +144,7 @@ function writeProfiles(dir, entries, now, histories, lines) {
     const old = e.forget ? {} : readJson(file, {});
     const before = (Array.isArray(old.videos) ? old.videos : []).filter((v) => v?.[0] && !neverStarted({ at: v[2], views: v[3], dur: v[4] }, now));
     const p = e.profile || {}, fresh = now - (old.videosAt || 0) < 25 * 864e5;      // (videos that couldn't be read again for weeks aren't shown any more)
+    const stay = fresh ? before.filter((v) => e.missed?.includes(v[0])) : [];
     const out = {
       createdAt: p.createdAt ?? old.createdAt ?? null,
       handle: p.handle ?? old.handle ?? null,
@@ -151,9 +152,9 @@ function writeProfiles(dir, entries, now, histories, lines) {
       // [video id, title, published (ms), views, length (s)], newest first, up to 15
       videos: e.videos
         ? [...new Map(e.videos.map((v) => [v.v, v])).values()].filter((v) => v.at).map((v) => [v.v, v.t.slice(0, 120), v.at, v.views, v.dur ?? null])
-          .concat(before.filter((v) => fresh && e.missed?.includes(v[0]))).sort((a, b) => b[2] - a[2]).slice(0, 15)
+          .concat(stay).sort((a, b) => b[2] - a[2]).slice(0, 15)
         : fresh ? before : [],
-      videosAt: e.videos && !(fresh && e.missed?.length) ? now : old.videosAt ?? null,
+      videosAt: e.videos && !stay.length ? now : old.videosAt ?? null,
       history: histories?.get(e.id),   // left out if it couldn't be made: the site then uses the full history files
       c: lines?.get(e.id),             // their line of the list, always tonight's (or left out): a link to them opens with it
     };
@@ -338,6 +339,17 @@ function withoutEmpty(st, { listed, complete, old }, empty, now) {
   st.lastUploadAt = first ? first[1] : complete ? null : old ?? st.lastUploadAt;
 }
 
+// Which of the uploads are streams that never started is only known when their details were read. A night on which that failed keeps
+// what was known before (e.uploads.was) instead of counting all of them again. st.uploadsFrom: the last night it did work.
+// nights: how long that's better than tonight's own count. Returns whether the old numbers were put back.
+const FROM_UPLOADS = ['uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped', 'uploads120d', 'uploadWeeks', 'lastUploadAt', 'medianViews', 'medianOf'];
+function keepUploads({ st, uploads }, nights, now) {
+  st.uploadsFrom = uploads.from;
+  if (now - uploads.from >= nights * 864e5 - 12 * 36e5) return false;
+  for (const k of FROM_UPLOADS) st[k] = uploads.was[k];
+  return true;
+}
+
 // 'yes' / 'rare' / 'no' from upload dates (used when a creator's uploadingMode is 'auto')
 function autoUploading(r, now) {
   if (!r || r.lastUploadAt == null) return 'no';
@@ -367,6 +379,8 @@ async function videoDetails(ids) {
   for (let i = 0; i < ids.length; i += 50) {
     const j = await ytGet(`${YT}/videos?part=snippet,statistics,contentDetails,liveStreamingDetails&id=${ids.slice(i, i + 50).join(',')}&maxResults=50&key=${YT_KEY}`);
     for (const v of j.items || []) {
+      // (an answer with parts missing says nothing about the video, so it wasn't read)
+      if (!v.snippet || !v.statistics || (!v.contentDetails && parseInt(v.statistics.viewCount) > 0)) continue;
       out.push({ v: v.id, c: v.snippet?.channelId, t: v.snippet?.title || '', at: Date.parse(v.snippet?.publishedAt) || null,
         views: parseInt(v.statistics?.viewCount) || 0, dur: durSec(v.contentDetails?.duration), live: !!v.liveStreamingDetails });
     }
@@ -630,6 +644,7 @@ async function main() {
     for (const k of STAT_KEYS) st[k] = src[k] ?? null;
     if (st.uploadsCapped == null) st.uploadsCapped = false;
     if (src.hiddenSince) st.hiddenSince = src.hiddenSince;
+    if (src.uploadsFrom) st.uploadsFrom = src.uploadsFrom;
     return { raw, f: raw.mapValue.fields, c, st, old };
   };
   let entries = list.map(makeEntry);
@@ -686,7 +701,7 @@ async function main() {
   // Numbers that couldn't be read again for 30 days are deleted: the stats, the picture, the profile and the history.
   const forget = (e) => {
     for (const k of STAT_KEYS) if (!['goneSince', 'goneChecks', 'addedAt'].includes(k)) e.st[k] = null;
-    e.st.uploadsCapped = false; e.forget = true; delete avatars[e.id]; forgotten.push(e.c.name);
+    e.st.uploadsCapped = false; delete e.st.uploadsFrom; e.forget = true; delete avatars[e.id]; forgotten.push(e.c.name);
     if (e.id) forgetIds.add(e.id);
   };
   for (const e of entries) {
@@ -729,10 +744,10 @@ async function main() {
     if (s.recent) {
       const { weekIds, uploadDays, uploadsKnownSince, medianIds, lastIds, listed, complete, ...r } = s.recent;
       e.uploadDays = new Set(uploadDays); e.uploadsKnownSince = uploadsKnownSince; e.medianIds = medianIds; e.lastIds = lastIds;
-      e.uploads = { listed, complete, old: st.lastUploadAt };
+      e.uploads = { listed, complete, old: st.lastUploadAt, from: st.uploads28d != null && (st.uploadsFrom || st.fetchedAt) || null, was: Object.fromEntries(FROM_UPLOADS.map((k) => [k, st[k]])) };
       Object.assign(st, r);
       e.weekIds = weekIds;
-    }
+    } else if (st.uploads28d != null) st.uploadsFrom ||= st.fetchedAt || now;      // (last night's stay)
     st.fetchedAt = now;
     e.profile = s.profile;
 
@@ -788,24 +803,37 @@ async function main() {
     // recent videos per channel for the creator profiles (only channels whose uploads were read tonight)
     const byCh = new Map(); let neverOn = 0;
     for (const v of [...vids, ...older]) { if (!v.c) continue; if (!byCh.has(v.c)) byCh.set(v.c, []); byCh.get(v.c).push(v); }
+    const got = new Set([...vids, ...older].map((v) => v.v)); let kept = 0;
     for (const e of entries) {
       if (!e.medianIds && !e.weekIds) continue;
+      // Something wasn't in YouTube's answers: when it stopped answering, last night's numbers stay for as long as they may. When it did
+      // answer, but not about this video, it can be gone for good, so then only for a few nights.
+      const lost = [...new Set([...e.weekIds, ...e.medianIds, ...e.lastIds])].filter((id) => !got.has(id));
+      if (lost.length && e.uploads.from) { e.unread = keepUploads(e, lost.some((id) => missed.has(id)) ? HISTORY_DAYS : 3, now); if (e.unread) kept++; }
+      else delete e.st.uploadsFrom;
       const read = byCh.get(e.id) || [], empty = new Set(read.filter((v) => neverStarted(v, now)).map((v) => v.v));
       e.videos = read.filter((v) => !empty.has(v.v));
-      e.missed = e.lastIds.filter((id) => missed.has(id));   // (not read because of a failure just now: last night's stay)
-      if (empty.size) { withoutEmpty(e.st, e.uploads, empty, now); neverOn += empty.size; }
+      e.missed = lost.filter((id) => e.unread || missed.has(id));   // (not read because of a failure just now: last night's stay)
+      if (empty.size && !e.unread) { withoutEmpty(e.st, e.uploads, empty, now); neverOn += empty.size; }
     }
     if (neverOn) console.log(`Streams that never started: ${neverOn}, not counted as uploads`);
+    if (kept) console.log(`::warning::YouTube didn't say enough about the newest videos of ${kept} channels: their upload numbers and status are last night's`);
   } catch (err) {
     vids = null;
     console.log('::warning::Highlights skipped, last night\'s stay:', err.message);
+    for (const e of entries) if (e.uploads?.from) e.unread = keepUploads(e, HISTORY_DAYS, now);
+  }
+  // What wasn't read again for 30 days is deleted, like everything else
+  for (const e of entries) {
+    if (!e.st.uploadsFrom || now - e.st.uploadsFrom < OLDEST) continue;
+    for (const k of e.uploads ? ['medianViews', 'medianOf', 'movedOn'] : [...FROM_UPLOADS, 'movedOn']) e.st[k] = k === 'uploadsCapped' ? false : null;
   }
 
   // Upload status from upload dates. First run: creators already marked "stopped" although they still
   // upload were set by hand (e.g. no longer GD) → keep those manual; everything else becomes automatic.
-  for (const { id, c, f, st } of entries) {
+  for (const { id, c, f, st, unread } of entries) {
     const s = id && stats[id];
-    if (!s?.recent) continue;
+    if (!s?.recent || unread) continue;
     const auto = autoUploading(st, now);
     let mode = c.uploadingMode;
     if (mode !== 'auto' && mode !== 'manual') {
@@ -821,8 +849,8 @@ async function main() {
   // Marked as stopped, but still uploading: the site then says "Moved on" instead of "Inactive" when fewer than one in four
   // of the newest 15 videos are about the game, as for the list of YouTubers to watch. (Last night's answer stays for a channel whose videos weren't read.)
   let moved = 0;
-  for (const { f, st, videos } of entries) {
-    if (!videos) continue;
+  for (const { f, st, videos, unread } of entries) {
+    if (!videos || unread) continue;
     const newest = [...videos].sort((a, b) => b.at - a.at).slice(0, 15), about = newest.filter((v) => aboutTheGame([v.v, v.t])).length;
     st.movedOn = f.uploading?.stringValue === 'no' && st.uploads28d > 0 && newest.length > 0 && about * 4 < newest.length ? true : null;
     if (st.movedOn) moved++;
