@@ -1317,6 +1317,7 @@ let editStart = {}, editWas = {};                             // what was in the
 const editTyped = (boxes) => boxes.some((b) => editValue(b) !== editStart[b]);
 // The creator the window is about. (The list can have been refreshed while it was open: then somebody else can have that number.)
 const edited = () => state.creators.find((c) => c.id === state.editId && ((c.channelId && c.channelId === editWas.channelId) || c.url === editWas.url || c.name === editWas.name));
+let editNo = 0;                                              // which opening of the window this is (see lookUpNew)
 function openEdit(id) {
   if (!canChange()) return;
   const c = id == null ? null : state.creators.find((x) => x.id === id);
@@ -1335,12 +1336,22 @@ function openEdit(id) {
   $('#e-lang').value = c?.language || 'English';
   $('#e-subs').value = c?.subscribers ?? '';
   $('#e-delete').style.display = c ? '' : 'none';
+  // adding: the link comes first and is enough, YouTube knows the name
+  const nameBox = $('#e-name'), urlBox = $('#e-url'), [nameRow, urlRow] = [nameBox, urlBox].map((x) => x.closest('label'));
+  if (c) urlRow.before(nameRow); else nameRow.before(urlRow);
+  nameBox.dataset.ph ??= nameBox.placeholder;
+  nameBox.placeholder = c ? nameBox.dataset.ph : 'filled in from YouTube when left empty';
+  nameBox.required = !!c;
+  $('#e-save').textContent = c ? 'Save' : 'Add';
+  editNo++; lookingUp(false);
   $('#dlg-edit').showModal();
   ownerSay('');
   editStart = Object.fromEntries(EDIT_BOXES.flatMap(([boxes]) => boxes).map((b) => [b, editValue(b)]));
   editWas = { ...c };
-  $('#e-name').focus();
+  (c ? nameBox : urlBox).focus();
 }
+// While YouTube is asked about a new creator's link: no second press, and the link stays as it is
+function lookingUp(on) { const b = $('#e-save'); b.disabled = on; b.setAttribute('aria-busy', on); $('#e-url').readOnly = on; }
 // A name changed by hand is kept from then on (YouTube renames don't overwrite it), unless you type the old one again
 function lockTypedName() {
   if (state.editId == null) return;
@@ -1353,16 +1364,61 @@ function fullLink(s) {
   const u = s.trim();
   return !u || /^https?:\/\//i.test(u) ? u : u[0] === '@' ? 'https://www.youtube.com/' + u : 'https://' + u.replace(/^\/+/, '');
 }
+// The channel behind a pasted link, asked from YouTube (1 unit, 2 for a link to a video) → { id, name, url }, null when there's none
+const VIDEO_LINK = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/))([\w-]{11})/i;
+// A typed address, when it really is on YouTube and not only has that word in it, written the usual way. Else ''
+function onYouTube(s) {
+  let u; try { u = new URL(fullLink(s)); } catch (e) { return ''; }
+  const host = /^((www\.|m\.)?youtube\.com|(www\.)?youtu\.be)$/.exec(u.hostname);
+  return host && /^https?:$/.test(u.protocol) ? `https://${host[1].endsWith('.be') ? 'youtu.be' : 'www.youtube.com'}${u.pathname}${u.search}` : '';
+}
+async function channelAt(url) {
+  const p = parseUrl(url), video = p ? null : VIDEO_LINK.exec(url)?.[1];
+  const id = p?.channelId || (video && (await ytGet(`videos?part=snippet&id=${video}`)).items?.[0]?.snippet?.channelId);
+  if (!id && !p?.handle) return null;
+  const it = (await ytGet(`channels?part=id,snippet&${id ? 'id=' + encodeURIComponent(id) : 'forHandle=' + encodeURIComponent(p.handle)}`)).items?.[0];
+  if (!it) return null;
+  const handle = it.snippet?.customUrl || '';
+  return { id: it.id, name: it.snippet?.title || '', url: 'https://www.youtube.com/' + (handle[0] === '@' ? handle : 'channel/' + it.id) };
+}
+// Adding: looks the link up first, so that no double, wrong or empty row gets on the public list.
+// → the channel, only { url } when YouTube can't be asked but there's a name to go on with, null when it stops here (and it has been said why)
+async function lookUpNew() {
+  const box = $('#e-url'), url = onYouTube(box.value), no = editNo;
+  const stop = (text, at = box) => { ownerSay(text, 'err'); at.focus(); return null; };
+  const listed = (c) => stop(`That channel is already on the list as "${c.name}".`);
+  if (!box.value.trim()) return stop('Paste the link to the channel first.');
+  if (!parseUrl(url) && !VIDEO_LINK.test(url)) return stop("That kind of link can't be looked up. Open the channel on YouTube and copy the link with the @ in it.");
+  const have = trackedBy(url); if (have) return listed(have);
+  lookingUp(true);
+  ownerSay('Looking the channel up on YouTube…');
+  let ch = null, why = null;
+  try { ch = await channelAt(url); } catch (e) { why = e; }
+  if (!$('#dlg-edit').open || editNo !== no) return null;     // the window was closed in the meantime
+  lookingUp(false);
+  ownerSay('');
+  // (a link to a video says nothing about the channel, so that one can't go on the list by its name alone)
+  const typed = /^https:\/\/www\.youtube\.com\/(@[^/?#]+|channel\/UC[\w-]+)/i.exec(url)?.[0];
+  if (why && !typed) return stop(`Couldn't ask YouTube (${why.message}). Try again later, or copy the link of the channel with the @ in it.`);
+  if (why) return $('#e-name').value.trim() ? { url: typed } : stop(`Couldn't ask YouTube (${why.message}). Type the name yourself to add it anyway.`, $('#e-name'));
+  if (!ch) return stop('YouTube has no channel at this link. Check it and try again.');
+  const twin = findCreator(ch.id) || trackedBy(ch.url);
+  return twin ? listed(twin) : ch;
+}
 async function saveEdit() {
-  if (!canChange()) return;
-  const name = $('#e-name').value.trim();
+  if ($('#e-save').disabled || !canChange()) return;
+  const adding = state.editId == null, found = adding ? await lookUpNew() : {};
+  if (!found || (adding && !canChange())) return;             // (asked again: the sign-in can have run out while YouTube was answering)
+  const name = $('#e-name').value.trim() || found.name;
   if (!name) { $('#e-name').focus(); return; }
   const upl = $('#e-upl').value;
   const cur = state.editId != null ? edited() : null;
   if (state.editId != null && !cur) { ownerSay("This creator isn't on the list any more, so there's nothing to change.", 'err'); return; }
+  const link = $('#e-url').value.trim(), typedUrl = cur && link && editTyped(['#e-url']) ? onYouTube(link) : fullLink(link);
+  if (link && !typedUrl) { ownerSay("That isn't a link to YouTube. Open the channel on YouTube and copy the link with the @ in it.", 'err'); $('#e-url').focus(); return; }
   const fields = {
     name,
-    url: fullLink($('#e-url').value),
+    url: found.url || typedUrl,
     type: $('#e-type').value,
     uploading: upl === 'auto' ? autoUploadingFor(cur) : upl,
     uploadingMode: upl === 'auto' ? 'auto' : 'manual',
@@ -1386,7 +1442,7 @@ async function saveEdit() {
   } else {
     if (state.creators.some((c) => c.name.toLowerCase() === name.toLowerCase()) && !confirm(`There's already a creator called "${name}". Add another anyway?`)) return;
     const id = Math.max(0, ...state.creators.map((c) => c.id || 0)) + 1;
-    target = { id, ...fields, subscribers: null, totalViews: null, avatar: null, fetchedAt: null, channelId: '' };
+    target = { id, ...fields, subscribers: null, totalViews: null, avatar: null, fetchedAt: null, channelId: found.id || '' };
     state.creators.push(target);
   }
   $('#dlg-edit').close();
@@ -1418,9 +1474,9 @@ async function deleteEdit() {
 /* ═══════════════ ADMIN: YOUTUBE FETCH ═══════════════ */
 function parseUrl(url) {
   const u = (url || '').replace(/\/+$/, '');
-  const mh = u.match(/youtube\.com\/@([^/?#]+)/);
+  const mh = u.match(/youtube\.com\/@([^/?#]+)/i);
   if (mh) { let h = mh[1]; try { h = decodeURIComponent(h); } catch (e) {} return { handle: h }; }
-  const mc = u.match(/youtube\.com\/channel\/(UC[^/?#]+)/);
+  const mc = u.match(/youtube\.com\/channel\/(UC[^/?#]+)/i);
   return mc ? { channelId: mc[1] } : null;
 }
 // Ask YouTube something. A dropped connection or a hiccup on their side gets one more try. With e.stop (no key, a bad
@@ -1726,7 +1782,7 @@ function wireOwner() {
     d.addEventListener('cancel', (e) => { if (e.target === d) stay(e); });
     d.addEventListener('keydown', (e) => { if (e.key === 'Escape') stay(e); });
   };
-  keepOpen('#dlg-edit', () => EDIT_BOXES.some(([boxes]) => editTyped(boxes)), 'Not saved yet. Press Save, or Cancel to drop it.');
+  keepOpen('#dlg-edit', () => EDIT_BOXES.some(([boxes]) => editTyped(boxes)), 'Not saved yet. Save it, or press Cancel to drop it.');
   keepOpen('#dlg-manage', () => $('#json').value !== jsonStart, 'Not saved yet. Press Apply, or ✕ to drop it.');
   // visitors
   on('#dlg-visitors', 'click', (e) => {
