@@ -240,7 +240,7 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
     card('Total views', fmtN(c.totalViews), recentGain(c, 'viewGrowth')),
     card('Rank', '#' + full(rank), `of ${all} GD YouTubers`),
     // channels without enough new videos have no typical number: their average over all videos instead
-    typical ? card('Views per new video', fmtN(c.medianViews), c.medianOf ? `typical, last ${plural(c.medianOf, 'upload')}` : 'typical')
+    typical ? card('Views per new video', fmtN(c.medianViews), c.medianOf ? `typical, last ${plural(c.medianOf, 'video')}` : 'typical')
       : card('Average per video', c.totalViews != null && c.videoCount ? fmtN(Math.round(c.totalViews / c.videoCount)) : '—', empty || 'views, all videos together'),
     card('Videos', c.videoCount == null ? '—' : full(c.videoCount), p.createdAt ? `since ${new Date(p.createdAt).getUTCFullYear()}` : ''),
     card('Last upload', c.lastUploadAt ? dateText(c.lastUploadAt) : '—', empty || (gone || c.uploads28d == null ? '' : `${full(c.uploads28d)}${c.uploadsCapped ? '+' : ''} in the last 28 days`)),

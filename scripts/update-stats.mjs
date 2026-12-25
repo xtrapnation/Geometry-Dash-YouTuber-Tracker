@@ -750,12 +750,14 @@ async function main() {
     const asked = new Set([...weekIds, ...entries.flatMap((e) => e.medianIds || [])]);
     vids = await videoDetails([...asked]);
     // views per new video: the median of the channel's last 10 uploads (2+ days old, last 6 months).
-    // The median, so one viral video doesn't make the channel look bigger than it is.
-    const viewsById = new Map(vids.filter((v) => v.dur > 0).map((v) => [v.v, v.views]));
+    // The median, so one viral video doesn't make the channel look bigger than it is. Live streams get other numbers than
+    // videos do, so they only count for a channel that has fewer than 3 videos among those 10.
+    const byId = new Map(vids.filter((v) => v.dur > 0).map((v) => [v.v, v]));
     let withMedian = 0;
     for (const e of entries) {
       if (!e.medianIds) continue;                       // not fetched tonight: keep last night's numbers
-      const vs = e.medianIds.map((id) => viewsById.get(id)).filter((x) => x != null).sort((a, b) => a - b);
+      const found = e.medianIds.map((id) => byId.get(id)).filter(Boolean), own = found.filter((v) => !isStream(v));
+      const vs = (own.length >= 3 ? own : found).map((v) => v.views).sort((a, b) => a - b);
       if (vs.length >= 3) { e.st.medianViews = vs.length % 2 ? vs[(vs.length - 1) / 2] : Math.round((vs[vs.length / 2 - 1] + vs[vs.length / 2]) / 2); e.st.medianOf = vs.length; withMedian++; }
       else { e.st.medianViews = null; e.st.medianOf = vs.length; }
     }

@@ -309,7 +309,7 @@ function renderCreatorVideos() {
   segOn('#cr-vtab', 'v', cr.vtab);
   const draw = (html) => { if (box._html !== html) { box._html = html; box.innerHTML = html; } };
   if (prof === undefined) {     // empty rows of the same size; the list already knows how many recent uploads there are
-    const n = Math.min(6, c.medianOf ?? 1);
+    const n = Math.min(6, c.videoCount ?? 1);
     draw('<span class="sr-only">Loading videos…</span>' + (n ? `<div class="up-row" aria-hidden="true"><span class="up-thumb"></span><div class="up-info">${crHold('<span class="up-title">Loading</span><span class="vid-meta">yesterday</span>')}</div><div class="up-views">${crHold('100K<small>views</small>')}</div></div>`.repeat(n) + `<div class="foot-note">${crHold('Their newest uploads')}</div>` : `<div class="empty-note">${crHold('No uploads')}</div>`));
     return;
   }
