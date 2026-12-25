@@ -139,7 +139,7 @@ function drawCreator(c) {
   const lately = c.lastUploadAt && (c.fetchedAt || Date.now()) - c.lastUploadAt < 180 * 864e5;
   const typical = c.medianOf == null ? 'after the nightly update' : c.medianViews != null ? `typical of last <b>${c.medianOf}</b>` : lately ? 'too few new videos' : 'no uploads in 6 months';
   // each card: a big number and one or two short notes (7d / 28d / 90d / 1y gains are in the Growth table below)
-  const day = (g) => (g == null ? 'no 24h change yet' : `<b${g === 0 ? ' class="flat"' : ''}>${fmtG(g)}</b> in 24h`);
+  const day = (g) => (g == null ? (isWeekly(c) ? 'checked once a week' : 'no 24h change yet') : `<b${g === 0 ? ' class="flat"' : ''}>${fmtG(g)}</b> in 24h`);
   crPut('#cr-stats', [
     ['Subscribers', fmtSubs(c.subscribers), [day(c.subGrowth1d)]],
     ['Total views', fmtN(c.totalViews), [day(c.viewGrowth1d)]],
@@ -339,8 +339,10 @@ function renderCreatorChart() {
   const top = pts.filter((p) => p[3] !== 'avg').reduce((a, b) => (a && a[1] >= b[1] ? a : b), null);
   const best = top && top[1] >= (i === 1 ? 2 * subStep(c.subscribers || 0) : 1) ? top : null;
   const g = periodGain(h, c, i, cr.range), avg = g ? g.gain / g.days : 0;
+  // (no upload for over a year: read once a week, so 7 days are one number)
+  const few = pts.length < 2 && cr.range === '7' && isWeekly(c) && '<div class="chart-msg">Checked once a week, so there\'s no graph of 7 days. Pick 28d for one.</div>';
   const message = noChangeHtml(h, [c], i, cr.range), sum = periodSummaryHtml(h, c, i, cr.range), note = i === 1 && pts.length > 1 && roundedNote([c]);
-  drawChart(box, [{ name: c.name, color: 'var(--accent)', pts }], fmtN, false, { zero: true, area: true, unit, peak: best, label, message });
+  drawChart(box, [{ name: c.name, color: 'var(--accent)', pts }], fmtN, false, { zero: true, area: true, unit, peak: best, label, message: message || few });
   around(message ? crHold(sum) : sum, chartKeyHtml(box._kinds), message || pts.length < 2 ? '' : best
     ? `<i></i>Best day: <b>${fmtDay(best[0])}</b>, ${fmtG(best[1])} ${unit}${avg > 0 && best[1] > avg * 3 ? ` · ${Math.round(best[1] / avg)}× a typical day` : ''}`
     : note ? `${note}, so the graph moves in jumps.` : '');

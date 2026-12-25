@@ -73,7 +73,8 @@ function seriesFor(h, c, range, noLive = false) {
   let pts = [];
   for (const d of days) if (h.daily[d][id]) pts.push([dayMs(d), ...h.daily[d][id]]);
   if (range !== 'all') {
-    const end = days.length ? dayMs(days[days.length - 1]) : (pts.length ? pts[pts.length - 1][0] : 0);
+    // (up to their own newest night: a channel that's read once a week has no point for the days since)
+    const end = pts.length ? pts[pts.length - 1][0] : 0;
     const from = end - Number(range) * 864e5 - 12 * 3600e3;
     pts = pts.filter((p) => p[0] >= from);
   }

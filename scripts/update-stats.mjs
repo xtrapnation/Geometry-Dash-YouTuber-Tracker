@@ -21,6 +21,8 @@
 //   uploading  from real upload dates when uploadingMode is 'auto' (the default):
 //              no upload for a year → 'no', 3+ uploads in 120 days and one in the last 60 → 'yes', else 'rare'
 //
+// Channels without an upload for over a year are read once a week instead of every night (canWait).
+//
 // Env vars:
 //   FIREBASE_SERVICE_ACCOUNT  service-account JSON (required unless DRY_RUN=1)
 //   YT_API_KEY                YouTube Data API key (GitHub secret, required)
@@ -321,6 +323,19 @@ function autoUploading(r, now) {
   return 'rare';
 }
 
+// Channels that haven't uploaded for over a year are read once a week: each on its own night of the week, so that 7 and 28
+// days of growth go exactly from one reading to another, or as soon as a week has gone by (when that night was missed).
+// In between their last numbers stay, there's no 24h growth and nothing of them goes into the history.
+// Read every night all the same: a channel whose status still has to become 'no', one YouTube couldn't find last time,
+// and one that hides its subscribers (how long the last known number may stay is counted in nights).
+const weekNight = (id) => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 7) % 7;
+function canWait({ id, c, st }, now) {
+  if (!id || !st.fetchedAt || !st.lastUploadAt || now - st.lastUploadAt <= 365 * 864e5 || st.goneSince || st.hiddenSince) return false;
+  if (c.uploading !== 'no' && c.uploadingMode !== 'manual') return false;
+  const night = (t) => Date.parse(pacificDay(t)) / 864e5, since = night(now) - night(st.fetchedAt);
+  return since < 1 || (since < 7 && night(now) % 7 !== weekNight(id));
+}
+
 // ISO 8601 duration → seconds (PT1M5S → 65)
 const durSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ''); return m ? ((+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0)) : null; };
 async function videoDetails(ids) {
@@ -383,28 +398,32 @@ function loadHistory(file, backupPath) {
 // before = what this returned last night. Only for days that are still in the history; and there, a day on which videos
 // came back stays corrected when the day they were hidden is too long ago to see.
 // gained = { day: views the recent videos got }, where that's known.
+// weekly: this channel may be read once a week, so it's the gain since its last reading that's looked at, however many
+// nights that is (compared with as many typical days).
 // Returns { day: [shownGain, rawGain, kind] } for the days that were changed.
-function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {}) {
-  const raw = [];
+function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {}, weekly = false) {
+  if (weekly) { const own = vals.map((v, k) => k).filter((k) => vals[k] != null); days = own.map((k) => days[k]); vals = own.map((k) => vals[k]); }
+  const raw = [], nights = [];
   for (let k = 1; k < days.length; k++) {
     const a = vals[k - 1], b = vals[k];
-    raw.push(a != null && b != null && days[k] === shiftDay(days[k - 1], -1) ? b - a : null);
+    nights.push((Date.parse(days[k]) - Date.parse(days[k - 1])) / 864e5);
+    raw.push(a != null && b != null && (nights[k - 1] === 1 || weekly) ? b - a : null);
   }
   const fixes = {};
-  const pos = raw.filter((g) => g != null && g >= 0).sort((x, y) => x - y);
+  const pos = raw.map((g, k) => (g == null ? null : g / nights[k])).filter((g) => g != null && g >= 0).sort((x, y) => x - y);
   if (!pos.length) return fixes;
-  const med = pos[Math.floor(pos.length / 2)];
+  const typical = pos[Math.floor(pos.length / 2)];
   let hidden = 0;
   raw.forEach((g, k) => {
     if (g == null) return;
-    const day = days[k + 1];
+    const day = days[k + 1], med = Math.round(typical * nights[k]);
     if (g < 0) { hidden += med - g; fixes[day] = [med, g, 'drop']; return; }
     if (g <= Math.max(3 * med, 10000)) return;
     const most = Math.max(0, g - Math.max(med, gained[day] || 0));     // (what can be videos made public again)
     let back = Math.min(most, hidden), kind = 'back';
     const next = raw[k + 1], was = before[day];
     const quiet = day > knownSince ? ![0, 1, 2, 3, 4].some((n) => uploadDays.has(shiftDay(day, n))) : was?.[2] === 'relist';
-    if (quiet && g > Math.max(8 * med, 50000) && next != null && next < 3 * med + 1000) { back = most; kind = 'relist'; }
+    if (quiet && g > Math.max(8 * med, 50000) && next != null && next < 3 * Math.round(typical * nights[k + 1]) + 1000) { back = most; kind = 'relist'; }
     else if (was?.[2] === 'back') back = Math.max(back, Math.min(most, was[1] - was[0]));
     if (back > 0) { hidden = Math.max(0, hidden - back); fixes[day] = [g - back, g, kind]; }
   });
@@ -604,7 +623,10 @@ async function main() {
   }
 
   // 3. Fetch stats in batches of 50
-  const ids = [...new Set(entries.filter((e) => e.id).map((e) => e.id))];
+  const quiet = entries.filter((e) => canWait(e, Date.now()));
+  for (const e of quiet) e.waits = true;
+  if (quiet.length) console.log(`${quiet.length} channels without an upload for over a year aren't read tonight (once a week is enough)`);
+  const ids = [...new Set(entries.filter((e) => e.id && !e.waits).map((e) => e.id))];
   const stats = await fetchStats(ids);
 
   // 3b. Recent uploads per channel (failures leave the previous numbers in place)
@@ -642,6 +664,7 @@ async function main() {
     const s = e.id && stats[e.id];
     const { f, st, c } = e;
     if (e.id) f.channelId = strVal(e.id);
+    if (e.waits) continue;
     if (!s) {
       failed.push(c.name);
       if (st.fetchedAt && st.fetchedAt <= now - OLDEST) forget(e);
@@ -766,15 +789,30 @@ async function main() {
     history = loadHistory(process.env.HISTORY_PATH, BACKUP_PATH || 'backups/tracker-data.json');
     for (const day of Object.values(history.days)) for (const id of forgetIds) delete day[id];
     const snapToday = {};
-    for (const e of entries) if (e.id && e.st.subscribers != null) snapToday[e.id] = [e.st.subscribers, e.st.totalViews];
+    for (const e of entries) if (e.id && !e.waits && e.st.subscribers != null) snapToday[e.id] = [e.st.subscribers, e.st.totalViews];
     const have = {}, bases = {};
     // A growth reset set from the site (✕ / ↺) is a day before which history is ignored for that
     // channel, so a one-off jump can't come back. Windows that would reach past it show "—".
     const resetDay = (f, key) => (f[key] && 'stringValue' in f[key] ? f[key].stringValue : '');
+    // The night a channel's growth counts from. One that's read once a week isn't in every night's numbers: when it wasn't
+    // read that night (another one was missed, or it has just come back), its own reading closest to it counts.
+    const past = Object.keys(history.days).sort();
+    const baseFor = (e, n) => {
+      const base = bases[n];
+      if (!base || !e.id || base.snap[e.id] || !past.some((d) => d < base.day && history.days[d][e.id])) return base;
+      const day = (n > 7 ? [1, -1, 2, -2, 3, -3] : [1, 2, 3, -1]).map((k) => shiftDay(base.day, k)).find((d) => d < today && history.days[d]?.[e.id]);
+      return day ? { day, snap: history.days[day] } : base;
+    };
     for (const n of WINDOWS) {
-      const base = bases[n] = snapshotFor(history, today, n);
-      have[n] = !!base;
+      bases[n] = snapshotFor(history, today, n);
+      have[n] = !!bases[n];
       for (const e of entries) {
+        if (e.waits) {     // the growth up to its last reading stays, unless that's older than a day or the owner reset it since
+          const read = pacificDay(e.st.fetchedAt), late = n === 1 && read !== today;
+          for (const k of ['subGrowth', 'viewGrowth']) if (late || shiftDay(read, n) < resetDay(e.f, k + 'ResetDay')) e.st[`${k}${n}d`] = null;
+          continue;
+        }
+        const base = (e.bases ||= {})[n] = n > 1 ? baseFor(e, n) : bases[n];
         const cur = snapToday[e.id], old = base && e.id ? base.snap[e.id] : null;
         const subOk = !base || base.day >= resetDay(e.f, 'subGrowthResetDay');
         const viewOk = !base || base.day >= resetDay(e.f, 'viewGrowthResetDay');
@@ -806,12 +844,13 @@ async function main() {
       // (a second run on the same day: that day's numbers are the first one's)
       const tonight = !existing && profileDir && e.videos ? videoGain(e.videos, readJson(path.join(profileDir, e.id + '.json'), null), today) : 0;
       if (tonight) got[today] = tonight;
-      const fx = viewFixes(hDays, vals, e.uploadDays || new Set(), e.uploadDays ? e.uploadsKnownSince : '9999', earlier[e.id], got);
+      const fx = viewFixes(hDays, vals, e.uploadDays || new Set(), e.uploadDays ? e.uploadsKnownSince : '9999', earlier[e.id], got, !!e.st.lastUploadAt && now - e.st.lastUploadAt > 365 * 864e5);
       if (!Object.keys(fx).length) continue;
       allFixes[e.id] = fx; fixedChannels++;
       if (Object.keys(got).length) gained[e.id] = got;
+      if (e.waits) continue;            // (they're in its growth already)
       for (const n of WINDOWS) {
-        const base = bases[n];
+        const base = e.bases[n];
         if (!base || e.st[`viewGrowth${n}d`] == null) continue;
         let corr = 0;
         for (const [d, [shown, rawG]] of Object.entries(fx)) if (d > base.day && d <= today) corr += shown - rawG;

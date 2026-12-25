@@ -348,6 +348,8 @@ function patchKey(tr) {
   tr._key = keySig;
 }
 const isGone = (c) => (c.goneChecks || 0) >= 2;
+// No upload for over a year: the nightly job reads these once a week (canWait in scripts/update-stats.mjs), so they have no 24h growth
+const isWeekly = (c) => !!c.lastUploadAt && !!c.fetchedAt && c.fetchedAt - c.lastUploadAt > 365 * 864e5;
 const goneDate = (c) => (c.goneSince ? new Date(c.goneSince + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
 const isFav = (c) => state.favs.has(creatorKey(c));
 const favBtn = (c) => `<button type="button" class="fav${isFav(c) ? ' on' : ''}" data-act="fav" title="${isFav(c) ? 'Remove from favourites' : 'Add to favourites'}" aria-label="Favourite ${esc(c.name)}" aria-pressed="${isFav(c)}">${isFav(c) ? '★' : '☆'}</button>`;
@@ -394,7 +396,7 @@ const crFavBtn = (c) => `<button class="btn${isFav(c) ? ' fav-on' : ''}" type="b
 function rowHtml(c) {
   const sd = subDelta(c), vd = viewDelta(c);
   // Only label the period when it differs from the one in the column header
-  const pill = growthCellHtml;
+  const pill = (d, kind, scale) => growthCellHtml(c, d, kind, scale);
   const r = c._rank;
   const tags = [
     `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>`,
@@ -510,9 +512,9 @@ function settleRows() {
   for (const tr of rows) if (patchRow(tr) && performance.now() - t > 8) { settleSoon(); return; }
   fillRows();
 }
-function growthCellHtml(d, kind, scale) {
+function growthCellHtml(c, d, kind, scale) {
   return (d == null
-    ? `<span class="pill t-none" title="Not enough history for ${winLabel()} yet">—</span>`
+    ? `<span class="pill t-none" title="${state.uploadWin === 1 && isWeekly(c) ? 'No upload for over a year, so checked once a week' : `Not enough history for ${winLabel()} yet`}">—</span>`
     : `<span class="pill ${growthTier(d, scale)}" title="${kind === 'subs' ? 'Subscribers' : 'Views'} gained in the last ${winLabel()}">${fmtG(d)}</span>`)
     + `<button class="row-btn x g-null admin-only" data-act="null-${kind}" title="Reset this growth: ignore everything before today (removes one-off jumps for good)">✕</button>`;
 }
@@ -541,8 +543,8 @@ function patchPeriod(tr) {
   const cell = (k) => tr.querySelector('.' + k);
   cell('c-rank').innerHTML = rankCellHtml(c);
   const rc = cell('c-recent'); rc.innerHTML = recentHtml(c); rc.dataset.label = `Uploads ${state.uploadWin === 1 ? '24h' : state.uploadWin + 'd'}`;
-  cell('c-g1').innerHTML = growthCellHtml(subDelta(c), 'subs', 1);
-  cell('c-g2').innerHTML = growthCellHtml(viewDelta(c), 'views', 100);
+  cell('c-g1').innerHTML = growthCellHtml(c, subDelta(c), 'subs', 1);
+  cell('c-g2').innerHTML = growthCellHtml(c, viewDelta(c), 'views', 100);
   tr._win = state.uploadWin;
 }
 
