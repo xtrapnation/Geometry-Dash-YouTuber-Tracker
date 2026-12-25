@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SITE_URL, WEBSITE, TYPE, esc, full, fmtSubs, dateText, newest, rankCreators, pageNames, breadcrumbs, top } from './creator-page.mjs';
-import { TOP_LIST, WATCH_LIST, GILLA_LIST, STOPPED_LIST, SPANISH_LIST, RUSSIAN_LIST, available, isUploading, SOURCE, ytLogo } from './lists.mjs';
+import { TOP_LIST, WATCH_LIST, SMALL_LIST, GILLA_LIST, STOPPED_LIST, SPANISH_LIST, RUSSIAN_LIST, available, isUploading, SOURCE, ytLogo } from './lists.mjs';
 import { morePages } from './more-lists.mjs';
 // (more-lists.mjs imports this file as well, and is read first: it can use what's exported here inside its functions only)
 
@@ -59,6 +59,7 @@ export const data = ({ title, url, at, lang, count, ordered = true }) => ({ '@ty
 const LISTS = [
   [TOP_LIST, 'en', 'Top 100 most subscribed Geometry Dash YouTubers', { en: 'Top 100 most subscribed Geometry Dash YouTubers', es: 'Top 100 mundial de youtubers de Geometry Dash', ru: 'Топ-100 ютуберов Geometry Dash в мире' }],
   [WATCH_LIST, 'en', 'YouTubers to watch', { en: 'Geometry Dash YouTubers to watch', es: 'Youtubers de Geometry Dash para ver ahora', ru: 'Каких ютуберов Geometry Dash смотреть' }],
+  [SMALL_LIST, 'en', 'Small YouTubers', { en: 'Small Geometry Dash YouTubers to watch', es: 'Youtubers pequeños de Geometry Dash', ru: 'Небольшие каналы по Geometry Dash' }],
   [GILLA_LIST, 'en', 'Gilla YouTubers', { en: 'Gilla YouTubers', es: 'Youtubers de Gilla', ru: 'Ютуберы по Gilla' }],
   [STOPPED_LIST, 'en', 'Who stopped uploading', { en: 'Geometry Dash YouTubers who stopped uploading', es: 'Youtubers de Geometry Dash que dejaron de subir videos', ru: 'Ютуберы Geometry Dash, которые перестали выпускать видео' }],
   [SPANISH_LIST, 'es', 'En español', { en: 'Youtubers de Geometry Dash en español', es: 'Youtubers de Geometry Dash en español', ru: 'Испаноязычные ютуберы Geometry Dash' }],
@@ -185,9 +186,9 @@ export function writeListPages(site, creators, profiles = new Map()) {
   if (lists.has(SPANISH_LIST)) write(SPANISH_LIST, spanishPage(ctx));
   for (const [where, html] of morePages(ctx)) write(where, html);
   const made = new Set(out.map((p) => p.path)), known = [...profiles.values()].some((p) => p?.videos?.length);
-  // (two lists are made from the profiles: when those couldn't be read, their pages stay as they are)
+  // (some lists are made from the profiles: when those couldn't be read, their pages stay as they are)
   if (made.has(TOP_LIST)) for (const [where, lang] of LISTS) {
-    if (!where || made.has(where) || (!known && [WATCH_LIST, GILLA_LIST].includes(where))) continue;
+    if (!where || made.has(where) || (!known && [WATCH_LIST, SMALL_LIST, GILLA_LIST].includes(where))) continue;
     const old = read(fileOf(where));
     if (old && !/http-equiv="refresh"/.test(old)) { fs.writeFileSync(fileOf(where), forwardPage(where, lang)); console.log(`${where}: not enough creators any more, it goes to the top list now`); }
   }

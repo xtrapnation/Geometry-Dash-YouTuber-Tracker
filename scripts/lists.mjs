@@ -4,7 +4,7 @@
 
 export const TOP_LIST = 'most-subscribed-geometry-dash-youtubers/', SPANISH_LIST = 'es/youtubers-de-geometry-dash/';
 export const WATCH_LIST = 'geometry-dash-youtubers-to-watch/', RUSSIAN_LIST = 'ru/youtubery-geometry-dash/';
-export const STOPPED_LIST = 'geometry-dash-youtubers-who-stopped/';
+export const STOPPED_LIST = 'geometry-dash-youtubers-who-stopped/', SMALL_LIST = 'small-geometry-dash-youtubers/';
 // '' = this game doesn't have that list
 export const GILLA_LIST = '';
 // (a new one also needs its folder in the "Commit backup + page" step of .github/workflows/update-stats.yml, and in
@@ -14,6 +14,8 @@ export const GILLA_LIST = '';
 // They stay in the tracker itself until the owner takes them out.
 const NOT_LISTED = new Set([
   'UC6Jx5dinzQkPwOMP-gYQgBw',     // GT Bicycles: a real bicycle brand ("GT")
+  'UCgFpWCk09A3LF4EyLzRhiCA',     // Bad Ape: another game's own channel
+  'UClfAVqq2tbk6MJNuRtnqhXg',     // Official V TAG: the same
 ]);
 
 const gone = (c) => (c.goneChecks || 0) >= 2;
@@ -26,6 +28,16 @@ export const isUploading = (c, now) => !!c.lastUploadAt && now - c.lastUploadAt 
 export const aboutGilla = ([, title]) => /\bgilla/i.test(String(title).replace(/#\S+/g, ''));
 export const makesGilla = (p) => (p?.videos || []).filter(aboutGilla).length >= 3;
 
+// Does a video's title name the game, or something in it? (GAME_WORDS_ARE says it on the page)
+const GAME_WORDS = /geometry\s?dash|\bgd\b|gdps|robtop|\bdemons?\b|\blevels?\b|\bnivel(es)?\b|\b\d\d+(\.\d+)?\s?%|\bspam|\bspikes?\b|\bclicks?\b|\bwave\b|scatman|hardest|verif|victor|frame.?perfect|difficulty face|stereo madness|back on track|clubstep|blast processing|deadlocked|bloodbath|\bgrief\b|дэш|демон|уров(ень|ни|н)/i;
+export const GAME_WORDS_ARE = 'Geometry Dash (or something in it, such as a level, a demon or a percentage)';
+// …and not another big game as well (the game's name is a popular hashtag under Lego, Roblox and Clash Royale videos)
+const OTHER_GAMES = /clash ?royale|brawl ?stars|minecraft|roblox|fortnite|\bgta ?[56v]?\b|hello ?neighbor|\bosu\b/i;
+export const aboutTheGame = ([, title]) => GAME_WORDS.test(title) && !OTHER_GAMES.test(title);
+// Some channels moved on to something else, or never were about the game: at least one in four of the newest videos
+// (up to 15 are kept) has to name it. Below that, a channel is still in the tracker and in the other lists.
+export const stillAboutIt = (videos) => videos.filter(aboutTheGame).length * 4 >= videos.length;
+
 // ranked: everyone with a subscriber count, biggest first (rankCreators) · profiles: Map of channel id → v/<id>.json
 // (uploading "no": the owner marked them Inactive, or the nightly update did)
 // Returns a Map of address → the creators on it, biggest first, with only the lists that have enough of them.
@@ -34,6 +46,9 @@ export function available(ranked, profiles = new Map()) {
   const add = (where, least, list) => { if (where && list.length >= least) out.set(where, list); };
   add(TOP_LIST, 10, here);
   add(WATCH_LIST, 20, here.filter((c) => c.uploading !== 'no' && isUploading(c, now) && profiles.get(c.channelId)?.videos?.length));
+  // (they need a video about the game from the last 30 days, not just any video: it's the one the page shows)
+  // (typical views from fewer than five videos say too little to put a channel above another)
+  add(SMALL_LIST, 20, here.filter((c) => { const videos = profiles.get(c.channelId)?.videos; return c.subscribers < 10000 && c.uploading !== 'no' && isUploading(c, now) && c.medianOf >= 5 && videos?.length && stillAboutIt(videos) && videos.some((v) => aboutTheGame(v) && now - v[2] <= 30 * 864e5); }));
   add(GILLA_LIST, 25, here.filter((c) => c.uploading !== 'no' && now - c.lastUploadAt <= 180 * 864e5 && makesGilla(profiles.get(c.channelId))));      // (not the ones that stopped)
   add(STOPPED_LIST, 20, here.filter((c) => c.videoCount > 0 && c.lastUploadAt && now - c.lastUploadAt > 365 * 864e5));
   add(SPANISH_LIST, 10, here.filter(isSpanish));

@@ -2,6 +2,7 @@
 //
 //   to watch      the biggest channels that uploaded in the last 30 days, with a new video about the game: 25 with
 //                 long videos and 25 with Shorts
+//   small         active channels under 10,000 subscribers whose new videos get the most views, in the same two kinds
 //   gilla         the biggest YouTubers making Gilla videos (Gorilla Tag only)
 //   stopped       the biggest channels whose last video is more than a year old, and the month it's from
 //   russian       the biggest Russian-language channels, in Russian
@@ -9,18 +10,12 @@
 // scripts/list-pages.mjs writes them every night together with its own. The two files import each other, so nothing
 // from there may be used here before a function is called.
 
-import { SITE_URL, esc, full, fmtSubs, dateText, newest, breadcrumbs, top, OWN, TYPE } from './creator-page.mjs';
+import { SITE_URL, esc, full, fmtN, fmtSubs, dateText, newest, breadcrumbs, top, OWN, TYPE } from './creator-page.mjs';
 import { LIST_PAGE_CSS, inWords, rows, table, data, otherLists } from './list-pages.mjs';
-import { WATCH_LIST, GILLA_LIST, STOPPED_LIST, RUSSIAN_LIST, SOURCE, ytLogo, aboutGilla, isUploading } from './lists.mjs';
+import { WATCH_LIST, GILLA_LIST, STOPPED_LIST, RUSSIAN_LIST, SOURCE, ytLogo, SMALL_LIST, GAME_WORDS_ARE, aboutTheGame, stillAboutIt, aboutGilla, isUploading } from './lists.mjs';
 
 const SIZE = 100, WATCH_SIZE = 25, STOPPED_SIZE = 50;
 const OTHER_GAME = { name: 'Gorilla Tag', top: '/gorilla-tag/most-subscribed-gorilla-tag-youtubers/', watch: '/gorilla-tag/gorilla-tag-youtubers-to-watch/' };
-// Does a video's title name the game, or something in it? (GAME_WORDS_ARE says it on the page)
-const GAME_WORDS = /geometry\s?dash|\bgd\b|gdps|robtop|\bdemons?\b|\blevels?\b|\bnivel(es)?\b|\b\d\d+(\.\d+)?\s?%|\bspam|\bspikes?\b|\bclicks?\b|\bwave\b|scatman|hardest|verif|victor|frame.?perfect|difficulty face|stereo madness|back on track|clubstep|blast processing|deadlocked|bloodbath|\bgrief\b|дэш|демон|уров(ень|ни|н)/i;
-const GAME_WORDS_ARE = 'Geometry Dash (or something in it, such as a level, a demon or a percentage)';
-// …and not another big game as well (the game's name is a popular hashtag under Lego, Roblox and Clash Royale videos)
-const OTHER_GAMES = /clash ?royale|brawl ?stars|minecraft|roblox|fortnite|\bgta ?[56v]?\b|hello ?neighbor/i;
-const aboutTheGame = ([, title]) => GAME_WORDS.test(title) && !OTHER_GAMES.test(title);
 
 // What's in the column k (a video, or the date of the last one) goes under the channel's name on phones
 const VIDEO_CSS = `
@@ -38,8 +33,8 @@ const withVideo = (heading, list, link, cell) => table(['#', 'Channel', 'Subscri
 const videoCell = ([id, title, at], extra = '') => `<a href="https://www.youtube.com/watch?v=${esc(id)}">${esc(title)}</a><span>${dateText(at)}${extra}</span>`;
 
 // Under every list in English
-const ending = ({ up, total, lists, here, other }) => `<p>Is somebody missing? <a class="in" href="${up}#suggest">Suggest a channel</a>.</p>
-<p class="btns"><a class="btn p" href="${up}">Open the tracker<span aria-hidden="true"> →</span></a><a class="btn" href="${up}c/">All ${full(total)} creators</a></p>
+const ending = ({ up, total, lists, here, other, missing = true }) => `${missing ? `<p>Is somebody missing? <a class="in" href="${up}#suggest">Suggest a channel</a>.</p>
+` : ''}<p class="btns"><a class="btn p" href="${up}">Open the tracker<span aria-hidden="true"> →</span></a><a class="btn" href="${up}c/">All ${full(total)} creators</a></p>
 ${otherLists(lists, up, here, 'en')}
 <footer>${ytLogo(up)}${SOURCE.en} YouTube rounds subscriber counts. Visits are counted without personal data: <a href="${up}#what-we-count">what we count</a>. Another game: ${other}.</footer>
 </main></body></html>
@@ -47,9 +42,6 @@ ${otherLists(lists, up, here, 'en')}
 const otherTop = () => `<a href="${OTHER_GAME.top}">most subscribed ${OTHER_GAME.name} YouTubers</a>`;
 
 // ── To watch ──────────────────────────────────────────────
-// Some channels moved on to something else, or never were about the game: at least one in four of the newest videos
-// (up to 15 are kept) has to name it. Below that, a channel is still in the tracker and in the other lists.
-const stillAboutIt = (videos) => videos.filter(aboutTheGame).length * 4 >= videos.length;
 // The video to show: the newest one that names the game, if there is one from the last 30 days
 const pick = (videos, at) => videos.find((v) => aboutTheGame(v) && at - v[2] <= 30 * 864e5) || videos[0];
 
@@ -68,8 +60,29 @@ ${withVideo('New video', channels, link, (c) => { const language = (c.language |
 <p class="say">As of ${dateText(at, 'en-US', 'long')}, the biggest Geometry Dash YouTuber${first.length > 1 ? 's' : ''} still active ${first.length > 1 ? 'are' : 'is'} ${inARow(first)}. Everyone below uploaded in the last 30 days. The order is by subscribers, not our opinion.</p>
 ${first.length > 1 ? '<p class="go">Two lists: <a class="in" href="#long">channels with long videos</a> and <a class="in" href="#shorts">Shorts channels</a>.</p>\n' : ''}${part('long', 'Channels with long videos', long)}${part('shorts', 'Shorts channels', shorts)}<h2>How this list works</h2>
 <p>These are the ${WATCH_SIZE} biggest channels of each kind that uploaded in the last 30 days and are still about the game: at least one in four of their newest videos has ${GAME_WORDS_ARE} in the title, and no other big game. The video shown is the newest one that names the game, if there is one from the last 30 days. A channel that stops uploading leaves the list by itself.</p>
-<p>It goes by subscribers only, so it says who is big and uploading, not who is best. Smaller channels can be just as much fun: they are all in the tracker.</p>
+<p>It goes by subscribers only, so it says who is big and uploading, not who is best. Smaller channels can be just as much fun: ${lists.has(SMALL_LIST) ? `see <a class="in" href="${up}${SMALL_LIST}">small Geometry Dash YouTubers to watch</a>` : 'they are all in the tracker'}.</p>
 ${ending({ up, total: ranked.length, lists, here: WATCH_LIST, other: `<a href="${OTHER_GAME.watch}">${OTHER_GAME.name} YouTubers to watch</a>` })}`;
+}
+
+// ── Small ones to watch ───────────────────────────────────
+// By the typical views of the newest videos: with so few subscribers, those say little about who is watched
+export function smallPage({ ranked, names, lists, profiles }, few) {
+  const videos = (c) => profiles.get(c.channelId).videos, at = newest(ranked), url = SITE_URL + SMALL_LIST, up = '../', link = (c) => `${up}c/${names.get(c.channelId)}`;
+  const list = [...few].sort((a, b) => b.medianViews - a.medianViews), shorts = list.filter((c) => c.type === 'shorts').slice(0, WATCH_SIZE), long = list.filter((c) => c.type !== 'shorts').slice(0, WATCH_SIZE);
+  const h1 = 'Small Geometry Dash YouTubers to watch', title = `${h1} (${month(at)})`;
+  const some = (kind, l) => (l.length ? ` ${kind}: ${l.slice(0, 3).map((c) => c.name).join(', ')}.` : '');
+  const desc = `Geometry Dash YouTubers with fewer than 10,000 subscribers whose new videos get the most views, each with a new video.${some('Long videos', long)}${some('Shorts', shorts)}`;
+  const part = (id, heading, channels) => (channels.length ? `<h2 id="${id}">${heading}</h2>
+${withVideo('New video', channels, link, (c) => videoCell(videos(c).find(aboutTheGame), ` · typically ${fmtN(c.medianViews)} views`))}
+` : '');
+  const ld = [data({ title, url, at, lang: 'en', count: long.length + shorts.length, ordered: false }), breadcrumbs(['Small YouTubers to watch', url])];
+  return `${top({ title, short: h1, desc, url, type: 'website', ld, css: LIST_PAGE_CSS + VIDEO_CSS + UNDER_CSS, total: ranked.length, page: 'small', up })}<h1>${h1}</h1>
+<p class="say">${full(few.length)} Geometry Dash YouTubers with fewer than 10,000 subscribers fit the rules below, such as a video about the game from the last 30 days. These are the ones whose new videos get the most views.</p>
+${long.length && shorts.length ? '<p class="go">Two lists: <a class="in" href="#long">channels with long videos</a> and <a class="in" href="#shorts">Shorts channels</a>.</p>\n' : ''}${part('long', 'Channels with long videos', long)}${part('shorts', 'Shorts channels', shorts)}<h2>How this list works</h2>
+<p>A channel is about the game when at least one in four of its newest videos has ${GAME_WORDS_ARE} in the title, and no other big game. It also needs such a video from the last 30 days: the newest one is shown. Channels marked Inactive in the tracker aren't here, and neither are the ones that belong to a game and not to a YouTuber.</p>
+<p>The order is by typical views: the middle value of a channel's newest videos, up to ten. Only videos that are at least two days and at most 180 days old count, and a channel needs five of them. These are the first ${WATCH_SIZE} of each kind. A channel that reaches 10,000 subscribers, or stops making videos about the game, leaves the list by itself.</p>
+<p>Do you make Geometry Dash videos yourself? <a class="in" href="${up}#suggest">Suggest your channel</a>.</p>
+${ending({ up, total: ranked.length, lists, here: SMALL_LIST, other: otherTop(), missing: false })}`;
 }
 
 // ── Gilla ─────────────────────────────────────────────────
@@ -136,7 +149,7 @@ ${otherLists(lists, up, RUSSIAN_LIST, 'ru')}
 // ctx: { ranked: everyone, biggest first · names: pageNames(ranked) · lists: available(…) · profiles }.
 // Returns [[address, html], …], only for the lists this game has and that have enough creators.
 export function morePages(ctx) {
-  return [[WATCH_LIST, watchPage], [GILLA_LIST, gillaPage], [STOPPED_LIST, stoppedPage], [RUSSIAN_LIST, russianPage]].flatMap(([where, page]) => {
+  return [[WATCH_LIST, watchPage], [SMALL_LIST, smallPage], [GILLA_LIST, gillaPage], [STOPPED_LIST, stoppedPage], [RUSSIAN_LIST, russianPage]].flatMap(([where, page]) => {
     const list = (where && ctx.lists.get(where) || []).filter((c) => ctx.names.has(c.channelId)), html = list.length ? page(ctx, list) : null;
     return html ? [[where, html]] : [];
   });
