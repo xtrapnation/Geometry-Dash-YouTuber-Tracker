@@ -503,10 +503,10 @@ async function whileBusy(btn, fn) {
 }
 
 /* ═══════════════ ADMIN: REVIEW (new channels + automatic changes) ═══════════════ */
-// found / flagged / returned / suggested / doubts: everything in the files. cands / drift / back / pending / labels: what's still waiting
+// found / flagged / returned / types / suggested / doubts: everything in the files. cands / drift / back / pending / labels: what's still waiting
 // (see sortReview).
 const REV_NEW = 'the new channels';                          // (what the window calls them when they can't be loaded)
-const rev = { found: [], flagged: [], returned: [], suggested: [], cands: [], pending: [], changes: [], drift: [], back: [], doubts: [], labels: [], nights: [], others: [], dismissed: null, missing: [], loaded: false, all: false, html: '', open: new Set() };
+const rev = { found: [], flagged: [], returned: [], types: [], suggested: [], cands: [], pending: [], changes: [], drift: [], back: [], doubts: [], labels: [], nights: [], others: [], dismissed: null, missing: [], loaded: false, all: false, html: '', open: new Set() };
 // one request at a time, and reuse the result for 30 seconds (opening the panel again shows it at once)
 let revLoadedAt = 0, revInFlight = null;
 function loadReviewData(force = false) {
@@ -534,8 +534,8 @@ async function fetchReviewData() {
   ]);
   if (cands) rev.found = cands.candidates || [];
   if (changes) rev.changes = changes.changes || [];
-  if (drift) { rev.flagged = rowsOf(drift.flagged); rev.returned = rowsOf(drift.back, (x) => x.count > 0 && x.of > 0 && typeof x.title === 'string' && !isNaN(new Date(x.at ?? NaN))); }
-  if (labels) rev.doubts = labels.labels || [];
+  if (drift) { rev.flagged = rowsOf(drift.flagged); rev.returned = rowsOf(drift.back, (x) => x.count > 0 && x.of > 0 && typeof x.title === 'string' && !isNaN(new Date(x.at ?? NaN))); rev.types = rowsOf(drift.types, (x) => x.field === 'type' && ['shorts', 'regular'].includes(x.from) && ['shorts', 'regular'].includes(x.to)); }
+  if (labels) rev.doubts = rowsOf(labels.labels, (x) => typeof x.from === 'string' && typeof x.to === 'string' && x.to);
   if (quota) rev.nights = quota.nights || [];
   if (other) rev.others = other.nights || [];
   if (dis) rev.dismissed = new Set(fromFs(dis.fields?.reviewDismissed) || []);
@@ -552,6 +552,10 @@ const readSuggestion = (d) => {
   return { name: d.name, at: d.createTime, url: text('url', 200), note: text('note', 300) };
 };
 const isSuggestion = (name) => { const at = SUGGESTIONS.slice(SUGGESTIONS.indexOf('projects/')) + '/'; return typeof name === 'string' && name.startsWith(at) && name.length > at.length && !name.slice(at.length).includes('/'); };
+// Two kinds of labels: the language, and with field: 'type' Shorts or Longform. One channel can have both.
+const labelKey = (x) => (x.field === 'type' ? 'type:' : 'label:') + x.channelId;
+const labelNow = (c, x) => (x.field === 'type' ? (c.type === 'shorts' ? 'shorts' : 'regular') : c.language || 'English');
+const labelText = (x, v) => (x.field === 'type' ? { shorts: 'Shorts', regular: 'Longform' }[v] || v : v);
 const biggest = (a, b) => (findCreator(b.channelId).subscribers || 0) - (findCreator(a.channelId).subscribers || 0);
 // What's still waiting, compared with the list as it is now: no channels that are tracked already or that you dismissed.
 // Without the dismissed list everything you ever dismissed would look new, so then nothing is offered.
@@ -564,7 +568,8 @@ function sortReview() {
   rev.pending = rev.suggested.filter((x) => !tracked(x.url));
   rev.drift = no ? rev.flagged.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('drift:' + x.channelId) && c.uploading !== 'no'; }) : [];
   rev.back = no ? rev.returned.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('back:' + x.channelId) && c.uploading === 'no' && c.uploadingMode !== 'auto'; }).sort(biggest) : [];
-  rev.labels = no ? rev.doubts.filter((x) => { const c = findCreator(x.channelId); return c && !no.has('label:' + x.channelId) && (c.language || 'English') === x.from; }) : [];
+  const doubted = (x) => { const c = findCreator(x.channelId); return c && !no.has(labelKey(x)) && labelNow(c, x) === x.from; };
+  rev.labels = no ? [...rev.doubts.filter(doubted), ...rev.types.filter(doubted).sort(biggest)] : [];
 }
 function showReviewBadge() {
   sortReview();
@@ -639,10 +644,10 @@ function reviewHtml() {
     return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · <b>${esc(x.count)}</b> of the last ${esc(x.of)} videos are GD, newest ${day.format(new Date(x.at))}<small>${esc(x.title)}</small></span>
       <button class="btn sm" type="button" data-back-auto="${esc(x.channelId)}" title="The status follows the upload dates again, every night" aria-label="Set to automatic: ${esc(c.name)}">Set to automatic</button>
       <button class="btn sm ghost" type="button" data-back-keep="${esc(x.channelId)}" title="Inactive is right, don't ask again" aria-label="Keep as Inactive: ${esc(c.name)}">Keep</button></div>`; }, 'creators');
-  const labels = rev.labels.map((x) => { const c = findCreator(x.channelId);
-    return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · ${esc(x.from)} → <b>${esc(x.to)}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span>
-      <button class="btn sm" type="button" data-label-fix="${esc(x.channelId)}">Change</button>
-      <button class="btn sm ghost" type="button" data-label-keep="${esc(x.channelId)}" title="It's right, don't ask again">Keep</button></div>`; }).join('');
+  const labels = few('labels', rev.labels, (x) => { const c = findCreator(x.channelId);
+    return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · ${esc(labelText(x, x.from))} → <b>${esc(labelText(x, x.to))}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span>
+      <button class="btn sm" type="button" data-label-fix="${esc(labelKey(x))}" aria-label="Change ${esc(c.name)} to ${esc(labelText(x, x.to))}">Change</button>
+      <button class="btn sm ghost" type="button" data-label-keep="${esc(labelKey(x))}" title="It's right, don't ask again" aria-label="Keep ${esc(c.name)} as ${esc(labelText(x, x.from))}">Keep</button></div>`; }, 'labels');
   const waiting = cand || `<div class="rev-empty">${!rev.dismissed ? 'Not shown: without the list of channels you dismissed before, those would all look new.'
     : rev.missing.includes(REV_NEW) ? 'Not loaded.' : 'Nothing waiting. The nightly update checks visitor suggestions, and searches YouTube for new GD channels once a week.'}</div>`;
   return `
@@ -650,7 +655,7 @@ function reviewHtml() {
     ${gone ? `<div class="rev-sec">YouTube can't find these channels (${goneList.length})</div>${gone}` : ''}
     ${drift ? `<div class="rev-sec">May not be GD any more (${rev.drift.length})</div>${drift}` : ''}
     ${back ? `<div class="rev-sec">Marked inactive, but making GD again (${rev.back.length})${rev.back.length > 1 ? '<button class="btn sm" type="button" id="rev-back">Set all to automatic</button>' : ''}</div>${back}` : ''}
-    ${labels ? `<div class="rev-sec">Language labels that look wrong (${rev.labels.length})${rev.labels.length > 1 ? '<button class="btn sm" type="button" id="rev-labels">Change all</button>' : ''}</div>${labels}` : ''}
+    ${labels ? `<div class="rev-sec">Labels that look wrong (${rev.labels.length})${rev.labels.length > 1 ? '<button class="btn sm" type="button" id="rev-labels">Change all</button>' : ''}</div>${labels}` : ''}
     <div class="rev-sec">New channels (${rev.cands.length})${rev.cands.length ? '<button class="btn sm" type="button" id="rev-all">Select the GD ones</button>' : ''}</div>
     ${waiting}
     ${rev.pending.length ? `<div class="rev-sec">Suggested by visitors, checked tonight (${rev.pending.length})</div>${pend}` : ''}
@@ -809,16 +814,16 @@ async function backKeep(channelId) {
   if (!requireOwner() || !(await addDismissed(['back:' + channelId]))) return;
   renderReview();
 }
-async function labelFix(list) {
-  if (!list.length || !canChange()) return;
-  for (const x of list) findCreator(x.channelId).language = x.to;
+async function labelFix(pick, question) {
+  const list = await stillWaiting(pick, question); if (!list) return;
+  for (const x of list) findCreator(x.channelId)[x.field === 'type' ? 'type' : 'language'] = x.to;
   afterDataChange();
   const one = list.length === 1 && findCreator(list[0].channelId);
-  if (await ownerSave(one || undefined)) ownerSay(one ? `✓ ${one.name} is ${list[0].to} now` : `✓ Changed ${list.length} labels`, 'ok');
+  if (await ownerSave(one || undefined)) ownerSay(one ? `✓ ${one.name} is ${labelText(list[0], list[0].to)} now` : `✓ Changed ${list.length} labels`, 'ok');
   renderReview();
 }
-async function labelKeep(channelId) {
-  if (!requireOwner() || !(await addDismissed(['label:' + channelId]))) return;
+async function labelKeep(key) {
+  if (!requireOwner() || !(await addDismissed([key]))) return;
   renderReview();
 }
 async function deleteSuggestion(name) {
@@ -1716,9 +1721,9 @@ function wireOwner() {
     else if (d.backAuto) run(() => backAuto(() => rev.back.filter((x) => x.channelId === d.backAuto)));
     else if (d.backKeep) run(() => backKeep(d.backKeep));
     else if (b.id === 'rev-back') run(() => backAuto(() => rev.back.slice(), (n) => `Set ${n > 1 ? `all ${n} creators` : 'this creator'} to automatic?`));
-    else if (d.labelFix) run(() => labelFix(rev.labels.filter((x) => x.channelId === d.labelFix)));
+    else if (d.labelFix) run(() => labelFix(() => rev.labels.filter((x) => labelKey(x) === d.labelFix)));
     else if (d.labelKeep) run(() => labelKeep(d.labelKeep));
-    else if (b.id === 'rev-labels' && confirm(`Change the language of all ${rev.labels.length} channels in this list?`)) run(() => labelFix(rev.labels.slice()));
+    else if (b.id === 'rev-labels') run(() => labelFix(() => rev.labels.slice(), (n) => `Change ${n > 1 ? `all ${n} labels` : 'the one label'} in this list?`));
   });
   $('#rev-body').tabIndex = -1;                             // so it can take the focus when a clicked button disappears
   for (const m of ['#rev-msg', '#json-msg']) $(m).setAttribute('role', 'status');

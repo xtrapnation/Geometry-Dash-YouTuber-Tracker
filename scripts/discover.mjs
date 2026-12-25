@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spend, refused, saveUnits } from './units.mjs';
+import { isStream } from './lists.mjs';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
@@ -219,6 +220,17 @@ function backAgain(c, now) {
   return { channelId: c.channelId, name: c.name, count: ours.length, of: vids.length, title: ours[0][1].slice(0, 90), at: ours[0][2] };
 }
 
+// The label says Shorts or Longform. Do the stored videos say the other one? Only when it's clear: at least 8 of them, and four in five
+// of the videos and of their views are up to 60 seconds (Shorts) or over 3 minutes (Longform). Streams are left out (isStream).
+function otherType(c) {
+  const all = (profileOf(c.channelId).videos || []).filter((v) => v?.[4] > 0), vids = all.filter((v) => !isStream({ t: String(v[1]), dur: v[4] }));
+  if (vids.length < 8) return null;
+  const from = c.type === 'shorts' ? 'shorts' : 'regular', to = from === 'shorts' ? 'regular' : 'shorts', views = (list) => list.reduce((n, v) => n + (v[3] || 0), 0);
+  const fit = vids.filter((v) => (to === 'shorts' ? v[4] <= 60 : v[4] > 180));
+  if (fit.length < vids.length * 0.8 || views(fit) < views(vids) * 0.8) return null;
+  return { channelId: c.channelId, name: c.name, field: 'type', from, to, why: `${fit.length} of ${vids.length} videos are ${to === 'shorts' ? 'up to 60 seconds' : 'over 3 minutes'}${vids.length < all.length ? ' (streams not counted)' : ''}.` };
+}
+
 // The weekly search: popular GD videos of the last 7 days, in the languages GD YouTube is big in
 const SEARCHES = [
   ['geometry dash', ''], ['geometry dash shorts', ''], ['geometry dash extreme demon', ''], ['geometry dash level', ''],
@@ -386,8 +398,10 @@ async function main() {
   // …and the other way round: Inactive by hand, but making GD again. Every night anew, from the stored videos (no YouTube calls).
   // Not the flagged ones: there most of the last 50 videos are something else. "Keep" in Review adds back:<channelId> to reviewDismissed.
   const back = creators.filter((c) => c.channelId && c.uploading === 'no' && c.uploadingMode !== 'auto' && !flagged.has(c.channelId) && !dismissed.has('back:' + c.channelId)).map((c) => backAgain(c, now)).filter(Boolean);
-  fs.writeFileSync(DRIFT, JSON.stringify({ updatedAt: new Date(now).toISOString(), flagged: [...flagged.values()].filter(fresh), back }) + '\n');
-  console.log(`Marked inactive, but making GD again: ${back.length}`);
+  // Shorts / Longform labels the videos contradict, the same way. "Keep" adds type:<channelId>. The label itself is only changed by the owner.
+  const types = creators.filter((c) => c.channelId && !dismissed.has('type:' + c.channelId)).map(otherType).filter(Boolean);
+  fs.writeFileSync(DRIFT, JSON.stringify({ updatedAt: new Date(now).toISOString(), flagged: [...flagged.values()].filter(fresh), back, types }) + '\n');
+  console.log(`Marked inactive, but making GD again: ${back.length}. Shorts / Longform labels that look wrong: ${types.length}`);
   console.log(`Drift check: ${driftChecked} tracked channels rechecked, ${flagged.size} flagged as maybe not GD any more`);
 
   // Who was looked at for the first list of a new tracker (scripts/import.mjs): after 30 days only that and the answer, no numbers
