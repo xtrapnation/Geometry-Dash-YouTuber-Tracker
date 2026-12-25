@@ -155,8 +155,8 @@ function afterDataChange() {
 function renderCounts() {
   const n = state.creators.length;
   if (!n) return;
-  $('#brand-count').textContent = n >= 100 ? `${(Math.floor(n / 100) * 100).toLocaleString()}+` : n.toLocaleString();
-  $('#search').placeholder = state.favOnly ? 'Search your favourites…' : `Search ${n.toLocaleString()} creators…`;
+  $('#brand-count').textContent = n >= 100 ? `${(Math.floor(n / 100) * 100).toLocaleString('en-US')}+` : n.toLocaleString('en-US');
+  $('#search').placeholder = state.favOnly ? 'Search your favourites…' : `Search ${n.toLocaleString('en-US')} creators…`;
 }
 // ── Rank movement over the chosen period ──
 // Counted among everyone, like the rank itself. A creator without a number for the period goes by their longest known
@@ -200,7 +200,7 @@ function findCreator(key) {
 function nightTime() {
   const day = new Date().toISOString().slice(0, 10), hour = (t) => Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' }));
   const t = [7, 8].map((h) => Date.parse(`${day}T0${h}:00:00Z`)).find((x) => hour(x) === 0);      // (summer and winter time)
-  return new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 if ($('#night-at')) $('#night-at').textContent = `around ${nightTime()} your time`;     // in the Legend (not in an older copy of the page)
 // ── "This period fills in on …" banner ──

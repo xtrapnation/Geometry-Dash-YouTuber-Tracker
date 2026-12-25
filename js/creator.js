@@ -45,7 +45,7 @@ function renderUploads() {
         <a class="up-ch" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}">${avatarHtml(c)}${esc(c.name)} · ${timeAgo(v.at)}</a></div>
       <div class="up-views">${fmtN(v.views)}<small>views</small></div></div>`;
   }).join('') : `<div class="rev-empty">No ${game ? $('.on', games).textContent + ' ' : ''}${ups.kind === 'shorts' ? 'Shorts' : 'longform videos'} posted in the ${ups.win === 1 ? 'past 24 hours' : 'past 7 days'}.</div>`;
-  $('#up-note').textContent = h?.updatedAt ? `Views as of ${new Date(h.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Shorts = videos 3 minutes or shorter.${h.onePer ? ' One video per creator. Live streams are left out.' : ''}${game ? ' The game goes by the title and its hashtags.' : ''}` : '';
+  $('#up-note').textContent = h?.updatedAt ? `Views as of ${new Date(h.updatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Shorts = videos 3 minutes or shorter.${h.onePer ? ' One video per creator. Live streams are left out.' : ''}${game ? ' The game goes by the title and its hashtags.' : ''}` : '';
 }
 // no large picture (YouTube then sends a grey 120 px one): the small one after all
 $('#up-list').addEventListener('load', (e) => { const s = e.target.previousElementSibling; if (s?.matches('source') && e.target.naturalWidth <= 120) s.remove(); }, true);
@@ -143,7 +143,7 @@ function drawStats(c) {
     ['Subscribers', fmtSubs(c.subscribers), [day(c.subGrowth1d)]],
     ['Total views', fmtN(c.totalViews), [mostRemoved(cr.hist, c, 1) ? `${wide('most ')}videos ${wide('were ')}removed` : day(c.viewGrowth1d)]],
     ['Per new video', fmtN(c.medianViews), [typical]],
-    ['Videos', c.videoCount == null ? '—' : c.videoCount.toLocaleString(), [`<b>${c.uploads7d ?? '—'}</b> this week`, ...(c.lastUploadAt ? [`last upload ${timeAgo(c.lastUploadAt)}`] : [])]],
+    ['Videos', c.videoCount == null ? '—' : c.videoCount.toLocaleString('en-US'), [`<b>${c.uploads7d ?? '—'}</b> this week`, ...(c.lastUploadAt ? [`last upload ${timeAgo(c.lastUploadAt)}`] : [])]],
   ].map(([l, v, sub]) => `<div class="cr-stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub.map((x) => `<span>${x}</span>`).join('')}</div></div>`).join(''));
 }
 // Everything in the window that comes from the creator list
@@ -194,7 +194,7 @@ const handleOf = (c) => { const m = /youtube\.com\/(@[^/?#\s]+)/i.exec(c.url || 
 // A moment, in the reader's own time (for a day in the history: fmtDay in charts.js). The year only when it isn't this
 // year, and always for month-only dates.
 const fmtDate = (() => {
-  const make = (o) => new Intl.DateTimeFormat(undefined, { month: 'short', ...o });
+  const make = (o) => new Intl.DateTimeFormat('en-US', { month: 'short', ...o });
   const day = make({ day: 'numeric' }), dayAndYear = make({ day: 'numeric', year: 'numeric' }), month = make({ year: 'numeric' });
   return (t, withDay = true) => (!withDay ? month : new Date(t).getFullYear() !== new Date().getFullYear() ? dayAndYear : day).format(new Date(t));
 })();
@@ -468,7 +468,7 @@ function renderCompare(push = true) {
     ['Rank', (c) => c._rank, (v) => (v == null ? '—' : '#' + v), 'low'],
     ['Subscribers', (c) => c.subscribers, fmtSubs],
     ['Total views', (c) => c.totalViews, fmtN],
-    ['Videos', (c) => c.videoCount, (v) => (v == null ? '—' : v.toLocaleString())],
+    ['Videos', (c) => c.videoCount, (v) => (v == null ? '—' : v.toLocaleString('en-US'))],
     ['Subs gained, 24h', (c) => c.subGrowth1d, fmtG],
     ['Subs gained, 7d', (c) => c.subGrowth7d, fmtG],
     ['Sub growth, 7d', (c) => (c.subGrowth7d != null && c.subscribers > c.subGrowth7d ? c.subGrowth7d / (c.subscribers - c.subGrowth7d) : null), (v) => (v == null ? '—' : fmtPct(v * 100))],

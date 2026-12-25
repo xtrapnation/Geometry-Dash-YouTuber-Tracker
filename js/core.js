@@ -213,5 +213,5 @@ function toast(text, kind = '', ms = 0) {
   setTimeout(() => el.remove(), Math.max(ms, kind === 'err' ? 7000 : 3500, text.length * 80));     // long ones stay long enough to read
   return el;
 }
-const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 function setSync(s) { $('#sync-dot').className = 'sync-dot ' + s; }

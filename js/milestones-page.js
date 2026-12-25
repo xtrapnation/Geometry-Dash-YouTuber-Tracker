@@ -91,7 +91,7 @@ function renderMilestones() {
     if (!g.length) continue;
     const now = msOpen.has(label) ? g.length : MS_GROUP_MAX, rowsOf = (list) => list.map(predictionRow).join('');
     msRest.set(label, () => rowsOf(g.slice(now)));
-    html += `<div class="ms-group"><h3>${label}<span>${g.length.toLocaleString()}</span></h3>${rowsOf(g.slice(0, now))}${g.length > now ? `<button type="button" class="btn sm" data-ms-more="${label}">Show all ${g.length.toLocaleString()}</button>` : ''}</div>`;
+    html += `<div class="ms-group"><h3>${label}<span>${g.length.toLocaleString('en-US')}</span></h3>${rowsOf(g.slice(0, now))}${g.length > now ? `<button type="button" class="btn sm" data-ms-more="${label}">Show all ${g.length.toLocaleString('en-US')}</button>` : ''}</div>`;
   }
   setHtml(note, `<b>Estimates only.</b> Based on each creator's average daily growth over the last 28 days (7 days for creators with less than 28 days of history). YouTube rounds public subscriber counts, so dates can be off, and growth changes. Channels that aren't growing, or were added less than a week ago, get no estimate.`);
   setHtml(box, html || `<div class="empty-note">${msDatesSoon() ? `No estimates yet. ${msDatesSoon()}` : 'No estimates to show.'}</div>`);
@@ -108,9 +108,9 @@ function upcomingRow(x) {
   const { c, subs, next, left, step, pct, days, soon, known } = x, eta = etaText(days, soon, known);
   const approx = step > 1 ? `<span title="YouTube rounds counts, so this can be off by up to ${fmtN(step)}">~</span>` : '';
   // (phones: "9.99K · ~10 to go" under the name, and the date or "not growing" under the milestone)
-  return `<div class="ms-row">${msWho(c, `${fmtSubs(subs)}<span class="ms-long"> subscribers</span><span class="ms-short"> · ${step > 1 ? '~' : ''}${left.toLocaleString()} to go</span>`)}
+  return `<div class="ms-row">${msWho(c, `${fmtSubs(subs)}<span class="ms-long"> subscribers</span><span class="ms-short"> · ${step > 1 ? '~' : ''}${left.toLocaleString('en-US')} to go</span>`)}
     <span class="ms-next">${msPill(next)}</span>
-    <span class="ms-left" data-label="Remaining"><span>${approx}${left.toLocaleString()}</span></span>
+    <span class="ms-left" data-label="Remaining"><span>${approx}${left.toLocaleString('en-US')}</span></span>
     <span class="ms-prog" data-label="Progress"><span class="ms-bar-track"><i style="width:${Math.min(100, Math.max(2, pct * 100)).toFixed(1)}%"></i></span><span class="ms-pct">${Math.floor(pct * 100)}%</span></span>
     <span class="ms-eta${days == null ? ' none' : ''}" data-label="Estimate"${soon ? ' title="YouTube rounds counts down, so the real count may already be closer"' : ''}><span><b>${eta.main}</b><small>${eta.sub}</small></span></span></div>`;
 }

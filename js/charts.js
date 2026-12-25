@@ -148,8 +148,8 @@ const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
 // The days in the history are written the same wherever the visitor is: they stand for noon UTC (dayMs), which is
 // already the next day in New Zealand. For a moment, in the visitor's own time, there's fmtDate in creator.js.
 // (The formats are made once: making one takes far longer than using it.)
-const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const longDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const shortDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const longDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const fullDate = (t) => longDay.format(t);
 const fmtDay = (t) => (new Date(t).getUTCFullYear() !== new Date().getUTCFullYear() ? longDay : shortDay).format(t);     // the year only when it isn't this year
 const FIX_NOTE = { drop: 'views hidden by unlisted or deleted videos, so this shows a typical day', back: 'views from videos made public again left out', relist: 'views from videos made public again left out' };
@@ -169,7 +169,7 @@ function dailyGains(pts, i, fixes = null) {
     const start = a[0] - 864e5, end = b[0] - 864e5;
     let label = days === 1 ? fullDate(end) : `${fullDate(start + 864e5)} – ${fullDate(end)} (avg per day)`;
     if (notes.length) label += ` · ${FIX_NOTE[notes[0]]}`;
-    else if (lowered) label += ` · YouTube's count dropped ${Math.abs(raw).toLocaleString()}`;
+    else if (lowered) label += ` · YouTube's count dropped ${Math.abs(raw).toLocaleString('en-US')}`;
     out.push([days === 1 ? end : start + (end - start) / 2, lowered ? 0 : g, label, days > 1 ? 'avg' : notes.length || lowered ? 'fix' : '']);
   }
   return out;
@@ -182,7 +182,7 @@ function axisFmt(v, step) {
     const dec = Math.max(0, Math.ceil(-Math.log10(step / d) - 1e-9));
     if (a >= d && dec <= 3) return sign + (a / d).toFixed(dec).replace(/\d(?=(\d{3})+(\.|$))/g, '$&,') + u;
   }
-  return sign + Math.round(a).toLocaleString();
+  return sign + Math.round(a).toLocaleString('en-US');
 }
 // Gridline spacing: span/n rounded to a 'nice' 1, 2, 5 or 10 × a power of ten (e.g. 37,000 → 50,000).
 const niceStep = (span, n) => { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw || 1)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; };
@@ -218,7 +218,7 @@ function drawChart(box, series, fmt, signed = false, opt = {}) {
   for (const [v, text] of ticks) { grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`; axis += `<text x="${L - 8}" y="${y(v) + 3.5}" text-anchor="end">${text}</text>`; }
   if (below) grid += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" style="stroke:var(--muted);opacity:.55"/>`;   // the zero line
   const span = t1 - t0, dateFmt = { month: 'short', day: 'numeric', timeZone: 'UTC', ...(span > 300 * 864e5 ? { year: '2-digit' } : {}) };
-  const axisDay = new Intl.DateTimeFormat(undefined, dateFmt);
+  const axisDay = new Intl.DateTimeFormat('en-US', dateFmt);
   const nx = Math.min(6, Math.max(2, Math.floor((W - L - R) / 90)));
   const stepD = [1, 2, 7, 14, 28, 56, 91, 182, 365, 730].find((d) => span / (d * 864e5) <= nx) || 730;
   for (let t = t1; t >= t0 - 1; t -= stepD * 864e5) {
@@ -257,7 +257,7 @@ function drawChart(box, series, fmt, signed = false, opt = {}) {
   // The readout follows the line with the most days; another line joins in when it has a number for that day (or an averaged stretch around it).
   const lead = live.reduce((a, b) => (b.pts.length > a.pts.length ? b : a)), times = lead.pts.map((p) => p[0]);
   const nearest = (sr, t) => sr.pts.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a));
-  const value = ({ sr, p }) => `${live.length > 1 ? sr.name + ': ' : ''}${p[1] < 0 ? '−' : signed && p[1] > 0 ? '+' : ''}${Math.abs(p[1]).toLocaleString()}${opt.unit ? ' ' + opt.unit : ''}`;
+  const value = ({ sr, p }) => `${live.length > 1 ? sr.name + ': ' : ''}${p[1] < 0 ? '−' : signed && p[1] > 0 ? '+' : ''}${Math.abs(p[1]).toLocaleString('en-US')}${opt.unit ? ' ' + opt.unit : ''}`;
   const readAt = (t) => {
     const day = nearest(lead, t), near = live.map((sr) => ({ sr, p: nearest(sr, day[0]) })).filter(({ p }) => Math.abs(p[0] - day[0]) < (p[3] === 'avg' ? 4 : 1) * 864e5);
     const head = day[2] || fullDate(day[0]);

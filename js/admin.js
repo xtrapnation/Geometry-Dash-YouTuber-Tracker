@@ -122,7 +122,7 @@ async function loadNewestList() {
   if (unsaved) { state.creators = unsaved; mergeNewest(newest); } else { setData(newest, 'live'); rememberList(); }
   setSync('synced');
   const has = latest.creators.length, had = nightly?.creators.length || 0;
-  return has < had * 0.9 ? `Signed in, but the database only has ${has.toLocaleString()} creators and last night it had ${had.toLocaleString()}. If you didn't remove them yourself, don't change anything yet: last night's list is still in backups/tracker-data.json.` : '';
+  return has < had * 0.9 ? `Signed in, but the database only has ${has.toLocaleString('en-US')} creators and last night it had ${had.toLocaleString('en-US')}. If you didn't remove them yourself, don't change anything yet: last night's list is still in backups/tracker-data.json.` : '';
 }
 // A button in the message above the list
 const noticeButton = (text, fn) => $('#notice').append(' ', Object.assign(document.createElement('button'), { type: 'button', className: 'btn sm', textContent: text, onclick: (e) => whileBusy(e.currentTarget, fn) }));
@@ -160,11 +160,11 @@ async function restoreList() {
   const has = state.creators.length, had = night?.creators.length || 0;
   if (!has) { ownerSay("There's no list on this page to restore.", 'err'); return; }
   const from = state.statsAt ? `, with the numbers from ${new Date(state.statsAt).toLocaleString()}` : '';
-  if (!confirm(`Put the list on this page back in the database? It has ${has.toLocaleString()} creators${from}.${had && has !== had ? ` Last night's list had ${had.toLocaleString()}.` : ''}`)) return;
+  if (!confirm(`Put the list on this page back in the database? It has ${has.toLocaleString('en-US')} creators${from}.${had && has !== had ? ` Last night's list had ${had.toLocaleString('en-US')}.` : ''}`)) return;
   if (!(await ownerSave(null, gone))) return;
   state.source = 'live';
   $('#notice').classList.remove('show');
-  ownerSay(`✓ The list is back, with ${has.toLocaleString()} creators.`, 'ok');
+  ownerSay(`✓ The list is back, with ${has.toLocaleString('en-US')} creators.`, 'ok');
 }
 // (asked by catchUp in app.js, before it signs out a tab whose sign-in has run out)
 const ownerBusy = () => !!(ownerSaving || unsaved || newestLoading || fetchingOne.size);
@@ -375,7 +375,7 @@ async function writeDoc(gone) {
       setSync('synced');
       renderUpdated();
       cacheLocal();
-      if (trimmed && !state.trimToastShown) { state.trimToastShown = true; toast(`Saved. The ${trimmed.toLocaleString()} refreshed stats show for you until you refresh the page, and for everyone after tonight's update.`, 'ok'); }
+      if (trimmed && !state.trimToastShown) { state.trimToastShown = true; toast(`Saved. The ${trimmed.toLocaleString('en-US')} refreshed stats show for you until you refresh the page, and for everyone after tonight's update.`, 'ok'); }
       return;
     }
     if (res.status === 401) throw tell('');
@@ -403,7 +403,7 @@ function pairUp(rows, others, number, settings = (x) => x) {
 const nameAndNumber = (c) => `${c.id} ${c.name}`;
 // Which settings are different? (the number on the list and the channel id aren't something the owner sets)
 const changedKeys = (a, b) => Object.keys({ ...a, ...b }).filter((k) => k !== 'id' && k !== 'channelId' && differ(a, b, [k]));
-const someNames = (list, n = 3) => `${list.slice(0, n).map((c) => c.name).join(', ')}${list.length > n ? ` and ${(list.length - n).toLocaleString()} more` : ''}`;
+const someNames = (list, n = 3) => `${list.slice(0, n).map((c) => c.name).join(', ')}${list.length > n ? ` and ${(list.length - n).toLocaleString('en-US')} more` : ''}`;
 const differ = (a, b, keys) => keys.some((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null));
 // Somebody else saved. Start from their list, which is newer, and put on top what was done in this tab: the creators
 // added, changed and removed here. Creators stay the same objects, because windows and fetches that are open hold on to them.
@@ -412,7 +412,7 @@ function mergeNewest(latest) {
   const theirs = latest.creators.filter((s) => s?.name), mine = new Map(state.creators.map((c) => [entryOf(c), c]));
   // Something went wrong with the database (it has happened: another site once saved its own ten creators over this list).
   // This tab may be the last place that has them all
-  if (known.size > 50 && theirs.length < known.size * 0.9) throw Object.assign(tell(`The database suddenly has only ${theirs.length.toLocaleString()} of ${known.size.toLocaleString()} creators, so nothing was saved. This tab still has the whole list: press JSON, then Download, before you reload the page.`), { keep: true });
+  if (known.size > 50 && theirs.length < known.size * 0.9) throw Object.assign(tell(`The database suddenly has only ${theirs.length.toLocaleString('en-US')} of ${known.size.toLocaleString('en-US')} creators, so nothing was saved. This tab still has the whole list: press JSON, then Download, before you reload the page.`), { keep: true });
   // Exactly what a save without an answer sent? Then it did arrive, and what was done here since then goes on top of that
   const arrived = sent.find((rows) => rows.length === theirs.length && theirs.every((s, i) => { const now = dbClean(s), db = rows[i][1]; return !differ(now, db, Object.keys({ ...now, ...db })); }));
   if (arrived) setKnown(arrived);
@@ -594,7 +594,7 @@ const UNITS_A_DAY = 10000, SEARCHES_A_DAY = 100;
 const UNITS_FOR = { stats: 'Subscribers and views', uploads: 'New uploads of every channel', videos: 'Views of those videos', found: 'Looking for new channels', suggested: 'Channels visitors suggested', recheck: 'Do channels still fit? (monthly)', import: 'Channels from the import list' };
 const unitsOf = (night) => Object.values(night?.units || {}).reduce((a, n) => a + n, 0);
 function unitsHtml() {
-  const [last] = rev.nights, day = (d) => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), num = (n) => n.toLocaleString();
+  const [last] = rev.nights, day = (d) => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), num = (n) => n.toLocaleString('en-US');
   if (!last) return `<div class="rev-sec">YouTube units</div><div class="rev-empty">${rev.missing.includes('the YouTube units') ? 'Not loaded.' : 'Counted from the next nightly update on.'}</div>`;
   const row = (label, n, of, more = '') => `<tr><th scope="row">${label}</th><td aria-hidden="true"><i style="width:${Math.min(100, (n / of) * 100).toFixed(1)}%"></i></td><td>${num(n)}${more}</td></tr>`;
   const used = unitsOf(last), other = rev.others.find((x) => x.day === last.day), left = UNITS_A_DAY - used - unitsOf(other);
@@ -632,7 +632,7 @@ function reviewHtml() {
       : `${who}: ${UPLOAD[x.from] || '—'} → <b>${UPLOAD[x.to] || esc(x.to)}</b>`;
     return `<div class="rev-change"><span class="what">${what}</span><span class="day">${day.format(new Date(x.day + 'T12:00'))}</span>${undoable ? `<button class="btn sm" type="button" data-undo="${i}" title="${x.kind === 'name' ? 'Change the name back and keep it' : 'Change it back and set it by hand from now on'}">Undo</button>` : ''}</div>`;
   }).join('');
-  const more = rev.changes.length > rev.shown.length ? `<div class="rev-empty"><button class="btn sm" type="button" id="rev-more">Show all ${rev.changes.length.toLocaleString()} changes</button></div>` : '';
+  const more = rev.changes.length > rev.shown.length ? `<div class="rev-empty"><button class="btn sm" type="button" id="rev-more">Show all ${rev.changes.length.toLocaleString('en-US')} changes</button></div>` : '';
   const goneList = state.creators.filter(isGone);
   const gone = goneList.map((c) => `<div class="rev-change"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · not found since ${goneDate(c)} · ${fmtSubs(c.subscribers)} subs</span><button class="btn sm" type="button" data-remove="${c.id}">Remove</button></div>`).join('');
   const drift = rev.drift.map((x) => { const c = findCreator(x.channelId);
@@ -641,7 +641,7 @@ function reviewHtml() {
       <button class="btn sm" type="button" data-remove="${c.id}">Remove</button>
       <button class="btn sm ghost" type="button" data-drift-keep="${esc(x.channelId)}" title="They're fine, don't flag them again">Keep</button></div>`; }).join('');
   // a long list starts with its first rows, so that the new channels below aren't far away
-  const few = (key, list, row, what) => (rev.open.has(key) || list.length <= REV_FEW + 2 ? list.map(row).join('') : `${list.slice(0, REV_FEW).map(row).join('')}<div class="rev-empty"><button class="btn sm" type="button" data-rev-open="${key}">Show all ${list.length.toLocaleString()} ${what}</button></div>`);
+  const few = (key, list, row, what) => (rev.open.has(key) || list.length <= REV_FEW + 2 ? list.map(row).join('') : `${list.slice(0, REV_FEW).map(row).join('')}<div class="rev-empty"><button class="btn sm" type="button" data-rev-open="${key}">Show all ${list.length.toLocaleString('en-US')} ${what}</button></div>`);
   const back = few('back', rev.back, (x) => { const c = findCreator(x.channelId);
     return `<div class="rev-change drift"><span class="what">${ext(ytLink(c), `<b>${esc(c.name)}</b>`)} · <b>${esc(x.count)}</b> of the last ${esc(x.of)} videos are GD, newest ${day.format(new Date(x.at))}<small>${esc(x.title)}</small></span>
       <button class="btn sm" type="button" data-back-auto="${esc(x.channelId)}" title="The status follows the upload dates again, every night" aria-label="Set to automatic: ${esc(c.name)}">Set to automatic</button>
@@ -1106,7 +1106,7 @@ function visHourlyHtml(A, typical) {
   const busiest = known.length ? rows.reduce((b, r, i) => (r.v != null && r.v > (rows[b]?.v ?? -1) ? i : b), 0) : -1;
   const legend = `<span class="vh-leg"><i class="v"></i>Visits${hasP ? '<i class="p"></i>Visitors<i class="w"></i>New visitors' : ''}</span>`;
   const sum = known.length
-    ? `<div class="vh-sum"><div><b>${tot('v').toLocaleString()}</b><span>visits</span></div>${dayPeople != null ? `<div><b>${dayPeople.toLocaleString()}</b><span>different visitors</span></div>` : ''}${hasP && day !== 'typ' ? `<div><b>${tot('w').toLocaleString()}</b><span>new visitors</span></div>` : ''}${known.some((r) => r.v) ? `<div><b>${hl(busiest)}</b><span>busiest hour</span></div>` : ''}</div>`
+    ? `<div class="vh-sum"><div><b>${tot('v').toLocaleString('en-US')}</b><span>visits</span></div>${dayPeople != null ? `<div><b>${dayPeople.toLocaleString('en-US')}</b><span>different visitors</span></div>` : ''}${hasP && day !== 'typ' ? `<div><b>${tot('w').toLocaleString('en-US')}</b><span>new visitors</span></div>` : ''}${known.some((r) => r.v) ? `<div><b>${hl(busiest)}</b><span>busiest hour</span></div>` : ''}</div>`
     : '';
   return visCard(title, sub, `
     ${seg}
@@ -1118,7 +1118,7 @@ function visHourlyHtml(A, typical) {
     </div>
     <div class="vh-x">${[0, 3, 6, 9, 12, 15, 18, 21].map((h) => `<span style="left:${(x(h) / W) * 100}%">${hl(h)}</span>`).join('')}</div>`);
 }
-const visLiveHtml = () => (vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i></i>${vis.live.now.toLocaleString()} on the site now</b>${vis.live.waiting ? ` · ${vis.live.waiting.toLocaleString()} visit${vis.live.waiting === 1 ? '' : 's'} not added up yet` : ''} · ` : '') + `Updated ${timeAgo(vis.A.updatedAt)} · added up every 30 minutes`;
+const visLiveHtml = () => (vis.live ? `<b class="${vis.live.now ? 'on' : ''}"><i></i>${vis.live.now.toLocaleString('en-US')} on the site now</b>${vis.live.waiting ? ` · ${vis.live.waiting.toLocaleString('en-US')} visit${vis.live.waiting === 1 ? '' : 's'} not added up yet` : ''} · ` : '') + `Updated ${timeAgo(vis.A.updatedAt)} · added up every 30 minutes`;
 // Visitors window layout, most looked at first: the numbers and both graphs, the single visits, where people come from, what
 // they do. Groups (big heading) hold cards (one chart or list each, with their own title)
 const visGroup = (title, sub, inner, cls = '') => `<section class="vis-group ${cls}"><h3 class="vis-gh">${title}${sub ? `<span>${sub}</span>` : ''}</h3>${inner}</section>`;
@@ -1172,7 +1172,7 @@ function renderVisitors() {
   const rangePeople = people.filter((p) => p.last >= range0);
   const bv = bucket(rangePeople, [[1, 1, '1 visit'], [2, 3, '2–3 visits'], [4, 9, '4–9 visits'], [10, 29, '10–29 visits'], [30, 1e9, '30+ visits']], (p) => p.visits, goneRange);
   const bt = bucket(rangePeople, [[0, 59, 'under 1 min'], [60, 299, '1–5 min'], [300, 1799, '5–30 min'], [1800, 7199, '30 min–2 h'], [7200, 1e12, '2 h+']], (p) => p.sec, goneRange.slice(5));
-  const bars = (rows, show = (n) => n.toLocaleString()) => { const m = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([l, n]) => `<div class="vis-b"><span>${l}</span><span class="track"><i style="width:${(n / m) * 100}%"></i></span><b>${show(n)}</b></div>`).join(''); };
+  const bars = (rows, show = (n) => n.toLocaleString('en-US')) => { const m = Math.max(1, ...rows.map((r) => r[1])); return rows.map(([l, n]) => `<div class="vis-b"><span>${l}</span><span class="track"><i style="width:${(n / m) * 100}%"></i></span><b>${show(n)}</b></div>`).join(''); };
   const top = rangePeople.sort((a, b) => b.sec - a.sec).slice(0, 12);
   const { from, use } = visitDetailHtml(inRange.map(([, x]) => x), bars);
   const recent = recentVisitsHtml(A);
@@ -1189,10 +1189,10 @@ function renderVisitors() {
   body.innerHTML = `
     ${visGroup('Overview', '', `
       <div class="vis-kpis">
-        ${tile('Yesterday', (todayRow?.visitors ?? 0).toLocaleString(), `visitors · ${(todayRow?.visits ?? 0).toLocaleString()} visits`)}
-        ${tile('Last 7 days', week.toLocaleString(), 'different visitors')}
-        ${tile('Last 30 days', month.toLocaleString(), 'different visitors')}
-        ${tile('Visits, 7 days', visits7.toLocaleString(), `${(visits7 / Math.max(1, week)).toFixed(1)} per visitor`)}
+        ${tile('Yesterday', (todayRow?.visitors ?? 0).toLocaleString('en-US'), `visitors · ${(todayRow?.visits ?? 0).toLocaleString('en-US')} visits`)}
+        ${tile('Last 7 days', week.toLocaleString('en-US'), 'different visitors')}
+        ${tile('Last 30 days', month.toLocaleString('en-US'), 'different visitors')}
+        ${tile('Visits, 7 days', visits7.toLocaleString('en-US'), `${(visits7 / Math.max(1, week)).toFixed(1)} per visitor`)}
         ${tile('Average visit', fmtTime(visits7 ? sec7 / visits7 : 0), 'active time, 7 days')}
         ${tile('Came back', Math.round(returning * 100) + '%', 'of this week\'s visitors')}
       </div>
@@ -1263,7 +1263,7 @@ function visitDetailHtml(rows, bars) {
   const per = (k) => (sum(k) / visits).toFixed(1);
   const card = (t, sub, inner) => visCard(t, sub, `<div class="vis-buckets">${inner}</div>`);
   return {
-    from: visGroup('Where visitors come from', `${visits.toLocaleString()} visit${visits === 1 ? '' : 's'} with detail in this range`, `
+    from: visGroup('Where visitors come from', `${visits.toLocaleString('en-US')} visit${visits === 1 ? '' : 's'} with detail in this range`, `
       <div class="vis-cols">
         ${card('Source', 'referring site or ?ref= tag', list(merge('src'), (k) => esc(VIS_SRC[k] || k)))}
         ${card('First page', 'where the visit started', list(merge('land'), (k) => esc(landName(k)), undefined, 16))}
@@ -1296,8 +1296,8 @@ function recentVisitsHtml(A) {
   const quick = quickVisitors(A).length;
   return `
     <section class="vis-group"><div class="vis-tools"><h3 class="vis-gh">Recent visits</h3>
-      ${quick ? `<button class="btn sm" type="button" id="vis-quick" title="They came straight to the site, stayed under 20 seconds and opened nothing. Those are nearly always robots.">Remove ${quick.toLocaleString()} likely robot${quick === 1 ? '' : 's'}</button>` : ''}
-      ${rest ? `<button class="btn sm ghost" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString()} visits</button>` : ''}
+      ${quick ? `<button class="btn sm" type="button" id="vis-quick" title="They came straight to the site, stayed under 20 seconds and opened nothing. Those are nearly always robots.">Remove ${quick.toLocaleString('en-US')} likely robot${quick === 1 ? '' : 's'}</button>` : ''}
+      ${rest ? `<button class="btn sm ghost" type="button" id="vis-more-btn">Show all ${rows.length.toLocaleString('en-US')} visits</button>` : ''}
       <span id="vis-said" role="status" class="${vis.said?.[1] || ''}">${vis.said ? esc(vis.said[0]) : 'last 3 days · your time · active = tab in front and in use'}</span></div>
     <div class="vis-recent"><table class="vis-table"><thead><tr><th>Started</th><th>Active</th><th>Visitor</th><th class="opt">Device</th><th>From</th><th class="opt">First page</th><th class="opt">Tabs</th><th>Creators opened</th><th class="opt">Searches</th><th><span class="sr-only">Remove</span></th></tr></thead>
       <tbody>${visitRowsHtml(rest ? rows.slice(0, VIS_SHOW) : rows)}</tbody></table></div></section>`;
@@ -1729,7 +1729,7 @@ async function applyJson() {
   // an older file quietly takes away everybody who was added since
   const same = pairUp(list, old, nameAndNumber), stay = new Set(same.values()), removed = old.filter((c) => !stay.has(c));
   const changed = [...same].filter(([c, o]) => changedKeys(dbClean(c), dbClean(o)).length).length;
-  if (removed.length && !confirm(`This adds ${plural(list.length - same.size, 'creator')}, removes ${removed.length.toLocaleString()} (${someNames(removed, 10)}) and changes ${changed.toLocaleString()}. Continue?`)) return;
+  if (removed.length && !confirm(`This adds ${plural(list.length - same.size, 'creator')}, removes ${removed.length.toLocaleString('en-US')} (${someNames(removed, 10)}) and changes ${changed.toLocaleString('en-US')}. Continue?`)) return;
   let next = Math.max(0, ...list.map((c) => (Number.isInteger(c.id) ? c.id : 0))) + 1;
   const seen = new Set();
   state.creators = list.map((c) => {

@@ -8,7 +8,7 @@ function buildMsel(id, options) {
   setHtml($('.msel-panel', $('#' + id)), options.map((o) =>
     `<button type="button" class="msel-opt" data-value="${esc(o.value)}">
       <span class="box"><svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 6.5l2.5 2.5 4.5-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      ${esc(o.label)}<span class="cnt">${o.count.toLocaleString()}</span></button>`).join(''));
+      ${esc(o.label)}<span class="cnt">${o.count.toLocaleString('en-US')}</span></button>`).join(''));
   updateMselLabel(id);
 }
 // The menu button's text, and which options are ticked
@@ -199,7 +199,7 @@ const FAVS_MAX = 100;
 const favsLink = () => `${CONFIG.siteUrl}#favourites=${favsToShare().slice(0, FAVS_MAX).map(creatorKey).join(',')}`;
 async function copyFavsLink() {
   const n = favsToShare().length, link = favsLink();
-  if (await copyText(link)) toast(n > FAVS_MAX ? `Link copied. It has the ${FAVS_MAX} biggest of your ${n.toLocaleString()} favourites.` : `Link copied. It opens ${n === 1 ? 'your favourite' : `your ${n} favourites`}.`, 'ok'); else prompt('Copy this link:', link);
+  if (await copyText(link)) toast(n > FAVS_MAX ? `Link copied. It has the ${FAVS_MAX} biggest of your ${n.toLocaleString('en-US')} favourites.` : `Link copied. It opens ${n === 1 ? 'your favourite' : `your ${n} favourites`}.`, 'ok'); else prompt('Copy this link:', link);
 }
 // The list exactly as it's shown (filters + sort), every number in full, ready for Excel / Google Sheets
 function downloadCsv() {
@@ -223,7 +223,7 @@ function downloadCsv() {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: `gd-youtubers-${day}.csv` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast(`Downloaded ${rows.length.toLocaleString()} creator${rows.length === 1 ? '' : 's'} as a spreadsheet (CSV)`, 'ok');
+  toast(`Downloaded ${rows.length.toLocaleString('en-US')} creator${rows.length === 1 ? '' : 's'} as a spreadsheet (CSV)`, 'ok');
 }
 function renderSharePop() {
   const n = filtered().length, all = state.creators.length, langs = langsOn(), fav = state.favOnly;
@@ -235,11 +235,11 @@ function renderSharePop() {
   if (langs.length) bits.push(langs.length === 1 ? esc(languages().get(langs[0])?.label || langs[0]) : langs.length + ' languages');
   if (state.range.subs || state.range.views) bits.push('size/growth');
   $('#share-pop').innerHTML = `<div class="pop-title">Share &amp; export</div>
-    <div class="share-what">${n === all ? `All <b>${all.toLocaleString()}</b> creators` : `<b>${n.toLocaleString()}</b> of ${all.toLocaleString()} creators`}${bits.length ? ' · ' + bits.join(' · ') : ''}<br>sorted by ${esc(SORT_LABEL[state.sortKey] || state.sortKey)} · ${winLabel()} period</div>
+    <div class="share-what">${n === all ? `All <b>${all.toLocaleString('en-US')}</b> creators` : `<b>${n.toLocaleString('en-US')}</b> of ${all.toLocaleString('en-US')} creators`}${bits.length ? ' · ' + bits.join(' · ') : ''}<br>sorted by ${esc(SORT_LABEL[state.sortKey] || state.sortKey)} · ${winLabel()} period</div>
     ${fav ? '' : `<button type="button" class="share-opt" data-share="link"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span><b>Copy link to this view</b><small>Opens with the same search, filters, sort and period</small></span></button>`}
     ${fav ? `<button type="button" class="share-opt" data-share="favlink"${favsToShare().length ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span><b>Copy link to your favourites</b><small>Opens them on another phone or computer, or for a friend</small></span></button>
     <button type="button" class="share-opt" data-share="favpic"${favsToShare().some(canPicture) ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/></svg><span><b>Picture of your favourites</b><small>Up to 12 of them, to post anywhere</small></span></button>` : ''}
-    <button type="button" class="share-opt" data-share="csv"${n ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><span><b>Download as spreadsheet (CSV)</b><small>${n ? `${n.toLocaleString()} row${n === 1 ? '' : 's'}, all numbers in full · opens in Excel / Google Sheets` : 'No creators in this list'}</small></span></button>`;
+    <button type="button" class="share-opt" data-share="csv"${n ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><span><b>Download as spreadsheet (CSV)</b><small>${n ? `${n.toLocaleString('en-US')} row${n === 1 ? '' : 's'}, all numbers in full · opens in Excel / Google Sheets` : 'No creators in this list'}</small></span></button>`;
 }
 
 /* ═══════════════ RENDER: TABLE ═══════════════ */
@@ -368,7 +368,7 @@ function keyHtml(c) {
   const win = state.uploadWin === 1 ? '24h' : state.uploadWin + 'd';
   switch (state.sortKey) {
     case 'totalViews': return val(fmtN(c.totalViews), 'views', c.totalViews == null);
-    case 'videoCount': return val(c.videoCount == null ? '—' : c.videoCount.toLocaleString(), c.videoCount === 1 ? 'video' : 'videos', c.videoCount == null);
+    case 'videoCount': return val(c.videoCount == null ? '—' : c.videoCount.toLocaleString('en-US'), c.videoCount === 1 ? 'video' : 'videos', c.videoCount == null);
     case 'medianViews': return val(fmtN(c.medianViews), 'per new video', c.medianViews == null);
     case 'recent': {
       const n = c[`uploads${state.uploadWin}d`];
@@ -392,7 +392,7 @@ function patchKey(tr) {
 const isGone = (c) => (c.goneChecks || 0) >= 2;
 // No upload for over a year: the nightly job reads these once a week (canWait in scripts/update-stats.mjs), so they have no 24h growth
 const isWeekly = (c) => !!c.lastUploadAt && !!c.fetchedAt && c.fetchedAt - c.lastUploadAt > 365 * 864e5;
-const goneDate = (c) => (c.goneSince ? new Date(c.goneSince + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+const goneDate = (c) => (c.goneSince ? new Date(c.goneSince + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
 const isFav = (c) => state.favs.has(creatorKey(c));
 const favBtn = (c) => `<button type="button" class="fav${isFav(c) ? ' on' : ''}" data-act="fav" title="${isFav(c) ? 'Remove from favourites' : 'Add to favourites'}" aria-label="Favourite ${esc(c.name)}" aria-pressed="${isFav(c)}">${isFav(c) ? '★' : '☆'}</button>`;
 // Favourites are saved in this browser. The saved ones are read again before every change, because another tab may have
@@ -512,7 +512,7 @@ async function renderFavNews() {
     setHtml($('#fav-mile'), (who.length ? '<span>Last 7 days</span>' : '') + l.slice(0, 4).map(([c, m, day]) => `<a class="fav-chip" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}"><b>${esc(c.name)}</b> passed ${fmtN(m)} subscribers · ${dayText(day)}</a>`).join(''));
   };
   miles(); loadMilestones().then(() => { if (here()) miles(); });
-  if (!who.length) { putFavVids(`<p>${favs.length === 1 ? "Your favourite hasn't" : `None of your ${favs.length.toLocaleString()} favourites have`} uploaded in the last 7 days.</p>`); return; }
+  if (!who.length) { putFavVids(`<p>${favs.length === 1 ? "Your favourite hasn't" : `None of your ${favs.length.toLocaleString('en-US')} favourites have`} uploaded in the last 7 days.</p>`); return; }
   // Everything at once when it comes quickly. Otherwise what's there after a moment, and the rest behind it as it comes
   const files = who.map(profileNow), shown = [], draw = () => { if (here() && files.some((x) => x !== undefined)) putFavVids(favVidsHtml(who, files, before, from, shown)); };
   if (!files.includes(undefined)) { draw(); return; }
@@ -575,7 +575,7 @@ function rowHtml(c) {
     <td class="c-sub" data-label="Subscribers"><span class="big${c.subscribers == null ? ' dim' : ''}">${fmtSubs(c.subscribers)}</span></td>
     <td class="c-views" data-label="Views"><span class="tnum${c.totalViews == null ? ' dim' : ''}">${fmtN(c.totalViews)}</span></td>
     <td class="c-vpv" data-label="Views per new video"><span class="tnum${c.medianViews == null ? ' dim' : ''}">${fmtN(c.medianViews)}</span></td>
-    <td class="c-uploads" data-label="Total uploads"><span class="tnum${c.videoCount == null ? ' dim' : ''}">${c.videoCount == null ? '—' : c.videoCount.toLocaleString()}</span></td>
+    <td class="c-uploads" data-label="Total uploads"><span class="tnum${c.videoCount == null ? ' dim' : ''}">${c.videoCount == null ? '—' : c.videoCount.toLocaleString('en-US')}</span></td>
     <td class="c-recent" data-label="Uploads ${state.uploadWin === 1 ? '24h' : state.uploadWin + 'd'}">${recentHtml(c)}</td>
     <td class="c-g1" data-label="Sub growth">${pill(sd, 'subs', 1)}</td>
     <td class="c-g2" data-label="View growth">${pill(vd, 'views', 100)}</td>
@@ -836,8 +836,8 @@ function render() {
   $('#empty').classList.toggle('show', !n);
   if (!n) emptyText();
   renderFavStart();
-  setHtml($('#count'), !total ? '' : n === total ? `<b>${total.toLocaleString()}</b> creators` : `<b>${n.toLocaleString()}</b> of ${total.toLocaleString()}`);
-  $('.rng-count').textContent = total ? `${n.toLocaleString()} creator${n === 1 ? ' matches' : 's match'}` : '';
+  setHtml($('#count'), !total ? '' : n === total ? `<b>${total.toLocaleString('en-US')}</b> creators` : `<b>${n.toLocaleString('en-US')}</b> of ${total.toLocaleString('en-US')}`);
+  $('.rng-count').textContent = total ? `${n.toLocaleString('en-US')} creator${n === 1 ? ' matches' : 's match'}` : '';
   syncUrlSoon();
   markControls();
 }

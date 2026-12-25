@@ -99,7 +99,7 @@ async function updateList(have, { version = askVersion(), night = !have, quiet =
     if (newer(b)) showNight(b, 'backup'); else state.source = 'backup';
     setSync('local');
     // (visitors see the same numbers as always, so there's nothing to warn them about)
-    if (ownerBrowser()) showNotice('warn', `Couldn't reach the live database, so this is the daily backup from ${b.updatedAt ? new Date(b.updatedAt).toLocaleDateString() : 'recently'}.`);
+    if (ownerBrowser()) showNotice('warn', `Couldn't reach the live database, so this is the daily backup from ${b.updatedAt ? new Date(b.updatedAt).toLocaleDateString('en-US') : 'recently'}.`);
   } else if (have) {
     setSync('local');
     showNotice('warn', "Couldn't reach the live database, so this is the copy saved in your browser from your last visit.");
@@ -321,7 +321,7 @@ function wireSwipes() {
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, end);
 }
 function renderUpdates() {
-  const day =(d) => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const day =(d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   $('#changelog-list').innerHTML = UPDATES.map((u) => `<div class="log-item"><b>v${esc(u.version)}</b><span>${u.date ? `<time datetime="${esc(u.date)}">${day(u.date)}</time>` : ''}${esc(u.text)}</span></div>`).join('');
 }
 
