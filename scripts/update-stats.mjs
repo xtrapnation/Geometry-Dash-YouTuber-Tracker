@@ -572,6 +572,8 @@ function writeStaticTop(file, creators, names) {
   if (movers.length) parts['movers-list'] = movers.map((c, i) => `<a class="mover" href="${esc(pageLink(c, names))}"><span class="mover-rank">#${i + 1}</span>${avatarHtml(c, i < 4)}<span class="mover-name">${esc(c.name)}</span><span class="pill green">${fmtG(c.viewGrowth1d)}</span></a>`).join('');
   for (const [id, inner] of Object.entries(parts)) out = setInner(out, id, inner);
   out = out.replace(/(<input id="search"[^>]* placeholder=")[^"]*"/, `$1Search ${num(n)} creators…"`);
+  // the same rounded number in the descriptions for search engines and link previews
+  out = out.replace(/for (?:[\d,]+\+?|the biggest) (Geometry Dash (?:and Gilla )?YouTubers)/g, (_, who) => `for ${parts['brand-count']} ${who}`);
   fs.writeFileSync(file, out);
   console.log(`Wrote ${top.length} static rows into ${file}`);
 }
