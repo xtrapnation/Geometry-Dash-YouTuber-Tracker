@@ -485,10 +485,12 @@ function tier(n, scale = 1) {
 }
 const LANG = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI', italian: 'IT', turkish: 'TR', arabic: 'AR' };
 const UPL = { yes: 'Active', rare: 'Rarely', no: 'Inactive' };
-function avatarHtml(c) {
+// pic: only what a first screen shows gets its picture in the page itself. The others would share a phone's line with the
+// scripts and the list, and js/list.js puts them all in as soon as the list is there.
+function avatarHtml(c, pic = true) {
   const letter = esc(([...(c.name || '?')][0] || '?').toUpperCase());   // [...] so an emoji isn't cut in half
-  return c.avatar
-    ? `<img class="av" src="${esc(avatarUrl(c.avatar).replace(/=s\d+-/, '=s88-'))}" alt="" loading="lazy" decoding="async" width="40" height="40" referrerpolicy="no-referrer" data-initial="${letter}">`
+  return pic && c.avatar
+    ? `<img class="av" src="${esc(avatarUrl(c.avatar).replace(/=s\d+-(.*)$/, '=s88-$1-l80'))}" alt="" loading="lazy" decoding="async" width="40" height="40" referrerpolicy="no-referrer" data-initial="${letter}">`
     : `<span class="av-ph">${letter}</span>`;
 }
 const pageLink = (c, names) => (names.has(c.channelId) ? 'c/' + names.get(c.channelId) : ytLink(c) || '#');
@@ -513,7 +515,7 @@ function staticRow(c, rank, move, names) {
     + (isGone(c) ? '<span class="tag gone" title="YouTube can\'t find this channel (deleted, terminated or hidden). Stats are from before that.">Unavailable</span>' : '');
   return `<tr data-id="${c.id}"${isGone(c) ? ' class="is-gone"' : ''}>`
     + `<td class="c-rank"><span class="rank${rank <= 3 ? ' r' + rank : ''}">${rank}</span>${moved}</td>`
-    + `<td class="c-name"><a class="ch" href="${esc(pageLink(c, names))}">${avatarHtml(c)}<span class="ch-text"><span class="ch-name">${esc(c.name)}</span><span class="tags">${tags}</span></span></a></td>`
+    + `<td class="c-name"><a class="ch" href="${esc(pageLink(c, names))}">${avatarHtml(c, rank <= 6)}<span class="ch-text"><span class="ch-name">${esc(c.name)}</span><span class="tags">${tags}</span></span></a></td>`
     + `<td class="c-key"><span class="key-val">${num('big', c.subscribers, fmtSubs(c.subscribers))}</span></td>`
     + `<td class="c-sub" data-label="Subscribers">${num('big', c.subscribers, fmtSubs(c.subscribers))}</td>`
     + `<td class="c-views" data-label="Views">${num('tnum', c.totalViews, fmtN(c.totalViews))}</td>`
@@ -567,7 +569,7 @@ function writeStaticTop(file, creators, names) {
     'count': `<b>${num(n)}</b> creators`,
     'k-meter': bar(yes, 'var(--green)') + bar(rare, 'var(--amber)') + bar(n - yes - rare, 'var(--muted);opacity:.5'),
   };
-  if (movers.length) parts['movers-list'] = movers.map((c, i) => `<a class="mover" href="${esc(pageLink(c, names))}"><span class="mover-rank">#${i + 1}</span>${avatarHtml(c)}<span class="mover-name">${esc(c.name)}</span><span class="pill green">${fmtG(c.viewGrowth1d)}</span></a>`).join('');
+  if (movers.length) parts['movers-list'] = movers.map((c, i) => `<a class="mover" href="${esc(pageLink(c, names))}"><span class="mover-rank">#${i + 1}</span>${avatarHtml(c, i < 4)}<span class="mover-name">${esc(c.name)}</span><span class="pill green">${fmtG(c.viewGrowth1d)}</span></a>`).join('');
   for (const [id, inner] of Object.entries(parts)) out = setInner(out, id, inner);
   out = out.replace(/(<input id="search"[^>]* placeholder=")[^"]*"/, `$1Search ${num(n)} creators…"`);
   fs.writeFileSync(file, out);

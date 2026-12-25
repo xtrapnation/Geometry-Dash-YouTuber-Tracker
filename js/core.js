@@ -147,7 +147,8 @@ const langCode = (c) => LANG_CODES[langKey(c)] || langKey(c).slice(0, 2).toUpper
 const AV_HOST = 'https://yt3.ggpht.com/', AV_TAIL = '-c-k-c0x00ffffff-no-rj';
 const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s240' + AV_TAIL);
 const packAvatar = (u) => { const m = /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\/([^=?#]+)=s\d+-c-k-c0x00ffffff-no-rj$/.exec(u || ''); return m ? m[1] : u; };
-const smallAvatar = (u) => (u ? avatarUrl(u).replace(/=s\d+-/, '=s88-') : '');
+// (-l80: the same picture, about 40% smaller. The nightly job writes the same address in the ready-made rows)
+const smallAvatar = (u) => (u ? avatarUrl(u).replace(/=s\d+-(.*)$/, '=s88-$1-l80') : '');
 
 // 1.5K, 12K, 3.4M. Each unit starts where the one below would round up to a thousand: 999,500 is "1M", never "1000K".
 // (scripts/creator-page.mjs writes numbers the same way)

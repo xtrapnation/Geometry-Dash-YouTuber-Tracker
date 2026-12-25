@@ -36,7 +36,7 @@ p+p{margin-top:10px}.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 // ── For every list page ───────────────────────────────────
 // 14.2M → "14.2 million". Smaller ones, which only a very short list gets to, are written out.
 export const inWords = (n, word) => (n >= 999.5e3 ? fmtSubs(n).replace('M', ` ${word}`) : full(n));
-export const picture = (c, i) => (c.avatar ? `<img src="${esc(c.avatar.replace(/=s\d+-/, '=s88-'))}" alt="" width="36" height="36"${i < 10 ? '' : ' loading="lazy"'} decoding="async" referrerpolicy="no-referrer">` : '');
+export const picture = (c, i) => (c.avatar ? `<img src="${esc(c.avatar.replace(/=s\d+-(.*)$/, '=s88-$1-l80'))}" alt="" width="36" height="36"${i < 10 ? '' : ' loading="lazy"'} decoding="async" referrerpolicy="no-referrer">` : '');
 
 // The table: place, channel, one number (subscribers, or what "main" gives), then the columns "cells" gives as HTML.
 // link: a creator's own page, from here. Phones only have room for the first three columns: the others are hidden there,
