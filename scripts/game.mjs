@@ -9,7 +9,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SITE_URL, WEBSITE, fmtSubs, rankCreators, pageNames, isGone, breadcrumbs, top } from './creator-page.mjs';
-import { TOP_LIST, SOURCE } from './lists.mjs';
+import { TOP_LIST, SOURCE, NOT_LISTED } from './lists.mjs';
+
+// Not in the game either, but still on the lists until the owner decides: big channels whose stored videos are all about something else
+const NOT_PLAYED = new Set([
+  'UCrcfRtdHb11YJEloTSaOYvw',     // Dark Monkey Music: techno mixes
+  'UCJrMVqLPFxvAcHWNtFd8zzQ',     // The Gorilla Pack: food
+]);
 
 export const GAME = 'higher-or-lower/';
 const POOL = 300, ROUNDS = 10;
@@ -105,7 +111,7 @@ export function writeGame(site, { updatedAt, creators }) {
   const pool = [];
   for (const c of ranked) {
     const name = String(c.name || '').trim(), key = name.toLowerCase();
-    if (pool.length === POOL || !c.subscribers || !name || isGone(c) || !names.has(c.channelId) || called.has(key)) continue;       // (two with the same name can't be told apart)
+    if (pool.length === POOL || !c.subscribers || !name || isGone(c) || NOT_LISTED.has(c.channelId) || NOT_PLAYED.has(c.channelId) || !names.has(c.channelId) || called.has(key)) continue;       // (two with the same name can't be told apart)
     called.add(key); pool.push({ name, page: names.get(c.channelId), subscribers: c.subscribers, avatar: c.avatar || '' });
   }
   const day = pacificDay(updatedAt); let old = null;

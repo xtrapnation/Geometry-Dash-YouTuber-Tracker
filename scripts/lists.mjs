@@ -12,7 +12,7 @@ export const GILLA_LIST = '';
 
 // Channels that are in the tracker and not a YouTuber of this game, so no list may say they are one (by hand, by channel id).
 // They stay in the tracker itself until the owner takes them out.
-const NOT_LISTED = new Set([
+export const NOT_LISTED = new Set([
   'UC6Jx5dinzQkPwOMP-gYQgBw',     // GT Bicycles: a real bicycle brand ("GT")
   'UCgFpWCk09A3LF4EyLzRhiCA',     // Bad Ape: another game's own channel
   'UClfAVqq2tbk6MJNuRtnqhXg',     // Official V TAG: the same
