@@ -7,6 +7,7 @@
 //   backups/tracker-data.json   everything incl. stats (what the site shows), written here every night
 //   backups/history.json        daily subs/views of the last 30 nights → 24h/7d/28d growth + graphs
 //   backups/highlights.json     this week's top uploads + biggest single days
+//   backups/quota.json          YouTube units used per night (scripts/units.mjs)
 //   backups/auto-changes.json   names / upload statuses this job changed (shown to the owner on the site)
 //   data/, v/                   smaller files only the website uses, made from the ones above (scripts/site-data.mjs)
 //   c/                          one page per creator for search engines (scripts/creator-page.mjs)
@@ -41,6 +42,7 @@ import { CHANNEL_ID, isGone, esc, fmtN, fmtSubs, fmtG, ytLink, rankCreators, pag
 import { writeListPages, listLinks } from './list-pages.mjs';
 import { writeGame, GAME } from './game.mjs';
 import { available, isStream, UPLOAD_GAMES, aboutTheGame } from './lists.mjs';
+import { spend, refused, saveUnits } from './units.mjs';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const DOC = process.env.FS_DOC || 'tracker/data';
@@ -204,14 +206,17 @@ function parseUrl(url) {
   return null;
 }
 
+const USED_FOR = { channels: 'stats', playlistItems: 'uploads', videos: 'videos' };
 async function ytGet(url) {
+  const kind = USED_FOR[/\/v3\/(\w+)/.exec(url)[1]];
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
+      spend(kind);
       const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
       const j = await r.json();
       if (j.error) {
         const reason = j.error.errors?.[0]?.reason;
-        if (reason === 'quotaExceeded') throw Object.assign(new Error('YouTube quota exceeded'), { fatal: true });
+        if (reason === 'quotaExceeded') { refused(kind); throw Object.assign(new Error('YouTube quota exceeded'), { fatal: true }); }
         throw new Error(j.error.message);
       }
       return j;
@@ -978,6 +983,7 @@ async function main() {
     writeJson(CHANGES_PATH, log);
   };
   writeChanges();
+  saveUnits(dir);       // (nothing is asked of YouTube after this)
 
   const updatedAt = new Date().toISOString();
   if (AVATARS_PATH) {
@@ -1106,4 +1112,4 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+main().catch((e) => { console.error('FAILED:', e.message); saveUnits(path.dirname(process.env.BACKUP_PATH || 'backups/x')); process.exit(1); });

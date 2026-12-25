@@ -18,6 +18,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spend, refused, saveUnits } from './units.mjs';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
@@ -60,16 +61,18 @@ function fromFs(v) {
 }
 
 // ── YouTube ───────────────────────────────────────────────
-let units = 0;
-async function yt(pathAndQuery, cost = 1) {
+// what the units go to now, for the owner (scripts/units.mjs): 'suggested', 'found' (by the weekly search) or 'recheck'
+let units = 0, use = 'suggested';
+async function yt(pathAndQuery) {
+  const kind = pathAndQuery.startsWith('search?') ? 'search' : use;
   for (let a = 1; a <= 3; a++) {
-    units += cost;
+    spend(kind); if (kind !== 'search') units++;
     try {
       const r = await fetch(`${YT}/${pathAndQuery}&key=${YT_KEY}`, { signal: AbortSignal.timeout(15000) });
       const j = await r.json();
       if (j.error) {
         const reason = j.error.errors?.[0]?.reason || '';
-        if (/quota/i.test(reason)) throw Object.assign(new Error('YouTube quota exceeded'), { fatal: true });
+        if (/quota/i.test(reason)) { refused(kind); throw Object.assign(new Error('YouTube quota exceeded'), { fatal: true }); }
         if (r.status === 404 || /notFound/i.test(reason)) return { items: [] };
         throw new Error(j.error.message);
       }
@@ -266,17 +269,22 @@ async function main() {
 
   // 2. weekly YouTube search (also re-checks the channels still waiting for review)
   const lastSearch = Date.parse(prev.lastSearchAt || 0) || 0;
-  const doSearch = process.env.SEARCH === '1' || now - lastSearch > 6.5 * DAY;
+  let doSearch = process.env.SEARCH === '1' || now - lastSearch > 6.5 * DAY;
   if (doSearch) {
+    use = 'found';
     const after = new Date(now - 7 * DAY).toISOString();
     for (const [q, lang] of SEARCHES) {
       try {
-        const j = await yt(`search?part=snippet&type=video&maxResults=50&order=viewCount&publishedAfter=${after}&q=${encodeURIComponent(q)}${lang ? '&relevanceLanguage=' + lang : ''}`, 100);
+        const j = await yt(`search?part=snippet&type=video&maxResults=50&order=viewCount&publishedAfter=${after}&q=${encodeURIComponent(q)}${lang ? '&relevanceLanguage=' + lang : ''}`);
         for (const it of j.items || []) {
           const id = it.snippet?.channelId;
           if (id && !tracked.has(id) && !dismissed.has(id) && !toCheck.has(id)) toCheck.set(id, { source: 'search', foundAt: new Date(now).toISOString() });
         }
-      } catch (e) { if (e.fatal) throw e; console.log(`Search "${q}" failed: ${e.message}`); }
+      } catch (e) {
+        // (the searches have a limit of their own: the rest goes on, and the search gets another try tomorrow)
+        if (e.fatal) { console.log("::warning::YouTube's searches for today are used up, so the weekly search for new channels isn't complete"); doSearch = false; break; }
+        console.log(`Search "${q}" failed: ${e.message}`);
+      }
       await sleep(200);
     }
     for (const [key, c] of keep) if (c.channelId && !toCheck.has(c.channelId)) toCheck.set(c.channelId, { source: c.source, note: c.note, foundAt: c.foundAt });
@@ -309,7 +317,7 @@ async function main() {
   let added = 0, rejected = 0;
   for (const { id, it, meta } of queue) {
     const ch = { id, title: it.snippet?.title || '', handle: it.snippet?.customUrl || '', description: it.snippet?.description || '' };
-    let r;
+    let r; use = meta.source === 'visitor' ? 'suggested' : 'found';
     try { r = await checkChannel(ch, now); } catch (e) { if (e.fatal) throw e; continue; }
     for (const s of meta.from || []) { keep.delete(urlKey(s)); dealtWith(s); }
     const subs = parseInt(it.statistics?.subscriberCount) || 0;
@@ -348,7 +356,7 @@ async function main() {
   const todayBucket = Math.floor(now / DAY) % 30;
   const todays = creators.filter((c) => c.channelId && bucket(c.channelId) === todayBucket);
   const flagged = new Map((driftPrev.flagged || []).filter((x) => tracked.has(x.channelId) && !dismissed.has('drift:' + x.channelId)).map((x) => [x.channelId, x]));
-  let driftChecked = 0;
+  let driftChecked = 0; use = 'recheck';
   for (const c of todays) {
     let r;
     try { r = await checkChannel({ id: c.channelId, title: c.name || '', handle: (/@([^/?#]+)/.exec(c.url || '') || [])[1] || '', description: '' }, now); }
@@ -388,4 +396,4 @@ async function clearHandled() {
   console.log(`Cleared ${names.length} suggestions that were dealt with`);
 }
 
-(CLEAR ? clearHandled() : main()).catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+(CLEAR ? clearHandled() : main()).then(() => saveUnits(path.dirname(OUT)), (e) => { console.error('FAILED:', e.message); saveUnits(path.dirname(OUT)); process.exit(1); });

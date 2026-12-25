@@ -18,6 +18,8 @@ const CONFIG = {
   candidatesUrl: 'backups/candidates.json',  // channels the nightly search found, for the owner to review
   changesUrl: 'backups/auto-changes.json',   // names / upload statuses the nightly job changed
   driftUrl: 'backups/drift.json',            // tracked channels that may not be mostly GD any more
+  quotaUrl: 'backups/quota.json',            // YouTube units used per night, for the owner
+  quotaOther: ['Gorilla Tag', '/gorilla-tag/backups/quota.json'],   // the other tracker has the same 10,000 a day
   labelsUrl: 'backups/label-fixes.json',      // language labels that look wrong, for the owner to check (written by hand)
   localKey: 'gd-tracker-v2-local',           // ⚙️ must be unique per site (all sites on channelranks.com share storage)
   localAtKey: 'gd-tracker-v2-at',            // ⚙️ when that copy's stats were made (read by the script at the top of index.html)

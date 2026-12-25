@@ -506,7 +506,7 @@ async function whileBusy(btn, fn) {
 // found / flagged / suggested / doubts: everything in the files. cands / drift / pending / labels: what's still waiting
 // (see sortReview).
 const REV_NEW = 'the new channels';                          // (what the window calls them when they can't be loaded)
-const rev = { found: [], flagged: [], suggested: [], cands: [], pending: [], changes: [], drift: [], doubts: [], labels: [], dismissed: null, missing: [], loaded: false, all: false, html: '' };
+const rev = { found: [], flagged: [], suggested: [], cands: [], pending: [], changes: [], drift: [], doubts: [], labels: [], nights: [], others: [], dismissed: null, missing: [], loaded: false, all: false, html: '' };
 // one request at a time, and reuse the result for 30 seconds (opening the panel again shows it at once)
 let revLoadedAt = 0, revInFlight = null;
 function loadReviewData(force = false) {
@@ -520,18 +520,22 @@ async function fetchReviewData() {
   const missing = [], lost = (what) => { missing.push(what); return null; };
   const file = (what, url) => getJson(url).catch((e) => (e.status === 404 ? {} : lost(what)));
   const mine = (what, url) => ownerFetch(url).then((r) => (r.ok ? r.json() : lost(what))).catch(() => lost(what));
-  const [cands, changes, drift, labels, dis, sugg] = await Promise.all([
+  const [cands, changes, drift, labels, dis, sugg, quota, other] = await Promise.all([
     file(REV_NEW, CONFIG.candidatesUrl),
     file('the automatic changes', CONFIG.changesUrl),
     file('the channels that may not be GD any more', CONFIG.driftUrl),
     file('the labels that look wrong', CONFIG.labelsUrl),
     mine('the ones you dismissed before', `${FS_URL}?mask.fieldPaths=reviewDismissed`),
     mine("visitors' suggestions", `${SUGGESTIONS}?pageSize=300`),
+    file('the YouTube units', CONFIG.quotaUrl),
+    getJson(CONFIG.quotaOther[1]).catch(() => null),      // (only an extra)
   ]);
   if (cands) rev.found = cands.candidates || [];
   if (changes) rev.changes = changes.changes || [];
   if (drift) rev.flagged = drift.flagged || [];
   if (labels) rev.doubts = labels.labels || [];
+  if (quota) rev.nights = quota.nights || [];
+  if (other) rev.others = other.nights || [];
   if (dis) rev.dismissed = new Set(fromFs(dis.fields?.reviewDismissed) || []);
   if (sugg) rev.suggested = (sugg.documents || []).map(readSuggestion);
   rev.missing = missing; rev.loaded = true;
@@ -574,6 +578,20 @@ async function openReview() {
   if ($('#dlg-review').open) renderReview();
 }
 const uplSelect = (v) => `<select data-f="uploading" aria-label="Upload status"><option value="auto"${v === 'auto' ? ' selected' : ''}>Automatic</option>${['yes', 'rare', 'no'].map((k) => `<option value="${k}"${v === k ? ' selected' : ''}>${UPLOAD[k]}</option>`).join('')}</select>`;
+// What each night's YouTube units went to (backups/quota.json, scripts/units.mjs)
+const UNITS_A_DAY = 10000, SEARCHES_A_DAY = 100;
+const UNITS_FOR = { stats: 'Subscribers and views', uploads: 'New uploads of every channel', videos: 'Views of those videos', found: 'Looking for new channels', suggested: 'Channels visitors suggested', recheck: 'Do channels still fit? (monthly)', import: 'Channels from the import list' };
+const unitsOf = (night) => Object.values(night?.units || {}).reduce((a, n) => a + n, 0);
+function unitsHtml() {
+  const [last] = rev.nights, day = (d) => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), num = (n) => n.toLocaleString();
+  if (!last) return `<div class="rev-sec">YouTube units</div><div class="rev-empty">${rev.missing.includes('the YouTube units') ? 'Not loaded.' : 'Counted from the next nightly update on.'}</div>`;
+  const row = (label, n, of, more = '') => `<tr><th scope="row">${label}</th><td aria-hidden="true"><i style="width:${Math.min(100, (n / of) * 100).toFixed(1)}%"></i></td><td>${num(n)}${more}</td></tr>`;
+  const used = unitsOf(last), other = rev.others.find((x) => x.day === last.day), left = UNITS_A_DAY - used - unitsOf(other);
+  return `<div class="rev-sec">YouTube units</div>
+    <p class="rev-units-p">${last.out ? '<b class="out">The units ran out.</b> ' : ''}The update of ${day(last.day)} used <b>${num(used)}</b> of the ${num(UNITS_A_DAY)} units a day that both trackers share.${other ? ` ${esc(CONFIG.quotaOther[0])} used <b>${num(unitsOf(other))}</b>${left > 0 ? `, so <b>${num(left)}</b> were left` : ''}.` : ''}${last.searches ? ` Searches have a limit of their own: <b>${num(last.searches)}</b> of ${SEARCHES_A_DAY}.` : ''} What you fetch by hand comes on top, and a night that failed completely can be missing here.</p>
+    <table class="rev-units"><caption>What they went to</caption>${Object.entries(last.units).sort((a, b) => b[1] - a[1]).map(([k, n]) => row(esc(UNITS_FOR[k] || k), n, used)).join('')}</table>
+    ${rev.nights.length > 1 ? `<table class="rev-units nights"><caption>Last ${Math.min(14, rev.nights.length)} nights, a full bar is ${num(UNITS_A_DAY)}</caption>${rev.nights.slice(0, 14).map((n) => row(day(n.day), unitsOf(n), UNITS_A_DAY, n.out ? ' <b class="out">ran out</b>' : '')).join('')}</table>` : ''}`;
+}
 const REV_CHANGES = 80;                                       // changes shown before "Show all"
 function reviewHtml() {
   const ext = (url, inner) => `<a href="${esc(url)}" target="_blank" rel="noopener">${inner}</a>`;
@@ -626,7 +644,8 @@ function reviewHtml() {
     ${waiting}
     ${rev.pending.length ? `<div class="rev-sec">Suggested by visitors, checked tonight (${rev.pending.length})</div>${pend}` : ''}
     <div class="rev-sec">Changed automatically, last 30 days (${rev.changes.length})</div>
-    ${changes || '<div class="rev-empty">No automatic changes yet.</div>'}${more}`;
+    ${changes || '<div class="rev-empty">No automatic changes yet.</div>'}${more}
+    ${unitsHtml()}`;
 }
 // Draws the window only when something in it changed, and puts back what you had ticked, chosen and typed.
 function renderReview() {
