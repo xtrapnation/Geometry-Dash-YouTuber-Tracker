@@ -40,7 +40,7 @@ import { execSync } from 'node:child_process';
 import { CHANNEL_ID, isGone, esc, fmtN, fmtSubs, fmtG, ytLink, rankCreators, pageNames, writeCreatorPages, writeSitemap } from './creator-page.mjs';
 import { writeListPages, listLinks } from './list-pages.mjs';
 import { writeGame, GAME } from './game.mjs';
-import { available, isStream, UPLOAD_GAMES } from './lists.mjs';
+import { available, isStream, UPLOAD_GAMES, aboutTheGame } from './lists.mjs';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const DOC = process.env.FS_DOC || 'tracker/data';
@@ -93,7 +93,7 @@ const avatarUrl = (u) => (!u ? '' : /^https?:/.test(u) ? u : AV_HOST + u + '=s24
 const DEAD_FIELDS = ['handle', 'prevSubscribers', 'prevTotalViews', 'prevFetchedAt', 'growth30', 'views30'];
 // Stats: kept in the nightly backup file, not in Firestore (see the top of this file)
 const STAT_KEYS = ['subscribers', 'totalViews', 'videoCount', 'fetchedAt', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped',
-  'uploads120d', 'lastUploadAt', 'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'addedAt', 'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
+  'uploads120d', 'lastUploadAt', 'medianViews', 'medianOf', 'uploadWeeks', 'movedOn', 'goneSince', 'goneChecks', 'addedAt', 'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
 const settingsOnly = (f) => {
   for (const k of [...STAT_KEYS, ...DEAD_FIELDS, 'avatar']) delete f[k];
   if (f.sbUrl && !f.sbUrl.stringValue) delete f.sbUrl;
@@ -515,7 +515,7 @@ function staticRow(c, rank, move, names) {
     + `<td class="c-recent" data-label="Uploads 24h"><span class="recent-n${c.uploads1d ? '' : ' zero'}">${c.uploads1d ?? '—'}</span></td>`
     + `<td class="c-g1" data-label="Sub growth">${pill(c.subGrowth1d, 1)}</td>`
     + `<td class="c-g2" data-label="View growth">${pill(c.viewGrowth1d, 100)}</td>`
-    + `<td class="c-upl" data-label="Uploading"><span class="status ${esc(c.uploading)}"><i></i>${UPL[c.uploading] || '—'}</span></td>`
+    + `<td class="c-upl" data-label="Uploading"><span class="status ${esc(c.uploading)}"><i></i>${c.uploading === 'no' && c.movedOn ? 'Moved on' : UPL[c.uploading] || '—'}</span></td>`
     + `</tr>`;
 }
 // Replace what's inside the element with this id. Leaves the page alone if it isn't there (or never closed).
@@ -807,6 +807,16 @@ async function main() {
       f.uploading = strVal(auto);
     }
   }
+  // Marked as stopped, but still uploading: the site then says "Moved on" instead of "Inactive" when fewer than one in four
+  // of the newest 15 videos are about the game, as for the list of YouTubers to watch. (Last night's answer stays for a channel whose videos weren't read.)
+  let moved = 0;
+  for (const { f, st, videos } of entries) {
+    if (!videos) continue;
+    const newest = [...videos].sort((a, b) => b.at - a.at).slice(0, 15), about = newest.filter((v) => aboutTheGame([v.v, v.t])).length;
+    st.movedOn = f.uploading?.stringValue === 'no' && st.uploads28d > 0 && newest.length > 0 && about * 4 < newest.length ? true : null;
+    if (st.movedOn) moved++;
+  }
+  if (moved) console.log(`Moved on (still uploading, but not about the game): ${moved}`);
   if (migrated) console.log(`Set the upload-status mode for ${migrated} creators (first run of automatic statuses)`);
   console.log(`Automatic changes: ${changes.filter((x) => x.kind === 'name').length} names, ${changes.filter((x) => x.kind === 'uploading').length} upload statuses`);
 

@@ -212,7 +212,7 @@ function downloadCsv() {
     ['Subs gained 24h', (c) => c.subGrowth1d], ['Subs gained 7d', (c) => c.subGrowth7d], ['Subs gained 28d', (c) => c.subGrowth28d],
     ['Views gained 24h', (c) => c.viewGrowth1d], ['Views gained 7d', (c) => c.viewGrowth7d], ['Views gained 28d', (c) => c.viewGrowth28d],
     ['Uploads 24h', (c) => c.uploads1d], ['Uploads 7d', (c) => c.uploads7d], ['Uploads 28d', (c) => c.uploads28d],
-    ['Uploading', (c) => UPLOAD[c.uploading] || ''], ['Last upload', (c) => (c.lastUploadAt ? new Date(c.lastUploadAt).toISOString().slice(0, 10) : '')],
+    ['Uploading', (c) => (UPLOAD[c.uploading] ? statusName(c) : '')], ['Last upload', (c) => (c.lastUploadAt ? new Date(c.lastUploadAt).toISOString().slice(0, 10) : '')],
     ['Added to tracker', (c) => c.addedAt || ''], ['Stats from', (c) => (c.fetchedAt ? new Date(c.fetchedAt).toISOString().slice(0, 10) : '')],
   ];
   // quote everything that needs it; a leading = + - @ is prefixed so spreadsheets don't run it as a formula
@@ -374,7 +374,7 @@ function keyHtml(c) {
     }
     case 'subGrowth': { const d = subDelta(c); return `<span class="key-val"><span class="pill ${growthTier(d, 1)}">${fmtG(d)}</span><span class="unit">subs · ${win}</span></span>`; }
     case 'viewGrowth': { const d = viewDelta(c); return `<span class="key-val"><span class="pill ${growthTier(d, 100)}">${fmtG(d)}</span><span class="unit">views · ${win}</span></span>`; }
-    case 'uploading': return `<span class="status ${esc(c.uploading)}"><i></i>${UPLOAD[c.uploading] || '—'}</span>`;
+    case 'uploading': return statusHtml(c);
     default: return val(fmtSubs(c.subscribers), '', c.subscribers == null);
   }
 }
@@ -576,7 +576,7 @@ function rowHtml(c) {
     <td class="c-recent" data-label="Uploads ${state.uploadWin === 1 ? '24h' : state.uploadWin + 'd'}">${recentHtml(c)}</td>
     <td class="c-g1" data-label="Sub growth">${pill(sd, 'subs', 1)}</td>
     <td class="c-g2" data-label="View growth">${pill(vd, 'views', 100)}</td>
-    <td class="c-upl" data-label="Uploading"><span class="status ${esc(c.uploading)}"><i></i>${UPLOAD[c.uploading] || '—'}</span></td>
+    <td class="c-upl" data-label="Uploading">${statusHtml(c)}</td>
     <td class="c-open"><button type="button" data-act="details">Graphs &amp; details</button><a href="${esc(ytLink(c))}" target="_blank" rel="noopener">Open on YouTube ↗</a></td>
     <td class="c-admin admin-only">
       <button class="row-btn" data-act="fetch" title="Fetch this channel's stats now"><svg width="14" height="14"><use href="#i-refresh"/></svg></button>

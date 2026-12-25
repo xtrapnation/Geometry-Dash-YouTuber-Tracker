@@ -60,9 +60,12 @@ const UPDATES = [
 const LANG_CODES = { english: 'EN', spanish: 'ES', russian: 'RU', vietnamese: 'VI', german: 'DE', polish: 'PL', french: 'FR', japanese: 'JA', portuguese: 'PT', korean: 'KO', indonesian: 'ID', finnish: 'FI', italian: 'IT', turkish: 'TR', arabic: 'AR' };
 // 'no' is shown as Inactive (the stored value stays 'no')
 const UPLOAD = { yes: 'Active', rare: 'Rarely', no: 'Inactive' };
+// marked as stopped, but the nightly update still sees uploads, about other things (movedOn)
+const statusName = (c) => (c.uploading === 'no' && c.movedOn ? 'Moved on' : UPLOAD[c.uploading] || '—');
+const statusHtml = (c) => `<span class="status ${esc(c.uploading)}"${c.uploading === 'no' && c.movedOn ? ' title="Still uploads, but hardly any Geometry Dash videos any more"' : ''}><i></i>${statusName(c)}</span>`;
 const STAT_FIELDS = ['subscribers', 'totalViews', 'fetchedAt',
   'videoCount', 'uploads1d', 'uploads7d', 'uploads28d', 'uploadsCapped', 'uploads120d', 'lastUploadAt',
-  'medianViews', 'medianOf', 'uploadWeeks', 'goneSince', 'goneChecks', 'addedAt', 'handle',
+  'medianViews', 'medianOf', 'uploadWeeks', 'movedOn', 'goneSince', 'goneChecks', 'addedAt', 'handle',
   'subGrowth1d', 'subGrowth7d', 'subGrowth28d', 'viewGrowth1d', 'viewGrowth7d', 'viewGrowth28d'];
 const RECENT_PAGES = 20; // up to 1,000 recent videos per channel when counting uploads in the last 28 days
 

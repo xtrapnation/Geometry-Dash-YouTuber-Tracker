@@ -89,7 +89,7 @@ const CR_METRICS = { v: 'views per day', s: 'subscribers per day', tv: 'total vi
 function statusText(c) {
   const auto = c.uploadingMode === 'auto' || (!c.uploadingMode && c.uploading !== 'no');
   // one piece that never breaks, so "· automatic" can't end up alone on a line
-  return `<span style="white-space:nowrap"><span class="status ${esc(c.uploading)}"><i></i>${UPLOAD[c.uploading] || '—'}</span>${c.uploadingMode ? `<span class="dim" style="font-size:11.5px"> · ${auto ? 'automatic' : 'set by hand'}</span>` : ''}</span>`;
+  return `<span style="white-space:nowrap">${statusHtml(c)}${c.uploadingMode ? `<span class="dim" style="font-size:11.5px"> · ${auto ? 'automatic' : 'set by hand'}</span>` : ''}</span>`;
 }
 // Writes a part of the page only when it's different from what this wrote there last time, so new numbers coming in
 // don't redraw (or move the focus out of) parts that stay the same. crDrawn is emptied whenever a creator is opened.
