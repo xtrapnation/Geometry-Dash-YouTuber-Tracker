@@ -419,6 +419,7 @@ function setFavs(next) {
     swapButton(rowEls.get(c.id)?.querySelector('.fav'), favBtn(c));
     if (cr.c === c && $('#dlg-creator').open) swapButton($('#cr-fav'), crFavBtn(c));
   }
+  if (cr.c && !state.creators.length && $('#dlg-creator').open) swapButton($('#cr-fav'), crFavBtn(cr.c));    // (opened before the list was here)
   updateFavBtn();
   if (state.favOnly) { render(); renderFavNews(); }
 }

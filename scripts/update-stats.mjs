@@ -133,7 +133,7 @@ function ontoNewest(list, entries, makeEntry) {
 // Banner, @handle, when the channel was made, its recent videos and its own history (graphs). One small file per
 // creator so the site only downloads it when someone opens that creator. Channels not read tonight keep last
 // night's details; the history is tonight's for everyone. Returns a Map of channel id → what's in the file.
-function writeProfiles(dir, entries, now, histories) {
+function writeProfiles(dir, entries, now, histories, lines) {
   fs.mkdirSync(dir, { recursive: true });
   const keep = new Set(), profiles = new Map(); let written = 0;
   for (const e of entries) {
@@ -155,6 +155,7 @@ function writeProfiles(dir, entries, now, histories) {
         : fresh ? before : [],
       videosAt: e.videos && !(fresh && e.missed?.length) ? now : old.videosAt ?? null,
       history: histories?.get(e.id),   // left out if it couldn't be made: the site then uses the full history files
+      c: lines?.get(e.id),             // their line of the list, always tonight's (or left out): a link to them opens with it
     };
     profiles.set(e.id, out);
     const json = JSON.stringify(out);
@@ -1049,7 +1050,7 @@ async function main() {
       const site = path.dirname(process.env.SITE_HTML); let profiles;
       try { writeStaticTop(process.env.SITE_HTML, creators, pageNames(rankCreators(creators))); }
       catch (err) { console.log('::warning::Static top 100 skipped:', err.message); }
-      try { profiles = writeProfiles(path.join(site, 'v'), entries, now, histories); }
+      try { profiles = writeProfiles(path.join(site, 'v'), entries, now, histories, siteData?.ownLines(creators)); }
       catch (err) {
         console.log('::warning::Profile files skipped:', err.message);
         // last night's, for the pages below: some lists go by the videos in them

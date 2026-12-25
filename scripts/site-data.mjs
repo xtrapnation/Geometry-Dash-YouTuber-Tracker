@@ -9,6 +9,7 @@
 //                          newest milestones and this week's most watched longform videos
 //   data/names.json        for the search box there: every creator's name, page and subscribers, in the order of the ranks
 //   v/<channel id>.json    "history": that creator's own daily numbers and rank (graphs, growth table)
+//                          "c": their line of the list, so a link to them opens before the list is there (js/app.js)
 //
 // scripts/update-stats.mjs calls this every night. If something goes wrong the packed list is deleted instead of
 // left out of date: the site then uses backups/tracker-data.json, just slower.
@@ -84,6 +85,9 @@ export function creatorHistories(creators, { daily, fixes }) {
   }
   return out;
 }
+
+// Every creator's own line of the list, with their rank: Map of channel id → the creator (nobody without a subscriber count)
+export const ownLines = (creators) => new Map(rankCreators(creators).map((c, i) => [c.channelId, { ...c, avatar: c.avatar ? packAvatar(c.avatar) : undefined, _rank: i + 1 }]).filter(([id]) => id));
 
 // The newest milestones, newest first: [[channel id, milestone, day], …]. Only a new highest count can pass one, so
 // dipping under and back over doesn't count twice. Keeps enough for the list with all sizes and the 50K+ list.
@@ -182,11 +186,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log('data/avatars.json   ', kb(writePictures(data, nightly)));
   console.log('data/milestones.json', kb(writeMilestones(data, nightly.creators, history)));
   console.log('data/front.json and names.json', kb(writeFront(data, nightly, readJson(path.join(data, 'milestones.json'), {}), readJson(path.join(backups, 'highlights.json'), {}).topUploads)));
-  let n = 0;
+  const lines = ownLines(nightly.creators); let n = 0;
   for (const [id, h] of creatorHistories(nightly.creators, history)) {
     const file = path.join(root, 'v', id + '.json'), prof = readJson(file, null);
     if (!prof) continue;    // made by the next nightly update
-    const json = JSON.stringify({ ...prof, history: h });
+    const json = JSON.stringify({ ...prof, history: h, c: lines.get(id) });
     if (json !== fs.readFileSync(file, 'utf8')) { fs.writeFileSync(file, json); n++; }
   }
   console.log(`v/*.json              ${n} updated`);

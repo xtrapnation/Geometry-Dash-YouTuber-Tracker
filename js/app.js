@@ -130,6 +130,18 @@ function onFirstList() {
   if (asked === '#what-we-count') $('#dlg-privacy').showModal();
   if (asked === '#suggest') openSuggest();
 }
+// A link to a creator (#c=<channel id>): their own small file (v/) is here long before the list, and has their line of
+// it. So the window opens from that, and refreshOpenWindows() puts in the rest when the list arrives.
+async function openFromFile() {
+  const id = readHash(location.hash).creator;
+  if (!/^UC[\w-]{22}$/.test(id || '')) return;
+  const f = await loadProfile({ channelId: id });
+  if (f?.c?.channelId !== id || state.creators.length || $('#dlg-creator').open || readHash(location.hash).creator !== id) return;
+  if (f.c.avatar) state.pics[id] = f.c.avatar;      // (the list has no picture for most: it keeps this one)
+  creatorIndex = new Map([[id, f.c]]);
+  missingCreator = null;
+  openCreator(id, false);
+}
 async function init() {
   applyUrl();
   const version = askVersion();            // on its way while the saved copy is being drawn
@@ -138,9 +150,10 @@ async function init() {
     try { state.statsAt = local.statsAt; state.picsAt = local.picsAt; setData(local, 'local'); onFirstList(); }
     catch (e) { console.error('Saved copy not used:', e); local = null; state.statsAt = state.picsAt = null; }
   }
-  // (the script at the top of index.html has already started last night's file if the copy is from an earlier night)
+  if (!local) openFromFile().catch((e) => console.warn('Not opened from their own file:', e));
+  // (the script at the top of index.html has already started last night's file if the copy is from an earlier night, except for a link to a creator)
   let got = {};
-  try { got = await updateList(local, { version, night: !local || !!window.gdEarly?.[CONFIG.listUrl] }); } catch (e) { console.error(e); }
+  try { got = await updateList(local, { version, night: !local || Date.now() - local.statsAt > 23 * 36e5 }); } catch (e) { console.error(e); }
   onFirstList();
   state.settled = true;
   if (state.source !== 'none') retryMissingCreator();

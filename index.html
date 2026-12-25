@@ -46,7 +46,7 @@
     var early = window.gdEarly = {}, at = 0, m = /^#c=(UC[\w-]{22})$/.exec(location.hash);
     function get(u, priority) { early[u] = fetch(u, { cache: 'no-cache', priority: priority }); early[u].catch(function () {}); }
     try { at = Number(localStorage.getItem('gd-tracker-v2-at')) || 0; } catch (e) {}
-    if (Date.now() - at > 23 * 36e5) get('data/creators.json', 'low');     // (the styles and scripts go first)
+    if (!m && Date.now() - at > 23 * 36e5) get('data/creators.json', 'low');     // (the styles and scripts go first; a linked creator's own file too)
     if (m) get('v/' + m[1] + '.json', 'high');
   })();
 </script>
