@@ -422,7 +422,7 @@ function loadHistory(file, backupPath) {
 // came back stays corrected when the day they were hidden is too long ago to see.
 // gained = { day: views the recent videos got }, where that's known.
 // weekly: this channel may be read once a week, so it's the gain since its last reading that's looked at, however many
-// nights that is (compared with as many typical days).
+// nights that is (compared with as many typical days). For the others the same goes for a gap of up to 4 days after missed nights.
 // Returns { day: [shownGain, rawGain, kind] } for the days that were changed.
 function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {}, weekly = false) {
   if (weekly) { const own = vals.map((v, k) => k).filter((k) => vals[k] != null); days = own.map((k) => days[k]); vals = own.map((k) => vals[k]); }
@@ -430,10 +430,10 @@ function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {},
   for (let k = 1; k < days.length; k++) {
     const a = vals[k - 1], b = vals[k];
     nights.push((Date.parse(days[k]) - Date.parse(days[k - 1])) / 864e5);
-    raw.push(a != null && b != null && (nights[k - 1] === 1 || weekly) ? b - a : null);
+    raw.push(a != null && b != null && (nights[k - 1] <= 4 || weekly) ? b - a : null);
   }
   const fixes = {};
-  const pos = raw.map((g, k) => (g == null ? null : g / nights[k])).filter((g) => g != null && g >= 0).sort((x, y) => x - y);
+  const pos = raw.map((g, k) => (g == null || (nights[k] > 1 && !weekly) ? null : g / nights[k])).filter((g) => g != null && g >= 0).sort((x, y) => x - y);
   if (!pos.length) return fixes;
   const typical = pos[Math.floor(pos.length / 2)];
   let hidden = 0;
@@ -446,7 +446,8 @@ function viewFixes(days, vals, uploadDays, knownSince, before = {}, gained = {},
     let back = Math.min(most, hidden), kind = 'back';
     const next = raw[k + 1], was = before[day];
     const quiet = day > knownSince ? ![0, 1, 2, 3, 4].some((n) => uploadDays.has(shiftDay(day, n))) : was?.[2] === 'relist';
-    if (quiet && g > Math.max(8 * med, 50000) && next != null && next < 3 * Math.round(typical * nights[k + 1]) + 1000) { back = most; kind = 'relist'; }
+    const sure = weekly || (nights[k] === 1 && nights[k + 1] === 1);        // (whether a jump fell back the next day can't be told across a missed night)
+    if (quiet && sure && g > Math.max(8 * med, 50000) && next != null && next < 3 * Math.round(typical * nights[k + 1]) + 1000) { back = most; kind = 'relist'; }
     else if (was?.[2] === 'back') back = Math.max(back, Math.min(most, was[1] - was[0]));
     if (back > 0) { hidden = Math.max(0, hidden - back); fixes[day] = [g - back, g, kind]; }
   });
