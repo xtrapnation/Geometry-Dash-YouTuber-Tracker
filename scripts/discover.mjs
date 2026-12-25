@@ -125,7 +125,9 @@ const GD_STRONG = new RegExp([
   'bloodbath', 'tartarus', 'acheron', 'sakupen', 'slaughterhouse', 'silent clubstep', 'cataclysm', 'flamewall', 'aeternus', 'thinking space', 'tidal wave',
   'дэш|геометри|(^|[^а-яё])гд([^а-яё]|$)|хардест|демон|ジオメトリ|지오메트리|지메',
 ].join('|'), 'i');
-const LANG_NAMES = { en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French', de: 'German', it: 'Italian', pl: 'Polish', ru: 'Russian', uk: 'Ukrainian', ko: 'Korean', ja: 'Japanese', vi: 'Vietnamese', id: 'Indonesian', tr: 'Turkish', nl: 'Dutch', cs: 'Czech', th: 'Thai', ar: 'Arabic', zh: 'Chinese', fil: 'Filipino', tl: 'Filipino', hi: 'Hindi', ro: 'Romanian', hu: 'Hungarian', fi: 'Finnish', iw: 'Hebrew', he: 'Hebrew' };
+const LANG_NAMES = { en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French', de: 'German', it: 'Italian', pl: 'Polish', ru: 'Russian', uk: 'Ukrainian', ko: 'Korean', ja: 'Japanese', vi: 'Vietnamese', id: 'Indonesian', tr: 'Turkish', nl: 'Dutch', cs: 'Czech', th: 'Thai', ar: 'Arabic', zh: 'Chinese', fil: 'Filipino', tl: 'Filipino', hi: 'Hindi', ro: 'Romanian', hu: 'Hungarian', fi: 'Finnish', iw: 'Hebrew', he: 'Hebrew', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' };
+// any other two-letter code by its English name ('sv' = Swedish)
+const langName = (code) => LANG_NAMES[code] || (/^[a-z]{2}$/.test(code) && new Intl.DisplayNames('en', { type: 'language' }).of(code)) || code;
 function titleLang(texts) {
   const s = texts.join(' \n ');
   const scripts = { ru: (s.match(/[а-яё]/gi) || []).length, ko: (s.match(/[가-힯]/g) || []).length, ja: (s.match(/[぀-ヿ]/g) || []).length, zh: (s.match(/[一-鿿]/g) || []).length, th: (s.match(/[฀-๿]/g) || []).length, ar: (s.match(/[؀-ۿ]/g) || []).length };
@@ -194,7 +196,7 @@ async function checkChannel(ch, now) {
   else uploading = 'rare';
   return {
     videos: vids.length, gdViews, gdUploads: upShare, nameGD, type, uploading,
-    language: LANG_NAMES[lang] || lang,
+    language: langName(lang),
     sample: gdRec.slice(0, 3).map((v) => v.title.slice(0, 90)),
     nonGd: vids.filter((v) => !v.gd).sort((a, b) => b.views - a.views).slice(0, 2).map((v) => v.title.slice(0, 90)),
   };
