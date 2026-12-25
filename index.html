@@ -50,19 +50,19 @@
     if (m) get('v/' + m[1] + '.json', 'high');
   })();
 </script>
-<link rel="stylesheet" href="css/site.css?v=1.9.7">
-<script defer src="js/core.js?v=1.9.7"></script>
-<script defer src="js/pack.js?v=1.9.7"></script>
-<script defer src="js/milestones.js?v=1.9.7"></script>
-<script defer src="js/data.js?v=1.9.7"></script>
-<script defer src="js/overview.js?v=1.9.7"></script>
-<script defer src="js/list.js?v=1.9.7"></script>
-<script defer src="js/charts.js?v=1.9.7"></script>
-<script defer src="js/creator.js?v=1.9.7"></script>
-<script defer src="js/milestones-page.js?v=1.9.7"></script>
-<script defer src="js/public.js?v=1.9.7"></script>
-<script defer src="js/visits.js?v=1.9.7"></script>
-<script defer src="js/app.js?v=1.9.7"></script>
+<link rel="stylesheet" href="css/site.css?v=1.9.8">
+<script defer src="js/core.js?v=1.9.8"></script>
+<script defer src="js/pack.js?v=1.9.8"></script>
+<script defer src="js/milestones.js?v=1.9.8"></script>
+<script defer src="js/data.js?v=1.9.8"></script>
+<script defer src="js/overview.js?v=1.9.8"></script>
+<script defer src="js/list.js?v=1.9.8"></script>
+<script defer src="js/charts.js?v=1.9.8"></script>
+<script defer src="js/creator.js?v=1.9.8"></script>
+<script defer src="js/milestones-page.js?v=1.9.8"></script>
+<script defer src="js/public.js?v=1.9.8"></script>
+<script defer src="js/visits.js?v=1.9.8"></script>
+<script defer src="js/app.js?v=1.9.8"></script>
 <script>/* This waits for the stylesheet. From there the browser shows the page while it is still reading it; without this line it works through
    all of it first, and a phone shows nothing for about a second longer. */</script>
 </head>
@@ -99,6 +99,7 @@
       <button class="btn admin-only" id="visitors-btn" title="Who uses the site, how much and when">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="btn-txt">Visitors</span>
       </button>
+      <a class="btn public-only other-game" href="/gorilla-tag/" aria-label="Gorilla Tag YouTubers" title="Another game: Gorilla Tag YouTubers"><img src="/gorilla-tag/logo-96.png" width="20" height="20" alt=""><span class="og-l">Gorilla Tag</span><span class="og-s">GTag</span></a>
       <button class="btn public-only" id="suggest-btn" aria-label="Suggest a channel" title="Know a GD YouTuber who isn't here? Suggest them">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="btn-txt">Suggest</span>
       </button>
@@ -106,7 +107,7 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
       </button>
       <div class="pop-wrap">
-        <button class="btn chip-btn" id="changelog-btn" title="What's new" aria-expanded="false" aria-controls="changelog"><span class="sync-dot" id="sync-dot"></span><span id="upd-chip"><span class="chip-txt-long">Updated </span><span id="upd-text"></span></span><span class="chip-sep" aria-hidden="true"></span><span class="v-txt" id="version-txt">v1.6</span><span class="sr-only">, what's new</span></button>
+        <button class="btn chip-btn" id="changelog-btn" title="What's new" aria-expanded="false" aria-controls="changelog"><span class="sync-dot" id="sync-dot"></span><span id="upd-chip"><span class="chip-txt-long">Updated </span><span id="upd-text"></span></span><span class="chip-sep" aria-hidden="true"></span><span class="v-txt" id="version-txt">v1.7</span><span class="sr-only">, what's new</span></button>
         <div class="popover" id="changelog">
           <h2 class="pop-title">What's new</h2>
           <div id="changelog-list"></div>
@@ -198,7 +199,7 @@
     <div class="wrap">
       <div class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="search" type="search" placeholder="Search creators" autocomplete="off" aria-label="Search creators" title="Search creators (press /)">
+        <input id="search" type="search" placeholder="Search creators" autocomplete="off" enterkeyhint="search" aria-label="Search creators" title="Search creators (press /)">
         <span class="kbd">/</span>
       </div>
       <div class="filters">
@@ -231,6 +232,7 @@
           <div class="rng-foot"><span class="rng-count"></span><button class="btn sm ghost" type="button" id="rng-reset">Reset</button></div>
         </div>
       </div>
+      <button class="btn mobile-only" id="filters-btn" type="button" aria-expanded="false">Filters</button>
       <span class="sort-pick mobile-only">
         <select class="select" id="m-sort" aria-label="Sort by">
           <option value="rank">Sort: Rank</option>
@@ -304,10 +306,12 @@
       <div class="empty" id="empty">
         <h3 id="empty-h">No creators match</h3>
         <p id="empty-p">Try a different search or clear the filters.</p>
+        <div id="empty-near" hidden></div>
         <button class="btn" data-clear>Clear filters</button>
         <button class="btn primary" id="retry-load" type="button" hidden>Try again</button>
         <p class="empty-suggest">Can't find a creator? <a href="#" data-suggest>Suggest them</a> and they'll be checked tonight.</p>
       </div>
+      <div class="fav-start" id="fav-start" hidden></div>
     </div>
 
     <section class="page" id="pg-rankings" aria-labelledby="rk-title" hidden>
@@ -323,7 +327,7 @@
       <button role="tab" data-l="gains" class="on" aria-selected="true">Biggest gains</button><button role="tab" data-l="pct" aria-selected="false">% growth</button><button role="tab" data-l="small" aria-selected="false">Rising small</button>
       <button role="tab" data-l="declines" aria-selected="false">Declines</button><button role="tab" data-l="uploads" aria-selected="false">Most uploads</button><button role="tab" data-l="new" aria-selected="false">Newly added</button>
     </div>
-    <div class="rk-sub"><span id="rk-desc"></span><div class="seg" id="rk-kind" role="group" aria-label="Count"><button data-k="subs" class="on" aria-pressed="true">Subs</button><button data-k="views" aria-pressed="false">Views</button></div></div>
+    <div class="rk-sub"><span id="rk-desc"></span><div class="seg" id="rk-kind" role="group" aria-label="Count"><button data-k="subs" aria-pressed="false">Subs</button><button data-k="views" class="on" aria-pressed="true">Views</button></div></div>
     <div class="rk-list" id="rk-list"></div>
       </div></div>
     </section>
@@ -337,6 +341,7 @@
         <div class="cmp-sugg" id="cmp-sugg"></div>
       </div>
     </div>
+    <div class="cmp-start" id="cmp-start" hidden></div>
     <div class="chart-box">
       <div class="chart-bar">
         <div class="seg" id="cmp-metric" role="group" aria-label="What the graph shows"><button class="on" data-m="vd" aria-pressed="true">Views per day</button><button data-m="sd" aria-pressed="false">Subs per day</button><button data-m="v" aria-pressed="false">Total views</button><button data-m="s" aria-pressed="false">Total subs</button></div>
@@ -364,7 +369,7 @@
       <div class="card"><div class="dlg-body">
     <div class="ms-bar">
       <div class="seg" id="ms-tabs" role="tablist" aria-label="Milestones"><button role="tab" data-t="upcoming" class="on" aria-selected="true">Upcoming</button><button role="tab" data-t="recent" aria-selected="false"><span class="ms-long">Recently achieved</span><span class="ms-short">Recent</span></button><button role="tab" data-t="predictions" aria-selected="false">Predictions</button></div>
-      <div class="seg" id="ms-size" role="group" aria-label="Channel size"><button data-min="0" class="on" aria-pressed="true">All sizes</button><button data-min="50000" aria-pressed="false" title="Creators with 50K+ subscribers">50K+</button></div>
+      <div class="seg" id="ms-size" role="group" aria-label="Channel size"><button data-min="50000" class="on" aria-pressed="true" title="Creators with 50K+ subscribers">50K+</button><button data-min="0" aria-pressed="false">All sizes</button></div>
       <label class="ms-sort" id="ms-sort-wrap"><span>Sort by</span><select class="select" id="ms-sort"><option value="eta">Estimated time</option><option value="pct">% completed</option><option value="left">Subscribers remaining</option></select></label>
     </div>
     <p class="ms-note" id="ms-note"></p>
@@ -471,10 +476,6 @@
   <div class="dlg-body">
     <div class="cr-actions" id="cr-actions"></div>
     <div class="cr-stats" id="cr-stats"></div>
-    <h3 class="cr-sec">Growth<span id="cr-growth-note"></span></h3>
-    <div class="cr-growth" id="cr-growth"></div>
-    <div class="cr-rankline" id="cr-rankline"></div>
-    <div class="cr-weeks" id="cr-weeks"></div>
     <div class="chart-box">
       <div class="chart-bar">
         <div class="seg" id="cr-metric" role="group" aria-label="What the graph shows"><button class="on" data-m="v" aria-pressed="true">Views per day</button><button data-m="s" aria-pressed="false">Subs per day</button><button data-m="tv" aria-pressed="false">Total views</button><button data-m="ts" aria-pressed="false">Total subs</button></div>
@@ -487,6 +488,10 @@
     </div>
     <div class="cr-sec cr-vid-head"><h3>Videos</h3><div class="seg" id="cr-vtab" role="group" aria-label="Which videos"><button class="on" data-v="latest" aria-pressed="true">Latest</button><button data-v="top" aria-pressed="false">Most viewed</button></div></div>
     <div class="cr-videos" id="cr-videos"></div>
+    <h3 class="cr-sec" id="cr-growth-h">Growth<span id="cr-growth-note"></span></h3>
+    <div class="cr-growth" id="cr-growth"></div>
+    <div class="cr-rankline" id="cr-rankline"></div>
+    <div class="cr-weeks" id="cr-weeks"></div>
   </div>
 </dialog>
 

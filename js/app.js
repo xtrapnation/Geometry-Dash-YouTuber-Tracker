@@ -230,6 +230,11 @@ function wireMenus() {
     setMenu(m, false);
     m[0].addEventListener('click', () => { const open = !m[1].classList.contains('open'); if (open) m[2]?.(); setMenu(m, open); });
   }
+  // phones: the tap beside a menu only closes it, it doesn't also open the creator under the finger
+  document.addEventListener('click', (e) => {
+    if (!compact.matches || !openMenus().length || e.target.closest('.toolbar, .pop-wrap, .hdr')) return;
+    e.preventDefault(); e.stopPropagation(); closeMenus();
+  }, true);
   document.addEventListener('click', (e) => {
     const at = e.composedPath();     // (where the click was, even if that part has been redrawn since)
     for (const m of openMenus()) if (!at.includes(m[0]) && !at.includes(m[1])) setMenu(m, false);
@@ -324,13 +329,19 @@ function wire() {
     const on = state.filters.upload.size === 1 && state.filters.upload.has('yes');
     state.filters.upload.clear(); if (!on) state.filters.upload.add('yes');
     renderLangFilter(); renderKpis(); render();
-    if (!on) $('#toolbar').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    if (!on) $(compact.matches ? '.filters' : '#toolbar').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   });
   $('#compact-btn').addEventListener('click', toggleCompact);
 
   // toolbar
   const onSearch = debounce(() => render(), 60);
   $('#search').addEventListener('input', (e) => { state.q = e.target.value.trim(); onSearch(); trackSearch(state.q); });
+  // Enter: on to the first result (a second Enter opens it). On a phone it only puts the keyboard away
+  $('#search').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !state.q) return;
+    e.preventDefault(); render();
+    if (matchMedia('(hover: none)').matches) e.target.blur(); else $('#tbody a.ch')?.focus();
+  });
   $('#type-seg').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     state.type = b.dataset.type;
@@ -379,8 +390,10 @@ function wire() {
     const b = e.target.closest('[data-win-switch]');
     if (b) $(`.period [data-win="${b.dataset.winSwitch}"]`).click();
   });
+  $('#filters-btn')?.addEventListener('click', (e) => e.currentTarget.setAttribute('aria-expanded', $('.filters').classList.toggle('open')));
   $('#clear-btn').addEventListener('click', clearFilters);
   $('[data-clear]').addEventListener('click', clearFilters);
+  $('#empty-near')?.addEventListener('click', (e) => { const b = e.target.closest('[data-near]'); if (!b) return; const name = b.dataset.near; clearFilters(); state.q = $('#search').value = name; render(); $('#search').focus({ preventScroll: true }); });
   $('.toolbar .win-pick').addEventListener('click', (e) => {
     const b = e.target.closest('[data-win]'); if (!b) return;
     state.uploadWin = Number(b.dataset.win);

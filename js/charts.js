@@ -139,7 +139,7 @@ function periodSummaryHtml(h, c, i, range) {
   let vs = '';
   if (before === null) vs = ` · the ${days} days before aren't tracked yet`;
   else if (before > 0) { const d = ((gain - before) / before) * 100; vs = ` · <span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d) >= 10 ? Math.abs(d).toFixed(0) : Math.abs(d).toFixed(1)}%</span> vs the ${days} days before`; }
-  return (gain ? `<b>${fmtG(gain)}</b> ${unit} ${g.when}${pctTxt} · about <b>${fmtG(Math.round(gain / days))}</b> a day` : `<b>No change</b> in ${unit} ${g.when}`) + vs;
+  return (gain ? `<b>${fmtG(gain)}</b> ${unit} ${g.when}${pctTxt}${days > 1 ? ` · about <b>${fmtG(Math.round(gain / days))}</b> a day` : ''}` : `<b>No change</b> in ${unit} ${g.when}`) + vs;
 }
 // What to say instead of a per-day graph with nothing but zeros in it, or '' when something did change.
 // list: the creators in the graph
@@ -276,12 +276,12 @@ function drawChart(box, series, fmt, signed = false, opt = {}) {
   }).join('');
   const peak = opt.peak ? `<circle cx="${x(opt.peak[0]).toFixed(1)}" cy="${y(opt.peak[1]).toFixed(1)}" r="5" style="fill:var(--gold);stroke:var(--surface)" stroke-width="2"/>` : '';
   const said = live.map((sr) => { const a = sr.pts[0], b = sr.pts[sr.pts.length - 1]; return `${live.length > 1 ? sr.name + ': ' : ''}${fmt(a[1])} on ${fullDate(a[0])}, ${fmt(b[1])} on ${fullDate(b[0])}`; }).join('. ');
-  // The readout follows the line with the most days; another line joins in when it has a number around that day.
+  // The readout follows the line with the most days; another line joins in when it has a number for that day (or an averaged stretch around it).
   const lead = live.reduce((a, b) => (b.pts.length > a.pts.length ? b : a)), times = lead.pts.map((p) => p[0]);
   const nearest = (sr, t) => sr.pts.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a));
   const value = ({ sr, p }) => `${live.length > 1 ? sr.name + ': ' : ''}${p[1] < 0 ? '−' : signed && p[1] > 0 ? '+' : ''}${Math.abs(p[1]).toLocaleString()}${opt.unit ? ' ' + opt.unit : ''}`;
   const readAt = (t) => {
-    const day = nearest(lead, t), near = live.map((sr) => ({ sr, p: nearest(sr, day[0]) })).filter(({ p }) => Math.abs(p[0] - day[0]) < 4 * 864e5);
+    const day = nearest(lead, t), near = live.map((sr) => ({ sr, p: nearest(sr, day[0]) })).filter(({ p }) => Math.abs(p[0] - day[0]) < (p[3] === 'avg' ? 4 : 1) * 864e5);
     const head = day[2] || fullDate(day[0]);
     return { day: day[0], near, head, text: `${head}: ${near.map(value).join(', ')}` };
   };

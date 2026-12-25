@@ -3,7 +3,9 @@
 // Plain scripts that share one global scope, loaded in the order listed in index.html.
 'use strict';
 
-const ms = { t: 'upcoming', sort: 'eta', min: 0 };
+const ms = { t: 'upcoming', sort: 'eta', min: 50000 };
+// '' once there's a week of history
+const msDatesSoon = () => (periodReady(7) || periodReady(28) ? '' : `Estimated dates start on ${periodReadyDate(7)}, after a week of daily counts.`);
 const MS_TABS = ['upcoming', 'recent', 'predictions'], MS_SORTS = ['pct', 'left', 'eta'];
 const MS_LIST_MAX = 50, MS_GROUP_MAX = 25;   // rows in Upcoming, and per group in Predictions (until "Show all")
 const msOpts = { small: true };  // the website also shows steps below 50K (5K, 10K, 20K …); the bot never posts those
@@ -19,7 +21,7 @@ const milestonesHash = () => {
   const p = new URLSearchParams();
   if (ms.t !== 'upcoming') p.set('t', ms.t);
   if (ms.t === 'upcoming' && ms.sort !== 'eta') p.set('sort', ms.sort);
-  if (ms.min) p.set('min', '50k');
+  if (!ms.min) p.set('min', 'all');
   return 'milestones' + (p.toString() ? '?' + p : '');
 };
 
@@ -73,8 +75,9 @@ function renderMilestones() {
   if (ms.t === 'upcoming') {
     const by = { pct: (a, b) => b.pct - a.pct || b.subs - a.subs, left: (a, b) => a.left - b.left || b.subs - a.subs,
       eta: (a, b) => (a.days ?? Infinity) - (b.days ?? Infinity) || b.pct - a.pct }[ms.sort];
-    const rows = all.sort(by).slice(0, MS_LIST_MAX);
-    setHtml(note, rows.length ? `The ${rows.length} creators ${ms.sort === 'eta' ? 'expected to reach their next milestone soonest' : 'closest to their next milestone'}${ms.min ? ' (50K+ subscribers)' : ''}. Progress counts from their last one. Dates are <b>estimates</b> from recent average daily growth.` : '');
+    const rows = all.sort(by).slice(0, MS_LIST_MAX), dated = rows.some((x) => x.days != null);
+    box.classList.toggle('no-eta', !dated);
+    setHtml(note, rows.length ? `The ${rows.length} creators ${ms.sort === 'eta' && dated ? 'expected to reach their next milestone soonest' : 'closest to their next milestone'}${ms.min ? ' (50K+ subscribers)' : ''}. Progress counts from their last one. ${dated ? 'Dates are <b>estimates</b> from recent average daily growth.' : msDatesSoon()}` : '');
     setHtml(box, rows.length ? `<div class="ms-row ms-headrow" aria-hidden="true"><span>Creator</span><span>Next</span><span>Remaining</span><span>Progress</span><span>Estimate</span></div>`
       + rows.map(upcomingRow).join('') : '<div class="empty-note">No creators to show.</div>');
     return;
@@ -91,7 +94,7 @@ function renderMilestones() {
     html += `<div class="ms-group"><h3>${label}<span>${g.length.toLocaleString()}</span></h3>${rowsOf(g.slice(0, now))}${g.length > now ? `<button type="button" class="btn sm" data-ms-more="${label}">Show all ${g.length.toLocaleString()}</button>` : ''}</div>`;
   }
   setHtml(note, `<b>Estimates only.</b> Based on each creator's average daily growth over the last 28 days (7 days for creators with less than 28 days of history). YouTube rounds public subscriber counts, so dates can be off, and growth changes. Channels that aren't growing, or were added less than a week ago, get no estimate.`);
-  setHtml(box, html || '<div class="empty-note">No estimates yet. They need a few days of growth history.</div>');
+  setHtml(box, html || `<div class="empty-note">${msDatesSoon() ? `No estimates yet. ${msDatesSoon()}` : 'No estimates to show.'}</div>`);
 }
 // Predictions: "Show all" under a group adds the rest of its rows, and that group stays open from then on
 const msOpen = new Set(), msRest = new Map();   // the opened groups; group → makes its other rows

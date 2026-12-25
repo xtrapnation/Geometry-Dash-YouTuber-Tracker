@@ -96,12 +96,14 @@ const PAGE_CSS = `
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0 10px}.cards div,table,.list{background:var(--s);border:1px solid var(--l);border-radius:12px}
 .cards div{padding:11px 14px;min-width:0}dt{font-size:12.5px;font-weight:600;color:var(--m)}.v{font-size:22px;font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums}.u{font-size:12.5px;color:var(--m)}
 .up,.down{font-weight:700;color:var(--g)}.down{color:var(--r)}
+.gr{display:block;padding:12px 14px 10px;background:var(--s);border:1px solid var(--l);border-radius:12px}.gr svg{display:block;width:100%;height:130px;fill:none;stroke:var(--b);stroke-width:2.5;stroke-linejoin:round}.gr path{vector-effect:non-scaling-stroke}.gr .f{fill:var(--b);stroke:none;opacity:.15}.gr i{font-style:normal}.gr span{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:12.5px;color:var(--m)}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.btns .btn{flex:1 1 auto}.btns .p{flex-grow:2}
 table{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}td,th{padding:9px 14px;text-align:right;font-weight:600;color:var(--m)}thead th{font-size:12.5px}tbody>*>*{border-top:1px solid var(--l)}tbody th{text-align:left;color:var(--t)}
 .say{margin-top:16px}.say+.say{margin-top:8px}
-.list{list-style:none;padding:0 14px}.list a{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 0}.list li+li{border-top:1px solid var(--l)}.list b{font-weight:600;min-width:0;overflow-wrap:anywhere}.list a:hover b{color:var(--a)}.list span{color:var(--m);font-size:13.5px;white-space:nowrap}
+.list{list-style:none;padding:0 14px}.list a,.list div{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 0}.list li+li{border-top:1px solid var(--l)}.list b{font-weight:600;min-width:0;overflow-wrap:anywhere}.list a:hover b{color:var(--a)}.list span{color:var(--m);font-size:13.5px;white-space:nowrap}
 .more{display:block;width:fit-content;padding:8px 0;color:var(--a);font-weight:700;font-size:14px}.list+.more{margin-top:6px}
-@media(max-width:540px){.vids a{display:block}.vids b,.vids span{display:block}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,9em),1fr))}.v{font-size:20px}h1{font-size:23px}.id img{width:72px;height:72px}}`;
+@media(max-width:540px){td,th{padding:9px 8px}td:last-child,th:last-child{padding-right:14px}tbody th,td:first-child{padding-left:14px}thead th{white-space:nowrap}.vids a,.vids div{display:block}.vids b,.vids span{display:block}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,9em),1fr))}.v{font-size:20px}h1{font-size:23px}.id img{width:72px;height:72px}}
+@media(max-width:420px){td,th{padding:9px 7px;font-size:13.5px}thead th{font-size:12px}}`;
 
 const LOCALE = { es: 'es_LA', ru: 'ru_RU' };        // (for link previews)
 // Everything above the page's own content: what search engines and link previews read, the look, and what this site is.
@@ -150,6 +152,29 @@ function recentGain(c, key) {
   const w = [WINDOWS[1], WINDOWS[2], WINDOWS[0]].find(([days]) => c[`${key}${days}d`] != null);
   if (w) return `${gain(c[`${key}${w[0]}d`])} in ${w[1]}`;
   return !c.addedAt || c.addedAt >= pacificDay(c.fetchedAt || 0) ? 'just added' : 'not enough history yet';
+}
+// Views per day over the last 28 days, as a small picture (the graph in the creator's window has the numbers: a click
+// goes there). The same counting as dailyGains in js/charts.js: the nightly corrections are in it, a missed night is
+// spread over its days, and it never goes below zero. '' with fewer than three days, or when nothing was watched.
+const DAY = 864e5, W = 728, H = 130;
+function graph(h, link) {
+  const v = h?.views || [], from = Date.parse(h?.from), pts = [], first = Math.max(0, v.length - 29);
+  for (let k = first, last = null; k < v.length; k++) {
+    if (v[k] == null) continue;
+    if (last != null) {
+      const day = (i) => new Date(from + i * DAY).toISOString().slice(0, 10), a = day(last), b = day(k);
+      const fixed = Object.entries(h.fixes || {}).reduce((x, [d, [shown, raw]]) => (d > a && d <= b ? x + shown - raw : x), 0);
+      pts.push([(last + k) / 2 - 1 + (k - last === 1 ? .5 : 0), Math.max(0, Math.round((v[k] - v[last] + fixed) / (k - last)))]);
+    }
+    last = k;
+  }
+  const max = Math.max(...pts.map((p) => p[1]));
+  if (pts.length < 3 || !(max > 0)) return '';
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0], day = (t) => new Date(from + Math.round(t) * DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const line = pts.map(([t, n], i) => `${i ? 'L' : 'M'}${Math.round((t - t0) / (t1 - t0) * W)} ${Math.round(H - 2 - (H - 6) * n / max)}`).join('');
+  return `<h2>Views per day</h2>
+<a class="gr" href="${link}" aria-label="Views per day from ${day(t0)} to ${day(t1)}, at most ${fmtN(max)}. Open the full graph"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="${line}V${H}H0Z"/><path d="${line}"/></svg><span><i>${day(t0)}</i><i>up to ${fmtN(max)} a day</i><i>${day(t1)}</i></span></a>
+`;
 }
 export const TYPE = { shorts: 'Shorts', regular: 'Longform' };
 // (that address opens the explanation on the site, see init in js/app.js)
@@ -218,17 +243,18 @@ export function creatorPage({ c, name, rank, total, near = [], alike = false, pr
     typical ? card('Views per new video', fmtN(c.medianViews), c.medianOf ? `typical, last ${plural(c.medianOf, 'upload')}` : 'typical')
       : card('Average per video', c.totalViews != null && c.videoCount ? fmtN(Math.round(c.totalViews / c.videoCount)) : '—', empty || 'views, all videos together'),
     card('Videos', c.videoCount == null ? '—' : full(c.videoCount), p.createdAt ? `since ${new Date(p.createdAt).getUTCFullYear()}` : ''),
-    card('Last upload', c.lastUploadAt ? dateText(c.lastUploadAt) : '—', empty || (c.uploads28d == null ? '' : `${full(c.uploads28d)}${c.uploadsCapped ? '+' : ''} in the last 28 days`)),
+    card('Last upload', c.lastUploadAt ? dateText(c.lastUploadAt) : '—', empty || (gone || c.uploads28d == null ? '' : `${full(c.uploads28d)}${c.uploadsCapped ? '+' : ''} in the last 28 days`)),
   ].join('\n');
 
   const row = (label, key) => `<tr><th scope="row">${label}</th>${windows.map(([d]) => `<td>${gain(c[`${key}${d}d`])}</td>`).join('')}</tr>`;
   const growth = windows.length ? `<h2 id="g">Growth</h2>
 <table aria-labelledby="g"><thead><tr><td></td>${windows.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${row('Subscribers', 'subGrowth')}${row('Views', 'viewGrowth')}</tbody></table>
 ${windows.some(([d]) => viewsLost(c, p.history, d)) ? '<p class="m">The total views went up less than this, because videos were unlisted or deleted. The growth leaves that out.</p>\n' : ''}` : '';
-  const list = (heading, items, kind = '') => (items.length ? `<h2>${heading}</h2>\n<ul class="list${kind}">${items.map(([href, text, side]) => `<li><a href="${esc(href)}"><b>${esc(text)}</b><span>${side}</span></a></li>`).join('\n')}</ul>\n` : '');
-  const videos = list(newVideos, recent.map(([id, text, day, views]) => ['https://www.youtube.com/watch?v=' + id, text, [views && `${fmtN(views)} view${views === 1 ? '' : 's'}`, day && dateText(day)].filter(Boolean).join(' · ')]), ' vids');
+  const list = (heading, items, kind = '') => (items.length ? `<h2>${heading}</h2>\n<ul class="list${kind}">${items.map(([href, text, side]) => { const x = `<b>${esc(text)}</b><span>${side}</span>`; return href ? `<li><a href="${esc(href)}">${x}</a></li>` : `<li><div>${x}</div></li>`; }).join('\n')}</ul>\n` : '');
+  const videos = list(newVideos, recent.map(([id, text, day, views]) => [gone ? '' : 'https://www.youtube.com/watch?v=' + id, text, [views && `${fmtN(views)} view${views === 1 ? '' : 's'}`, day && dateText(day)].filter(Boolean).join(' · ')]), ' vids');
   const l = languageOf(c), other = alike && l !== 'English' ? `${esc(l)}-language ` : '';
-  const similar = list(`Similar-sized ${other}Geometry Dash ${alike && c.type === 'shorts' ? 'Shorts channels' : other ? 'channels' : 'YouTubers'}`, near.map((n) => [n.name, n.title, `${fmtSubs(n.subscribers)} subscribers`]));
+  const close = near.every((n) => n.subscribers < c.subscribers * 3 && n.subscribers > c.subscribers / 3);
+  const similar = list(`${close ? 'Similar-sized' : 'More'} ${other}Geometry Dash ${alike && c.type === 'shorts' ? 'Shorts channels' : other ? 'channels' : 'YouTubers'}`, near.map((n) => [n.name, n.title, `${fmtSubs(n.subscribers)} subscribers`]));
   const link = (where, text, lang) => (lists.has(where) ? `<a class="more" href="../${where}"${lang ? ` hreflang="${lang}" lang="${lang}"` : ''}>${text}<span aria-hidden="true"> →</span></a>\n` : '');
   const others = link(TOP_LIST, 'Most subscribed Geometry Dash YouTubers') + link(WATCH_LIST, 'Geometry Dash YouTubers to watch')
     + (lists.get(GILLA_LIST)?.slice(0, 100).includes(c) ? link(GILLA_LIST, 'Gilla YouTubers') : '')
@@ -241,18 +267,18 @@ ${windows.some(([d]) => viewsLost(c, p.history, d)) ? '<p class="m">The total vi
     : c.videoCount === 0 ? `${named} ${has} ${numbers} channels in this tracker.`
     : `${named} ${has} ${numbers} Geometry Dash YouTubers in this tracker.`;
 
-  const image = c.avatar && `<meta property="og:image" content="${esc(c.avatar)}"><meta property="og:image:alt" content="${esc(called)}'s YouTube profile picture"><meta name="twitter:card" content="summary">`;
-  return `${top({ title, short: `${called} – GD YouTuber Tracker`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined })}<div class="id">${c.avatar ? `<img src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
+  const image = c.avatar && !gone && `<meta property="og:image" content="${esc(c.avatar)}"><meta property="og:image:alt" content="${esc(called)}'s YouTube profile picture"><meta name="twitter:card" content="summary">`;
+  return `${top({ title, short: `${called} – GD YouTuber Tracker`, desc, url, type: 'profile', image, ld, css: PAGE_CSS, total, page: 'creator page', id: c.channelId, robots: isEmpty(c) ? 'noindex' : undefined })}<div class="id">${c.avatar && !gone ? `<img onerror="this.remove()" src="${esc(c.avatar)}" alt="${esc(called)}'s profile picture" width="84" height="84" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(shown)}</h1>
 ${handle || also.length ? `<p class="m">${[esc(handle), also.length && `also known as ${esc(also.join(' and '))}`].filter(Boolean).join(' · ')}</p>` : ''}
-<p class="tags"><span>${TYPE[c.type] || TYPE.regular}</span>${l && `<span>${esc(l)}</span>`}${UPLOADS[c.uploading] && !(c.uploading === 'no' && c.uploads28d) ? `<span>${UPLOADS[c.uploading]}</span>` : ''}${gone ? '<span class="x">Unavailable</span>' : ''}</p></div></div>
+<p class="tags"><span>${TYPE[c.type] || TYPE.regular}</span>${l && `<span>${esc(l)}</span>`}${UPLOADS[c.uploading] && !gone && !(c.uploading === 'no' && c.uploads28d) ? `<span>${UPLOADS[c.uploading]}</span>` : ''}${gone ? '<span class="x">Unavailable</span>' : ''}</p></div></div>
 <p class="say">${say}</p>
 <p class="say">${about(c, p)}</p>
 ${gone ? `<p class="note">YouTube can't find this channel${c.goneSince ? ` since ${dateText(c.goneSince)}` : ''} (deleted, terminated or hidden). The numbers are from before that.</p>\n` : ''}<dl class="cards">
 ${cards}
 </dl>
-<p class="btns"><a class="btn p" href="../#c=${esc(c.channelId)}">See graphs &amp; compare<span aria-hidden="true"> →</span></a><a class="btn" href="${esc(yt)}">Open on YouTube</a></p>
+${isEmpty(c) ? '' : graph(p.history, `../#c=${esc(c.channelId)}`)}<p class="btns"><a class="btn p" href="../#c=${esc(c.channelId)}">See graphs &amp; compare<span aria-hidden="true"> →</span></a>${gone ? '' : `<a class="btn" href="${esc(yt)}">Open on YouTube</a>`}</p>
 ${growth}${videos}${similar}${others}<a class="more" href="./">All ${all} creators<span aria-hidden="true"> →</span></a>
-<footer>${SOURCE.en} Growth and averages are worked out here from YouTube's numbers. YouTube rounds subscriber counts, so small changes can take a few days to show. ${COUNTED}</footer>
+<footer>${SOURCE.en} Growth and averages are worked out here from YouTube's numbers. YouTube rounds subscriber counts, so small changes can take a few days to show. ${COUNTED} Another game: <a href="/gorilla-tag/">Gorilla Tag YouTubers</a>.</footer>
 </main></body></html>
 `;
 }

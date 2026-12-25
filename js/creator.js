@@ -20,6 +20,7 @@ function openUploads(opts = {}) {
 function renderUploads() {
   segOn('#up-win', 'w', ups.win);
   segOn('#up-kind', 'k', ups.kind);
+  $('#up-list').classList.toggle('shorts', ups.kind === 'shorts');
   if (state.view === 'uploads' && !$('#dlg-creator').open) setHash(uploadsHash());
   const h = highlightsData;
   if (state.source === 'none') { $('#up-list').innerHTML = '<div class="rev-empty">Not available: the creator list didn\'t load.</div>'; $('#up-note').textContent = ''; return; }
@@ -35,13 +36,15 @@ function renderUploads() {
     const c = byCh.get(v.c);
     const url = `https://www.youtube.com/${ups.kind === 'shorts' ? 'shorts/' : 'watch?v='}${encodeURIComponent(v.v)}`;
     return `<div class="up-row"><span class="up-n">${i + 1}</span>
-      <a class="up-thumb" href="${esc(url)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${thumbHtml(v.v)}<i>${fmtDur(v.dur)}</i></a>
+      <a class="up-thumb" href="${esc(url)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${ups.kind === 'shorts' ? `<picture><source media="(min-width: 1000px)" srcset="https://i.ytimg.com/vi/${esc(v.v)}/hq720.jpg">${thumbHtml(v.v)}</picture>` : thumbHtml(v.v)}<i>${fmtDur(v.dur)}</i></a>
       <div class="up-info"><a class="up-title" href="${esc(url)}" target="_blank" rel="noopener">${esc(v.t)}</a>
         <a class="up-ch" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}">${avatarHtml(c)}${esc(c.name)} · ${timeAgo(v.at)}</a></div>
       <div class="up-views">${fmtN(v.views)}<small>views</small></div></div>`;
   }).join('') : `<div class="rev-empty">No ${ups.kind === 'shorts' ? 'Shorts' : 'longform videos'} posted in the ${ups.win === 1 ? 'past 24 hours' : 'past 7 days'}.</div>`;
   $('#up-note').textContent = h?.updatedAt ? `Views as of ${new Date(h.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Shorts = videos 3 minutes or shorter.` : '';
 }
+// no large picture (YouTube then sends a grey 120 px one): the small one after all
+$('#up-list').addEventListener('load', (e) => { const s = e.target.previousElementSibling; if (s?.matches('source') && e.target.naturalWidth <= 120) s.remove(); }, true);
 $('#up-list').addEventListener('click', async (e) => {
   if (!e.target.closest('[data-retry]')) return;
   $('#up-list').innerHTML = '<div class="rev-empty">Loading…</div>';
@@ -179,25 +182,27 @@ function snapBefore(h, c, w) {
 // h = undefined while the history is still loading.
 function growthTableHtml(c, h) {
   const nowT = c.fetchedAt || Date.now();
+  const none = '<td title="Not enough history yet"><span class="gv na">—</span><span class="gs">not yet</span></td>';
   const cell = (gain, base, days) => {
-    if (gain == null) return '<td title="Not enough history yet"><span class="gv na">—</span><span class="gs">not yet</span></td>';
+    if (gain == null) return none;
     const pct = base > 0 ? (gain / base) * 100 : null;
     const pctTxt = pct == null || Math.abs(pct) < 0.05 ? '' : fmtPct(pct);
     const perDay = gain / days;
     if (gain === 0) return '<td><span class="gv">0</span><span class="gs">no change</span></td>';
     return `<td title="${pctTxt ? pctTxt + ', ' : ''}about ${fmtG(Math.round(perDay))} a day"><span class="gv ${gain > 0 ? 'pos' : gain < 0 ? 'neg' : ''}">${fmtG(gain)}</span><span class="gs">${pctTxt ? `<span>${pctTxt}</span>` : ''}<span>${fmtG(Math.round(perDay))}/day</span></span></td>`;
   };
-  const row = (label, now, k, idx) => `<tr><td>${label}</td>${[7, 28, 90, 365].map((w) => {
+  const row = (label, now, k, idx) => [label, ...[7, 28, 90, 365].map((w) => {
     // (the % is of the count at the start, as above the graph: a corrected view gain can't be taken off today's count for that)
     if (w <= 28) { const g = c[`${k}${w}d`]; return cell(g, now != null && g != null ? (h && snapBefore(h, c, w)?.[idx]) ?? now - g : null, w); }
-    if (h === undefined) return '<td><span class="gv na">…</span><span class="gs">loading</span></td>';
     if (!h || now == null) return cell(null);
     const b = snapNear(h, c.channelId, nowT - w * 864e5, w >= 365 ? 10 : 5);
     if (!b || b.v[idx] == null || c[k + 'ResetDay'] > isoDay(b.t)) return cell(null);
     return cell(now - b.v[idx] + (idx === 1 ? viewFixes(h.fixes[c.channelId], b.t, nowT) : 0), b.v[idx], Math.max(1, Math.round((nowT - b.t) / 864e5)));
-  }).join('')}</tr>`;
-  return `<table><thead><tr><th scope="col"><span class="sr-only">Gained in</span></th><th scope="col">7 days</th><th scope="col">28 days</th><th scope="col">90 days</th><th scope="col">1 year</th></tr></thead><tbody>
-    ${row('<span class="m-hide">Subscribers</span><span class="m-show">Subs</span>', c.subscribers, 'subGrowth', 0)}${row('Views', c.totalViews, 'viewGrowth', 1)}</tbody></table>`;
+  })];
+  const rows = [row('<span class="m-hide">Subscribers</span><span class="m-show">Subs</span>', c.subscribers, 'subGrowth', 0), row('Views', c.totalViews, 'viewGrowth', 1)];
+  // only the periods there's a number for; none yet: no table
+  const cols = [1, 2, 3, 4].filter((i) => rows.some((r) => r[i] !== none));
+  return cols.length ? `<table><thead><tr><th scope="col"><span class="sr-only">Gained in</span></th>${cols.map((i) => `<th scope="col">${['7 days', '28 days', '90 days', '1 year'][i - 1]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td>${r[0]}</td>${cols.map((i) => r[i]).join('')}</tr>`).join('')}</tbody></table>` : '';
 }
 // [day, rank] for one creator, for each day they were measured.
 // The nightly job counts these for the creators' own files; only the full history files need counting here.
@@ -236,7 +241,7 @@ function rankLineHtml(c, h) {
   const moved = first[1] - now;
   return !moved && best[1] >= now
     ? `Rank <b>#${now}</b>, unchanged since ${fmtDay(first[0])}`
-    : `Rank <b>#${now}</b> now · <b>#${first[1]}</b> on ${fmtDay(first[0])}${moved ? ` <span class="rk-d ${moved > 0 ? 'up' : 'down'}" style="display:inline">${moved > 0 ? '▲' : '▼'}${Math.abs(moved)}</span>` : ''}${best[1] < now ? ` · best <b>#${best[1]}</b> on ${fmtDay(best[0])}` : ''}`;
+    : `Rank <b>#${now}</b> now · <b>#${first[1]}</b> on ${fmtDay(first[0])}${moved ? ` <span class="rk-d ${moved > 0 ? 'up' : 'down'}" style="display:inline">${moved > 0 ? '▲' : '▼'}${Math.abs(moved)}</span>` : ''}${best[1] < now && best[1] < first[1] ? ` · best <b>#${best[1]}</b> on ${fmtDay(best[0])}` : ''}`;
 }
 // Downloads the creator's file and fills in the rest of the window. Also what "Try again" does after a failed download.
 async function fillProfile(c) {
@@ -261,10 +266,9 @@ function drawCreatorFile(c) {
     prof === undefined ? crHold('Joined YouTube Jan 2020') : prof?.createdAt ? `<span>Joined YouTube <b>${fmtDate(prof.createdAt, false)}</b></span>` : '',
     since ? `<span>Tracked since <b>${fmtDay(since)}</b></span>` : loading ? crHold('Tracked since Nov 26') : '',
   ].join(''));
-  const tracked = since || (loading ? dayMs(CONFIG.historyStart) : null);
-  $('#cr-growth-note').textContent = hist?.failed ? "Couldn't load the history, so longer periods are missing. Try again under the graph."
-    : tracked && Date.now() - tracked < 365 * 864e5 ? '90 days and 1 year fill in as the history builds up' : '';
-  crPut('#cr-growth', growthTableHtml(c, h));
+  $('#cr-growth-note').textContent = hist?.failed ? "Couldn't load the history, so longer periods are missing. Try again under the graph." : '';
+  const table = growthTableHtml(c, h);
+  crPut('#cr-growth', table); if ($('#cr-growth-h')) $('#cr-growth-h').hidden = !table;
   crPut('#cr-rankline', loading ? crHold(`Rank #${c._rank ?? 1} now · #${c._rank ?? 1} on Nov 26 ▲1`) : h ? rankLineHtml(c, h) : '');
   renderCreatorChart();
   renderCreatorVideos();
@@ -289,7 +293,7 @@ function renderCreatorVideos() {
   segOn('#cr-vtab', 'v', cr.vtab);
   const draw = (html) => { if (box._html !== html) { box._html = html; box.innerHTML = html; } };
   if (prof === undefined) {     // empty rows of the same size; the list already knows how many recent uploads there are
-    const n = Math.min(cr.vtab === 'top' ? 5 : 6, c.medianOf ?? 1);
+    const n = Math.min(6, c.medianOf ?? 1);
     draw('<span class="sr-only">Loading videos…</span>' + (n ? `<div class="up-row" aria-hidden="true"><span class="up-thumb"></span><div class="up-info">${crHold('<span class="up-title">Loading</span><span class="vid-meta">yesterday</span>')}</div><div class="up-views">${crHold('100K<small>views</small>')}</div></div>`.repeat(n) + `<div class="foot-note">${crHold('Their newest uploads')}</div>` : `<div class="empty-note">${crHold('No uploads')}</div>`));
     return;
   }
@@ -303,7 +307,7 @@ function renderCreatorVideos() {
     draw(`<div class="empty-note">${!prof ? 'Recent videos show up here after the next nightly update.' : c.lastUploadAt ? `No recent videos. Their last upload was ${timeAgo(c.lastUploadAt)}.` : 'No uploads in the last 6 months.'}</div>`);
     return;
   }
-  const list = cr.vtab === 'top' ? [...vids].sort((a, b) => b.views - a.views).slice(0, 5) : vids.slice(0, 6);
+  const list = cr.vtab === 'top' ? [...vids].sort((a, b) => b.views - a.views).slice(0, 6) : vids.slice(0, 6);
   draw(list.map((v) => `<div class="up-row">
       <a class="up-thumb" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${thumbHtml(v.id)}${v.dur ? `<i>${fmtDur(v.dur)}</i>` : ''}</a>
       <div class="up-info"><a class="up-title" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">${esc(v.t)}</a>
@@ -317,6 +321,8 @@ function renderCreatorChart() {
   // the lines above and below the graph (the key keeps its place when there's nothing to explain)
   const around = (sum, key, peak) => { $('#cr-sum').innerHTML = sum; $('#cr-key').innerHTML = key || crHold('averaged'); $('#cr-peak').innerHTML = peak; };
   segOn('#cr-metric', 'm', cr.metric);
+  // fewer than three nights: no graph can be drawn, whichever button is pressed
+  $('#dlg-creator .chart-box').classList.toggle('young', !!h && !h.failed && seriesFor(h, c, 'all').length < 3);
   if (h && !h.failed) updateRangeButtons('#cr-range', h, cr.range, (r) => { cr.range = r; });
   segOn('#cr-range', 'r', cr.range);
   if (!c.channelId) { chartMessage(box, '<div class="chart-msg">The graph appears after this creator\'s first nightly update.</div>'); around('', '', ''); return; }
@@ -352,7 +358,7 @@ function renderCreatorChart() {
   const g = periodGain(h, c, i, cr.range), avg = g ? g.gain / g.days : 0;
   const message = noChangeHtml(h, [c], i, cr.range), sum = periodSummaryHtml(h, c, i, cr.range), note = i === 1 && pts.length > 1 && roundedNote([c]);
   drawChart(box, [{ name: c.name, color: 'var(--accent)', pts }], fmtN, false, { zero: true, area: true, unit, peak: best, label, message });
-  around(message ? crHold(sum) : sum, chartKeyHtml(box._kinds), message ? '' : best
+  around(message ? crHold(sum) : sum, chartKeyHtml(box._kinds), message || pts.length < 2 ? '' : best
     ? `<i></i>Best day: <b>${fmtDay(best[0])}</b>, ${fmtG(best[1])} ${unit}${avg > 0 && best[1] > avg * 3 ? ` · ${Math.round(best[1] / avg)}× a typical day` : ''}`
     : note ? `${note}, so the graph moves in jumps.` : '');
 }
@@ -447,10 +453,20 @@ function renderCompare(push = true) {
   }).join('')}</tbody></table>` : '');
   renderCompareChart();
 }
+// Nobody picked yet: three pairs of longform creators and three of Shorts creators next to each other in size (and first your own two biggest favourites)
+const compareStartHtml = perList(() => {
+  const active = state.creators.filter((c) => c.uploading === 'yes' && c.channelId && c.subscribers && !isGone(c)).sort((a, b) => b.subscribers - a.subscribers);
+  const pairs = ['regular', 'shorts'].flatMap((type) => { const l = active.filter((c) => c.type === type).slice(0, 6); return [0, 2, 4].filter((i) => l[i + 1]).map((i) => [l[i], l[i + 1]]); });
+  const favs = active.filter(isFav).slice(0, 2); if (favs.length === 2) pairs.unshift(favs);
+  return pairs.length ? `<p>Search for creators above, or start with one of these:</p><div>${pairs.map(([a, b]) => `<a href="#compare=${esc(a.channelId)},${esc(b.channelId)}"><span class="cmp-two">${avatarHtml(a)}${avatarHtml(b)}</span><span><b>${esc(a.name)}</b> vs <b>${esc(b.name)}</b><small>${fmtSubs(a.subscribers)} and ${fmtSubs(b.subscribers)} subscribers</small></span></a>`).join('')}</div>` : '';
+});
 async function renderCompareChart() {
   const box = $('#cmp-chart'), keys = () => cmp.list.map(creatorKey).join(), asked = keys();
   segOn('#cmp-metric', 'm', cmp.metric); segOn('#cmp-range', 'r', cmp.range);
   const key = (html) => { $('#cmp-key').innerHTML = html || crHold('averaged'); };
+  const start = !cmp.list.length && !cmp.missing.length && state.creators.length ? compareStartHtml() : '';
+  const pairs = $('#cmp-start');
+  if (pairs) { pairs.hidden = !start; $('#pg-compare .chart-box').hidden = !!start; if (start) { setHtml(pairs, start); return; } }
   if (!cmp.list.length) {
     chartMessage(box, cmp.missing.length && state.source !== 'none' ? CHART_LOADING : `<div class="chart-msg">${state.source === 'none' ? "Not available: the creator list didn't load." : 'Pick two or more creators to compare.'}</div>`);
     $('#cmp-key').innerHTML = ''; return;
@@ -501,6 +517,11 @@ function syncSuggest() {
 for (const [k, v] of Object.entries({ role: 'combobox', 'aria-autocomplete': 'list', 'aria-controls': 'cmp-sugg', 'aria-expanded': 'false' })) $('#cmp-input').setAttribute(k, v);
 $('#cmp-sugg').setAttribute('role', 'listbox'); $('#cmp-sugg').setAttribute('aria-label', 'Creators');
 $('#cmp-input').addEventListener('keydown', () => setTimeout(syncSuggest));
+// a ready-made pair: like picking the two in the search box, so without a step for the Back button (a new tab still works)
+$('#cmp-start')?.addEventListener('click', (e) => {
+  const a = e.target.closest('a'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault(); openCompare(readHash(a.hash).keys);
+});
 $('#pg-compare').addEventListener('click', () => setTimeout(syncSuggest));
 // moving on with Tab closes the list
 $('.cmp-search').addEventListener('focusout', (e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) { $('#cmp-sugg').classList.remove('open'); syncSuggest(); } });

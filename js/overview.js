@@ -72,7 +72,7 @@ function addedCount(days, list = false) {
 }
 
 /* ═══════════════ STATS & RANKINGS WINDOW ═══════════════ */
-const rk = { win: 1, list: 'gains', kind: 'subs' };
+const rk = { win: 1, list: 'gains', kind: 'views' };
 const RK_TOP = 100;  // how many creators each ranking lists
 const RK_LISTS = ['gains', 'pct', 'small', 'declines', 'uploads', 'new'];
 // opts from the link (#rankings?l=pct&k=views&w=7); anything missing keeps its current value
@@ -81,8 +81,10 @@ function openRankings(opts = {}) {
   rk.win = [1, 7, 28].includes(w) ? w : state.view === 'rankings' ? rk.win : winKey();
   if (RK_LISTS.includes(opts.l)) rk.list = opts.l;
   if (opts.k === 'subs' || opts.k === 'views') rk.kind = opts.k;
+  const fromLink = opts.l && state.view !== 'rankings' && !history.state;   // a tap on “View all” (not Back or Forward: those come with a state)
   showView('rankings');
   renderRankings();
+  if (fromLink && compact.matches) scrollBy(0, $('#rk-tabs').getBoundingClientRect().top - $('#tabs').offsetHeight - 12);
   if (highlightsError) loadHighlights();   // the comparison with the period before couldn't be downloaded: try once more
 }
 const rankingsHash = () => `rankings?l=${rk.list}&k=${rk.kind}&w=${rk.win}`;

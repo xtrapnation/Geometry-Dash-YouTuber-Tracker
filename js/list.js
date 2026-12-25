@@ -88,6 +88,7 @@ function syncRangeUI() {
 }
 
 function clearFilters() {
+  const pressed = document.activeElement?.closest('#clear-btn, [data-clear]');
   state.q = ''; state.type = '';
   state.range.subs = null; state.range.views = null;
   syncRangeUI();
@@ -97,6 +98,7 @@ function clearFilters() {
   updateMselLabel('msel-upload'); updateMselLabel('msel-lang');
   syncUrl();
   render();
+  if (pressed && matchMedia('(hover: hover)').matches) $('#search').focus();      // the button that was pressed is gone
 }
 // The view (search, filters, sort, period) lives in the address bar, so a copied link opens the same list.
 // Defaults are left out to keep links short. Favourites stay out: they're saved per browser.
@@ -204,6 +206,7 @@ function renderSharePop() {
 const PLAIN_LETTERS = { ı: 'i', ø: 'o', đ: 'd', ł: 'l', æ: 'ae', œ: 'oe', ß: 'ss' };
 const plainText = (s) => (/^[\x00-\x7f]*$/.test(s) ? s.toLowerCase()
   : s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[ıøđłæœß]/g, (x) => PLAIN_LETTERS[x]));
+const bareText = (s) => plainText(s).replace(/[^\p{L}\p{N}]+/gu, '');
 // c.handle: their @handle now, when it isn't the one in their link any more (from the nightly job)
 const handleNow = (c) => (c.handle ? '@' + c.handle.replace(/^@/, '') : '');
 // What a creator can be found by. Worked out the first time someone searches, and again if the owner changes the name or link.
@@ -215,6 +218,7 @@ function searchText(c) {
     from: Math.max(0, name.search(/[^\s\u200b-\u200f\ufeff]/)),   // where the name really starts (some begin with a space or an invisible character)
     other: [...new Set([plainText(name), handle, plainText(handle), now, plainText(now)])].join('\n'),
     keys: [chKey(c.url), c.channelId, now].map((k) => (k || '').toLowerCase()),      // for a pasted link
+    bare: [...new Set([name, handle, now, ...name.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3)].map(bareText))].filter(Boolean),            // for typing mistakes (see nearly)
   });
 }
 // How well a creator fits the search text q (trimmed, lower case). 3 = the name starts with it, 2 = the name has it in it,
@@ -226,6 +230,29 @@ function searchRank(c, q) {
   if (lastKey) return f.keys.includes(lastKey) ? 3 : 0;
   if (at >= 0) return at <= f.from ? 3 : 2;
   return f.other.includes(q) || f.other.includes(lastPlainQ) ? 1 : 0;
+}
+// Letters to change, add, leave out or swap to get from a to b; 9 when it's more than max
+function lettersApart(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return 9;
+  let two = [], one = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i]; let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      let v = Math.min(one[j] + 1, row[j - 1] + 1, one[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, two[j - 2] + 1);
+      row.push(v); if (v < low) low = v;
+    }
+    if (low > max) return 9;
+    two = one; one = row;
+  }
+  return one[b.length];
+}
+// Nobody fits the search q: creators whose name or @handle is nearly that (typing mistakes), the closest first, then the biggest
+function nearly(q) {
+  const t = bareText(q), max = t.length < 7 ? 1 : 2;
+  if (t.length < 4 || chKey(q)) return [];
+  return state.creators.map((c) => ({ c, d: Math.min(...searchText(c).bare.map((b) => lettersApart(t, b, max))) })).filter((x) => x.d <= max)
+    .sort((a, b) => a.d - b.d || (b.c.subscribers || 0) - (a.c.subscribers || 0)).map((x) => x.c);
 }
 // The @handle that fits the search: the one in their link, or else the one they have now
 function foundHandle(c, q) {
@@ -563,19 +590,39 @@ function toggleCompact() {
 applyCompact();
 
 // The box under the table: no matches, no favourites yet, or the list couldn't load at all.
+// Favourites with fewer than 5 in it: the biggest active creators, to star with one click
+function renderFavStart() {
+  const box = $('#fav-start'); if (!box) return;      // (an older copy of the page)
+  box.hidden = !state.favOnly || filtersActive() || currentRows.length >= 5;
+  if (box.hidden) return;
+  const big = state.creators.filter((c) => c.uploading === 'yes' && !isGone(c) && !isFav(c)).sort((a, b) => a._rank - b._rank);
+  const list = ['regular', 'shorts'].flatMap((t) => big.filter((c) => c.type === t).slice(0, 6)).sort((a, b) => a._rank - b._rank);
+  setHtml(box, `<h3>Add a creator</h3><div>${list.map((c) => `<button type="button" data-star="${esc(creatorKey(c))}" aria-label="Add ${esc(c.name)} to favourites">${avatarHtml(c)}<span><b>${esc(c.name)}</b><small>${fmtSubs(c.subscribers)} subscribers</small></span><i aria-hidden="true">☆</i></button>`).join('')}</div>`);
+}
+$('#fav-start')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-star]'), c = b && findCreator(b.dataset.star); if (!c) return;
+  const at = $$('#fav-start button').indexOf(b);
+  toggleFav(c); $$('#fav-start button')[at]?.focus({ preventScroll: true });
+});
 function emptyText() {
   const failed = state.source === 'none', fav = state.favOnly && (!state.favs.size || !filtersActive());
   $('#empty-h').textContent = failed ? "Couldn't load the creator list" : fav ? 'No favourites yet' : state.favOnly ? 'None of your favourites match' : 'No creators match';
   $('#empty-p').textContent = failed ? `${loadErrorText(state.loadError)} Check your connection, then try again.`
-    : fav ? 'Open a creator and press ☆ to add them here. Favourites are saved in this browser.' : 'Try a different search or clear the filters.';
+    : fav ? 'Press ☆ next to a creator to keep them here with their latest numbers. Favourites are saved in this browser.' : 'Try a different search or clear the filters.';
   $('#retry-load').hidden = !failed;
   $('#empty [data-clear]').hidden = failed || fav;
   $('#empty .empty-suggest').hidden = failed || state.favOnly;
+  // the ones the filters hide, or else the ones with nearly that name
+  const q = failed || state.favOnly ? '' : state.q.trim().toLowerCase(), hidden = q ? state.creators.filter((c) => searchRank(c, q)).sort((a, b) => (b.subscribers || 0) - (a.subscribers || 0)) : [], some = (hidden.length || !q ? hidden : nearly(q)).slice(0, 3);
+  const near = $('#empty-near') || {}; near.hidden = !some.length;
+  setHtml(near, some.length ? `<span>${hidden.length ? 'Hidden by your filters:' : 'Did you mean:'}</span> ${some.map((c) => `<button type="button" class="btn" data-near="${esc(c.name)}">${esc(c.name)}</button>`).join(' ')}` : '');
 }
 // Show the list as it's searched, filtered and sorted now
 function render() {
   syncActiveCard();
   $('#clear-btn').classList.toggle('show', filtersActive());
+  const on = [state.type, state.filters.upload.size, langsOn().length, state.range.subs || state.range.views].filter(Boolean).length;
+  const more = $('#filters-btn'); if (more) { more.textContent = on ? `Filters (${on})` : 'Filters'; more.classList.toggle('on', on > 0); }
   // Still loading, or nothing could be loaded: leave the placeholder rows (or the nightly top 100) in place. Search,
   // filters and sort are already saved in state and get applied as soon as the data arrives.
   if (!state.source || (state.source === 'none' && !state.creators.length)) {
@@ -603,6 +650,7 @@ function render() {
   const n = currentRows.length, total = state.creators.length;
   $('#empty').classList.toggle('show', !n);
   if (!n) emptyText();
+  renderFavStart();
   setHtml($('#count'), !total ? '' : n === total ? `<b>${total.toLocaleString()}</b> creators` : `<b>${n.toLocaleString()}</b> of ${total.toLocaleString()}`);
   $('.rng-count').textContent = total ? `${n.toLocaleString()} creator${n === 1 ? ' matches' : 's match'}` : '';
   syncUrlSoon();
