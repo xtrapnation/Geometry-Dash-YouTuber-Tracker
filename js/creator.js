@@ -544,6 +544,8 @@ function showView(v) {
   // Favourites is the creator list showing only your starred creators
   const fav = v === 'favourites';
   if (state.favOnly !== fav) { state.favOnly = fav; renderCounts(); render(); }
+  if (fav) renderFavNews(); else favLook = null;
+  if (fav || prev === 'favourites') updateFavBtn();
   showNoList();
   if (v !== prev) {
     scrollTo(0, 0);

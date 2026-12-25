@@ -146,6 +146,7 @@ function afterDataChange() {
   renderLangFilter();
   renderPeriodNote();
   render();
+  if (state.favOnly) renderFavNews();
   if (state.view === 'milestones') renderMilestones();
   else if (state.view === 'rankings') renderRankings();
   else if (state.view === 'uploads') renderUploads();

@@ -368,16 +368,18 @@ function toggleFav(c) {
 }
 // Use these favourites from now on, and change the stars of the creators for whom that makes a difference
 function setFavs(next) {
-  const was = state.favs; state.favs = next;
+  const was = state.favs, night = favNight(), seen = favSeen(), news = favsWithNews().length; state.favs = next;
+  // what somebody uploaded before they got their star isn't news
+  if (night > seen.at && !news && [...next].some((k) => !was.has(k))) saveFavSeen({ at: night, before: seen.at });
   for (const c of state.creators) {
     if (was.has(creatorKey(c)) === isFav(c)) continue;
     swapButton(rowEls.get(c.id)?.querySelector('.fav'), favBtn(c));
     if (cr.c === c && $('#dlg-creator').open) swapButton($('#cr-fav'), crFavBtn(c));
   }
   updateFavBtn();
-  if (state.favOnly) render();
+  if (state.favOnly) { render(); renderFavNews(); }
 }
-addEventListener('storage', (e) => { if (e.key === 'gd-favs') setFavs(savedFavs()); });   // changed in another tab
+addEventListener('storage', (e) => { if (e.key === 'gd-favs') setFavs(savedFavs()); else if (e.key === 'gd-favs-seen') updateFavBtn(); });   // changed in another tab
 // Replace a button with its new version; if it was picked with the keyboard, the new one is too
 function swapButton(b, html) {
   if (!b) return;
@@ -390,7 +392,97 @@ function swapButton(b, html) {
 // The number on the Favourites tab: the ones that are (still) on the list
 function updateFavBtn() {
   const n = state.creators.length ? state.creators.filter(isFav).length : state.favs.size;
-  $('#fav-n').textContent = n ? n : '';
+  const news = favsWithNews(), about = `New videos from ${news.length === 1 ? '1 favourite' : news.length + ' favourites'} since you last looked`;
+  setHtml($('#fav-n'), !n ? '' : n + (news.length ? `<i class="fav-dot" title="${about}"></i><span class="sr-only">. ${about}</span>` : ''));
+  favIntro(news);
+}
+
+// ── What's new from the favourites ──
+// gd-favs-seen: { at, before } = the night (the time of the newest numbers) the visitor last looked at the Favourites tab
+// for, and the one they had looked at before that. Only these two times are kept.
+let favSeenHere = {};                   // the same, where nothing can be saved
+const favNight = () => state.statsAt || Date.parse(state.updatedAt) || 0;
+function favSeen() {
+  let x = null; try { x = JSON.parse(localStorage.getItem('gd-favs-seen')); } catch (e) {}
+  if (!(x?.at >= favSeenHere.at)) x = favSeenHere.at ? favSeenHere : x || {};      // (saving can fail with an older one still there: the later look counts)
+  const ok = (t) => (Number.isFinite(t) && t > 0 && t <= Math.max(Date.now(), favNight()) ? t : 0);      // (a time that's still to come is no use)
+  return { at: ok(x.at), before: ok(x.before) };
+}
+function saveFavSeen(x) { favSeenHere = x; try { localStorage.setItem('gd-favs-seen', JSON.stringify(x)); } catch (e) {} }
+// The favourites who uploaded since the visitor last looked, the newest upload first. The first time nobody did.
+function favsWithNews() {
+  const night = favNight(); if (!night || !state.favs.size || !state.creators.length || state.view === 'favourites') return [];
+  const { at } = favSeen(); if (!at) { saveFavSeen({ at: night }); return []; }
+  return state.creators.filter((c) => isFav(c) && !isGone(c) && c.lastUploadAt > at).sort((a, b) => b.lastUploadAt - a.lastUploadAt);
+}
+// The sentence above the list makes room for the news. It stays there unseen, so the page doesn't move.
+function favIntro(news) {
+  const el = $('#intro-text'); if (!el) return;       // (an older copy of the page)
+  let was = $('.intro-was', el);
+  if (!news.length) { if (was) { el.replaceChildren(...was.childNodes); el.classList.remove('news'); } return; }
+  if (!was) { was = document.createElement('span'); was.className = 'intro-was'; was.append(...el.childNodes); el.append(was, document.createElement('span')); el.classList.add('news'); }
+  const name = (c, max) => { const l = [...c.name.trim()]; return esc(l.length > max ? l.slice(0, max - 1).join('').trim() + '…' : l.join('')); }, n = news.length;
+  setHtml(el.lastChild, `<a href="#favourites">${n === 2 ? `${name(news[0], 24)} and ${name(news[1], 24)}` : name(news[0], 32) + (n > 2 ? ` and ${n - 1} more of your favourites` : '')} uploaded since you last looked.</a>`);
+}
+// The tab itself: videos of the last 7 days and milestones. The videos are in the creators' own small files, which are
+// only downloaded here.
+let favNewsNo = 0, favLook = null;       // favLook: what was new before this look. It stays the same until another tab is opened, also when a newer list comes in
+async function renderFavNews() {
+  const box = $('#fav-news'), no = ++favNewsNo; if (!box) return;
+  const night = favNight(), favs = state.creators.filter(isFav);
+  box.hidden = !favs.length || !night; if (box.hidden) return;
+  const seen = favSeen(); favLook ??= night > seen.at ? seen.at : seen.before;
+  saveFavSeen({ at: Math.max(night, seen.at), before: favLook });
+  const before = favLook, from = night - 7 * 864e5, here = () => no === favNewsNo && state.view === 'favourites';
+  const who = favs.filter((c) => !isGone(c) && profileId(c) && c.lastUploadAt >= from).sort((a, b) => b.lastUploadAt - a.lastUploadAt).slice(0, 30);
+  const miles = () => {
+    const at = new Map(favs.filter((c) => !isGone(c)).map((c) => [c.channelId, c])), l = [];
+    for (const [id, m, day] of [...msFile?.events || []].sort((a, b) => dayMs(b[2]) - dayMs(a[2]) || b[1] - a[1])) if (at.has(id) && dayMs(day) >= from) { l.push([at.get(id), m, day]); at.delete(id); }
+    setHtml($('#fav-mile'), (who.length ? '<span>Last 7 days</span>' : '') + l.slice(0, 4).map(([c, m, day]) => `<a class="fav-chip" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}"><b>${esc(c.name)}</b> passed ${fmtN(m)} subscribers · ${dayText(day)}</a>`).join(''));
+  };
+  miles(); loadMilestones().then(() => { if (here()) miles(); });
+  if (!who.length) { putFavVids(`<p>${favs.length === 1 ? "Your favourite hasn't" : `None of your ${favs.length.toLocaleString()} favourites have`} uploaded in the last 7 days.</p>`); return; }
+  // Everything at once when it comes quickly. Otherwise what's there after a moment, and the rest behind it as it comes
+  const files = who.map(profileNow), shown = [], draw = () => { if (here() && files.some((x) => x !== undefined)) putFavVids(favVidsHtml(who, files, before, from, shown)); };
+  if (!files.includes(undefined)) { draw(); return; }
+  const cards = !!$('#fav-vids a'); let late = false;
+  if (!cards) putFavVids(favVidsHtml(who, null));
+  const all = Promise.all(who.map((c, k) => loadProfile(c).then((x) => { files[k] = x; if (late) draw(); })));
+  await Promise.race([all, sleep(cards ? 400 : 2500)]);
+  late = true; draw();
+}
+// Puts the cards on the page. The ones that are the same stay as they are, and so does how far the strip was slid
+function putFavVids(html) {
+  const el = $('#fav-vids'); if (el._html === html) return;
+  el._html = html;
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  const strip = $('.fav-strip:not([aria-hidden])', el), next = $('.fav-strip:not([aria-hidden])', tpl.content);
+  for (const x of next ? next.children : []) x._html = x.outerHTML;
+  if (!strip || !next) { el.replaceChildren(tpl.content); return; }
+  const had = [...strip.children].findIndex((x) => x.contains(document.activeElement)), n = next.children.length;
+  [...next.children].forEach((x, i) => { const was = strip.children[i]; if (!was) strip.append(x); else if (was._html !== x._html) was.replaceWith(x); });
+  while (strip.children.length > n) strip.lastChild.remove();
+  if (had >= 0 && document.activeElement === document.body) focusFavVid(had);
+}
+// Up to 12 cards, newest first. Nobody gets a third one before everybody had two. files: undefined = still on its way,
+// those get an empty card at the end. shown: the videos that are on the page already, which keep their place.
+function favVidsHtml(who, files, before, from, shown = []) {
+  const card = (thumb, title, meta, ch, wait = '') => `<div class="fav-vid"${wait}>${thumb}<div class="fav-vt">${title}</div><div class="vid-meta">${meta}</div>${ch}</div>`;
+  const empty = (n) => card('<span class="up-thumb"></span>', '', '&nbsp;', '<span class="up-ch">&nbsp;</span>', ' aria-hidden="true"').repeat(n);
+  if (!files) return `<span class="sr-only">Loading videos…</span><div class="fav-strip" aria-hidden="true">${empty(Math.min(12, who.length))}</div>`;     // empty cards of the same size
+  const wait = Math.min(6, files.filter((p) => p === undefined).length);
+  const all = files.flatMap((p, k) => (p?.videos || []).filter((v) => v[2] >= from).sort((a, b) => b[2] - a[2]).map(([id, t, at, views, dur], i) => ({ c: who[k], id, t, at, views, dur, i })));
+  if (!all.length && !wait) return files.some((p) => p?.error) ? '<p>Couldn\'t load their videos. <button type="button" class="link-btn" data-fav-retry>Try again</button></p>' : '<p>Their newest videos show up here after the next nightly update.</p>';
+  const newest = (a, b) => b.at - a.at, old = shown.map((id) => all.find((v) => v.id === id)).filter(Boolean), rest = all.filter((v) => !old.includes(v));
+  const some = [...old, ...[...rest.filter((v) => v.i < 2).sort(newest), ...rest.filter((v) => v.i > 1).sort(newest)].slice(0, Math.max(0, 12 - wait - old.length)).sort(newest)];
+  shown.splice(0, shown.length, ...some.map((v) => v.id));
+  return `<div class="fav-strip">${some.map((v) => {
+    const url = `https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}`;
+    return card(`<a class="up-thumb" href="${esc(url)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${thumbHtml(v.id)}${v.dur ? `<i>${fmtDur(v.dur)}</i>` : ''}</a>`,
+      `<a class="up-title" href="${esc(url)}" target="_blank" rel="noopener">${esc(v.t)}</a>`,
+      `${before && v.at > before ? '<b class="fav-new">New</b> ' : ''}${timeAgo(v.at)} · ${fmtN(v.views)} view${v.views === 1 ? '' : 's'}`,
+      `<a class="up-ch" href="${esc(creatorHref(v.c))}" data-creator="${esc(creatorKey(v.c))}">${avatarHtml(v.c)}<span>${esc(v.c.name)}</span></a>`);
+  }).join('')}${empty(wait)}</div>`;
 }
 const crFavBtn = (c) => `<button class="btn${isFav(c) ? ' fav-on' : ''}" type="button" data-cr="fav" id="cr-fav">${isFav(c) ? '★ Favourite' : '☆ <span class="m-hide">Add to favourites</span><span class="m-show">Favourite</span>'}</button>`;
 function rowHtml(c) {
@@ -606,6 +698,15 @@ $('#fav-start')?.addEventListener('click', (e) => {
   const at = $$('#fav-start button').indexOf(b);
   toggleFav(c); $$('#fav-start button')[at]?.focus({ preventScroll: true });
 });
+$('#fav-news')?.addEventListener('click', (e) => { if (e.target.closest('[data-fav-retry]')) { putFavVids(''); $('#fav-news-h').focus({ preventScroll: true }); renderFavNews(); } });
+// Closing a creator who isn't a favourite any more: the card they were opened from is gone, so the keyboard goes on next to it
+let favFrom = 0;
+$('#fav-news')?.addEventListener('click', (e) => { const v = e.target.closest('.fav-vid'); favFrom = v ? [...v.parentNode.children].indexOf(v) : 0; });
+$('#dlg-creator').addEventListener('close', (e) => { const d = e.currentTarget, at = document.activeElement; if (!d.open && state.view === 'favourites' && (at === document.body || d.contains(at))) focusFavVid(favFrom); });      // (at first the focus can still be in the closed window)
+function focusFavVid(at) {
+  const all = $$('#fav-vids .fav-vid .up-ch[href]');
+  ($('#fav-news').hidden ? $('#tabs a.on') : all[Math.min(at, all.length - 1)] || $('#fav-news-h'))?.focus({ preventScroll: true });
+}
 function emptyText() {
   const failed = state.source === 'none', fav = state.favOnly && (!state.favs.size || !filtersActive());
   $('#empty-h').textContent = failed ? "Couldn't load the creator list" : fav ? 'No favourites yet' : state.favOnly ? 'None of your favourites match' : 'No creators match';

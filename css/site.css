@@ -249,6 +249,11 @@ body.is-admin .public-only { display: none !important; }
 .tabs a:focus-visible { outline-offset: -3px; }
 .tabs .fav-n { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 99px; display: inline-grid; place-items: center; background: color-mix(in srgb, var(--gold) 16%, transparent); font-size: 11px; font-weight: 800; color: var(--gold-text); }
 .tabs .fav-n:empty { display: none; }
+/* a favourite uploaded since the last look at the tab */
+.tabs .fav-n { position: relative; }
+.fav-dot { position: absolute; inset: 0; }
+.fav-dot::after { content: ''; position: absolute; right: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+@media (forced-colors: active) { .fav-dot::after { background: Highlight; } }
 @media (max-width: 860px) { .tabs-in { padding: 0 4px; } }
 @media (max-width: 560px) {
   .tabs-in { padding: 0 6px; height: 46px; gap: 0; }
@@ -357,6 +362,11 @@ body[data-view="favourites"] .foot { grid-row: 3; }
 /* the sentence above the list */
 .list-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 32px; font-size: 13px; line-height: 1.7; color: var(--text-2); }
 .list-intro p a { padding: 4px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+/* news from the favourites instead of the sentence, which keeps its place unseen */
+#intro-text.news { display: inline-grid; }
+@media (max-width: 860px) { #intro-text { display: block; } #intro-text.news { display: grid; } }      /* (the same height with either text) */
+#intro-text.news > * { grid-area: 1 / 1; align-self: end; overflow-wrap: anywhere; }
+.intro-was { visibility: hidden; }
 
 /* ═══════════════ OVERVIEW: stat cards and top movers ═══════════════ */
 .overview { display: flex; flex-direction: column; gap: 16px; margin: 28px 0 24px; }
@@ -591,7 +601,7 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
   .toolbar, .toolbar > .wrap { display: contents; }
   .search { order: -1; flex: none; margin: 14px 16px 0; }
   .tb-right { padding: 0 16px; }
-  body:has(#search:not(:placeholder-shown)) :is(.overview, .list-intro) { display: none; }
+  body:has(#search:not(:placeholder-shown)) :is(.overview, .list-intro, #fav-news) { display: none; }
   .search input { height: 44px; font-size: 16px; }              /* 16px stops iPhones zooming in on focus */
   /* search on its own line, then every filter in one sideways-scrolling row */
   .filters {
@@ -818,6 +828,37 @@ button.kpi.on { border-color: color-mix(in srgb, var(--green) 60%, transparent);
 #empty-near { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 18px; }
 #empty-near .btn { margin: 0; max-width: 100%; }
 .empty-suggest a { color: var(--accent); }
+/* favourites: their newest videos and milestones, above the list */
+body:not([data-view="favourites"]) #fav-news { display: none; }
+#fav-news { position: relative; margin-top: 24px; margin-bottom: 14px; }
+#fav-news h2 { font-size: 17px; font-weight: 800; line-height: 1.45; }
+#fav-news > .ytb { position: absolute; right: 24px; top: -10px; }
+.fav-mile { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 4px -24px 8px; padding: 0 24px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+.fav-mile:empty:has(+ .fav-vids > p) { display: none; }
+.fav-chip { padding: 5px 12px; border: 1px solid var(--line-2); border-radius: 99px; background: var(--surface); color: var(--text-2); text-decoration: none; }
+.fav-chip:hover { background: var(--hover); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); }
+.fav-chip b { color: var(--text); }
+.fav-vids { min-height: 26px; }
+.fav-vids:empty { min-height: 240px; }
+.fav-vids p { font-size: 13.5px; color: var(--text-2); }
+.fav-strip { display: grid; grid-auto-flow: column; grid-auto-columns: 224px; justify-content: start; gap: 14px; margin: 0 -24px; padding: 2px 24px 12px; overflow-x: auto; scroll-padding: 0 24px; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; overscroll-behavior-x: contain; }
+.fav-vid { min-width: 0; }
+.fav-vid .up-thumb { border-radius: 11px; }
+.fav-vt { height: 36px; margin-top: 8px; }
+.fav-vid .up-title { overflow-wrap: anywhere; }
+.fav-vid .vid-meta { height: 18px; white-space: nowrap; }
+.fav-vid .up-ch { margin-top: 3px; height: 24px; }
+.fav-vid .up-ch > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fav-new { padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 11px; }
+@media (max-width: 860px) {
+  #fav-news { margin-top: 18px; margin-bottom: 4px; }
+  #fav-news > .ytb { position: static; }
+  .fav-mile { margin: 2px -16px 6px; padding: 0 16px; min-height: 44px; }
+  .fav-chip { padding: 12px 14px; }
+  .fav-strip { grid-auto-columns: 210px; margin: 0 -16px; padding: 2px 16px 4px; scroll-padding: 0 16px; scrollbar-width: none; }
+  .fav-vid .up-ch { height: 44px; margin-top: 0; }
+  .fav-vids:empty { min-height: 234px; }
+}
 /* favourites: creators to add with one click */
 .fav-start { padding: 18px 20px 22px; border-top: 1px solid var(--line); }
 @media (max-width: 860px) { .fav-start { padding: 14px 0; border-top: 0; } }

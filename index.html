@@ -194,6 +194,15 @@
   <!-- the footer is below the whole list, so the pages people look for are linked here too -->
   <div class="wrap"><div class="list-intro v-list"><p><span id="intro-text">Geometry Dash YouTubers ranked by subscribers, updated every night. See the <a href="most-subscribed-geometry-dash-youtubers/">top 100</a> or <a href="c/">all creators</a>.</span> Today's game: <a href="higher-or-lower/">who has more subscribers?</a></p><a class="ytb" href="https://www.youtube.com/" target="_blank" rel="noopener"><img src="developed-with-youtube.png" width="195" height="24" alt="Developed with YouTube"></a></div></div>
 
+  <!-- Favourites: what they uploaded lately (renderFavNews in js/list.js). With favourites its place is kept from the start -->
+  <section class="wrap" id="fav-news" aria-labelledby="fav-news-h" hidden>
+    <h2 id="fav-news-h" tabindex="-1">New from your favourites</h2>
+    <div class="fav-mile" id="fav-mile"></div>
+    <div class="fav-vids" id="fav-vids"></div>
+    <a class="ytb" href="https://www.youtube.com/" target="_blank" rel="noopener"><img src="developed-with-youtube.png" width="195" height="24" alt="Developed with YouTube" loading="lazy"></a>
+  </section>
+  <script>try { if (JSON.parse(localStorage.getItem('gd-favs') || '[]').length) document.getElementById('fav-news').hidden = false; } catch (e) {}</script>
+
   <!-- ═══════════════ TOOLBAR ═══════════════ -->
   <div class="toolbar v-list" id="toolbar">
     <div class="wrap">
