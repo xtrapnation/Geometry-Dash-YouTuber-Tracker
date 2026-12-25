@@ -601,6 +601,11 @@ function readHash(hash) {
   const opts = q < 0 ? {} : Object.fromEntries(new URLSearchParams(raw.slice(q + 1)));
   if (name.startsWith('c=')) return { raw, creator: name.slice(2) };
   if (/^compare(=|$)/.test(name)) return { raw, view: 'compare', keys: name.slice(8).split(',').filter(Boolean), opts };
+  const favs = /^favourites=(.*)$/s.exec(name);        // (only what can be an id: a channel's, or the tracker's own number)
+  if (favs) {
+    const all = [...new Set(favs[1].split(',').map((x) => x.trim()).filter(Boolean))], ids = all.filter((x) => /^(UC[\w-]{22}|\d{1,9})$/.test(x));
+    return { raw: 'favourites', view: 'favourites', opts: {}, favs: ids.slice(0, FAVS_MAX), lost: all.length - ids.length };
+  }
   return { raw, view: !name ? 'creators' : VIEWS.includes(name) ? name : null, opts };
 }
 // a tab's address can carry its settings after a "?": #rankings?l=pct&k=views&w=7, #milestones?t=recent&sort=eta
@@ -642,12 +647,14 @@ function routeHash() {
   if (d.open) d.close();       // e.g. the back button while a creator is open
   if (to.view) openTab(to, first);
   else if (first || !document.getElementById(to.raw)) openView('creators');       // no such tab (or else a link to a place on this page)
-  if (!to.view || !to.raw) setHash(viewHash());
+  if (!to.view || !to.raw || to.favs) setHash(viewHash());
+  if (to.favs) { linkedFavs = to.favs; linkedLost = to.lost; if (state.settled) askLinkedFavs(); }     // otherwise once the list is complete
 }
 // A shared link to a creator who isn't in the list: remembered until the list is complete, because someone added since
 // last night only comes with the live list. app.js calls this when it is; if they still aren't there, it says so.
 let missingCreator = null;
 function retryMissingCreator() {
+  if (linkedFavs) askLinkedFavs();
   if (cmp.missing.length) {               // the same for a compare link: whoever isn't there now isn't in the tracker
     addMissing(); sayLost(cmp.missing.length); cmp.missing = [];
     if (state.view === 'compare') renderCompare(!$('#dlg-creator').open);

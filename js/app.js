@@ -411,6 +411,7 @@ function wire() {
   $('#share-pop').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-share]'); if (!b) return;
     if (b.dataset.share === 'csv') { downloadCsv(); closeMenus(); return; }
+    if (b.dataset.share === 'favlink') { copyFavsLink(); closeMenus(); return; }
     if (b.dataset.share === 'favpic') { closeMenus(); $('#share-btn').focus({ preventScroll: true }); sharePicture('favs', favsToShare().filter(canPicture), favsLink(), $('#share-btn')); return; }
     syncUrl();
     const u = new URL(location.search, CONFIG.siteUrl);
@@ -566,7 +567,7 @@ function wire() {
   // (both: when the ?… part of the address changes too, going back or forward only says "popstate". "hashchange" comes a
   // moment later: when the address has changed again by then, it's about a place that was already left)
   // (the windows without an address of their own don't stay open over another tab. The owner's do: there may be typing in them)
-  addEventListener('popstate', () => { for (const id of ['share', 'legend', 'suggest', 'privacy']) $('#dlg-' + id)?.close(); routeHash(); syncUrl(); });      // (syncUrl: the address says which search and filters are on now)
+  addEventListener('popstate', () => { for (const id of ['share', 'favs', 'legend', 'suggest', 'privacy']) $('#dlg-' + id)?.close(); routeHash(); syncUrl(); });      // (syncUrl: the address says which search and filters are on now)
   addEventListener('hashchange', (e) => { if (e.newURL === location.href) routeHash(); });
   updateFavBtn();
   // suggest

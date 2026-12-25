@@ -191,7 +191,14 @@ async function sharePicture(kind, list, link, btn = null) {
   if (ok) openShare(kind, list); else await copyLink(link);
 }
 const favsToShare = () => state.creators.filter(isFav).sort((a, b) => (b.subscribers || 0) - (a.subscribers || 0));
-const favsLink = () => CONFIG.siteUrl + '#favourites';
+// #favourites=<channel ids>: opens them on another device, or for a friend. At most 100, so the link stays usable
+// everywhere. What's after the # is never sent to a server.
+const FAVS_MAX = 100;
+const favsLink = () => `${CONFIG.siteUrl}#favourites=${favsToShare().slice(0, FAVS_MAX).map(creatorKey).join(',')}`;
+async function copyFavsLink() {
+  const n = favsToShare().length, link = favsLink();
+  if (await copyText(link)) toast(n > FAVS_MAX ? `Link copied. It has the ${FAVS_MAX} biggest of your ${n.toLocaleString()} favourites.` : `Link copied. It opens ${n === 1 ? 'your favourite' : `your ${n} favourites`}.`, 'ok'); else prompt('Copy this link:', link);
+}
 // The list exactly as it's shown (filters + sort), every number in full, ready for Excel / Google Sheets
 function downloadCsv() {
   const rows = sorted(filtered());
@@ -226,9 +233,10 @@ function renderSharePop() {
   if (langs.length) bits.push(langs.length === 1 ? esc(languages().get(langs[0])?.label || langs[0]) : langs.length + ' languages');
   if (state.range.subs || state.range.views) bits.push('size/growth');
   $('#share-pop').innerHTML = `<div class="pop-title">Share &amp; export</div>
-    <div class="share-what">${n === all ? `All <b>${all.toLocaleString()}</b> creators` : `<b>${n.toLocaleString()}</b> of ${all.toLocaleString()} creators`}${bits.length ? ' · ' + bits.join(' · ') : ''}<br>sorted by ${esc(SORT_LABEL[state.sortKey] || state.sortKey)} · ${winLabel()} period${fav ? "<br>Favourites are saved in this browser only, so there's no link to this list." : ''}</div>
+    <div class="share-what">${n === all ? `All <b>${all.toLocaleString()}</b> creators` : `<b>${n.toLocaleString()}</b> of ${all.toLocaleString()} creators`}${bits.length ? ' · ' + bits.join(' · ') : ''}<br>sorted by ${esc(SORT_LABEL[state.sortKey] || state.sortKey)} · ${winLabel()} period</div>
     ${fav ? '' : `<button type="button" class="share-opt" data-share="link"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span><b>Copy link to this view</b><small>Opens with the same search, filters, sort and period</small></span></button>`}
-    ${fav ? `<button type="button" class="share-opt" data-share="favpic"${favsToShare().some(canPicture) ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/></svg><span><b>Picture of your favourites</b><small>Up to 12 of them, to post anywhere</small></span></button>` : ''}
+    ${fav ? `<button type="button" class="share-opt" data-share="favlink"${favsToShare().length ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span><b>Copy link to your favourites</b><small>Opens them on another phone or computer, or for a friend</small></span></button>
+    <button type="button" class="share-opt" data-share="favpic"${favsToShare().some(canPicture) ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/></svg><span><b>Picture of your favourites</b><small>Up to 12 of them, to post anywhere</small></span></button>` : ''}
     <button type="button" class="share-opt" data-share="csv"${n ? '' : ' disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><span><b>Download as spreadsheet (CSV)</b><small>${n ? `${n.toLocaleString()} row${n === 1 ? '' : 's'}, all numbers in full · opens in Excel / Google Sheets` : 'No creators in this list'}</small></span></button>`;
 }
 
@@ -392,6 +400,9 @@ const savedFavs = () => { try { return new Set(JSON.parse(localStorage.getItem('
 function toggleFav(c) {
   const k = creatorKey(c), next = favsSaved ? savedFavs() : new Set(state.favs);
   if (state.favs.has(k)) next.delete(k); else next.add(k);
+  keepFavs(next);
+}
+function keepFavs(next) {
   try { localStorage.setItem('gd-favs', JSON.stringify([...next])); favsSaved = true; } catch (e) {
     if (favsSaved) toast("Your browser isn't letting this site save, so favourites will be gone when you close or refresh the page.", 'err');
     favsSaved = false;
@@ -412,6 +423,31 @@ function setFavs(next) {
   if (state.favOnly) { render(); renderFavNews(); }
 }
 addEventListener('storage', (e) => { if (e.key === 'gd-favs') setFavs(savedFavs()); else if (e.key === 'gd-favs-seen') updateFavBtn(); });   // changed in another tab
+// ── Favourites from a link (#favourites=…) ──
+// Remembered until the list is complete (routeHash and retryMissingCreator in creator.js). They're only added when the
+// visitor says so; ids nobody has are left out.
+let linkedFavs = null, linkedLost = 0;       // linkedLost: how many in the link can't be anybody (it was cut off, say)
+function askLinkedFavs() {
+  const d = $('#dlg-favs'), asked = linkedFavs?.length || 0, list = [...new Set((linkedFavs || []).map(findCreator).filter(Boolean))]; linkedFavs = null;
+  const lost = linkedLost + asked - list.length; linkedLost = 0;
+  if (!d || !state.creators.length) return;
+  if (!list.length) { if (lost) toast(`Couldn't find ${lost === 1 ? 'the creator' : 'any of the creators'} in this link. They may have been removed from the tracker.`, 'err'); return; }
+  const fresh = list.filter((c) => !isFav(c)), n = fresh.length, add = $('#favs-add');
+  $('#favs-title').textContent = `${plural(list.length, 'favourite')} from a link`;
+  $('#favs-text').textContent = n ? `Add ${list.length === 1 ? 'it' : 'them'} to your own?${state.favs.size ? ' The ones you already have stay.' : ''}` : list.length === 1 ? 'You have this one already.' : 'You have all of them already.';
+  $('#favs-list').innerHTML = list.map((c) => `<li>${avatarHtml(c)}<span>${esc(c.name)}</span>${isFav(c) ? '<i title="You have this one" aria-hidden="true">★</i><span class="sr-only">, you have this one</span>' : ''}</li>`).join('');
+  $('#favs-no').textContent = n ? 'Not now' : 'Close';
+  add.hidden = !n; add.textContent = n === list.length ? 'Add to my favourites' : `Add the ${n === 1 ? 'one' : n} you don't have`;
+  add.onclick = () => {
+    const next = favsSaved ? savedFavs() : new Set(state.favs), had = next.size;
+    for (const c of fresh) next.add(creatorKey(c));
+    d.close(); keepFavs(next);
+    if (next.size > had) toast(`Added ${plural(next.size - had, 'favourite')}.`, 'ok');
+  };
+  if (!d.open) d.showModal();
+  $('.dlg-body', d).scrollTop = 0;
+  sayLost(lost);
+}
 // Replace a button with its new version; if it was picked with the keyboard, the new one is too
 function swapButton(b, html) {
   if (!b) return;

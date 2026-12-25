@@ -619,6 +619,15 @@
   </div>
 </dialog>
 
+<dialog id="dlg-favs" aria-labelledby="favs-title">
+  <div class="dlg-head"><h2 class="dlg-title" id="favs-title">Favourites from a link</h2><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-body" tabindex="0" role="group" aria-labelledby="favs-title">
+    <p class="favs-text" id="favs-text"></p>
+    <ul class="favs-list" id="favs-list"></ul>
+  </div>
+  <div class="dlg-foot"><button class="btn" type="button" data-close id="favs-no">Not now</button><button class="btn primary" type="button" id="favs-add" autofocus>Add to my favourites</button></div>
+</dialog>
+
 <dialog id="dlg-visitors" class="wide" aria-labelledby="vis-title">
   <div class="dlg-head"><h2 class="dlg-title" id="vis-title">Visitors</h2><div class="vis-bar" id="vis-bar"></div><button class="btn icon ghost" data-close aria-label="Close">✕</button></div>
   <div class="dlg-body" id="vis-body"><div class="chart-msg" style="position:static;padding:30px">Loading…</div></div>
