@@ -1112,8 +1112,8 @@ dialog.wide .dlg-body { padding: 22px 28px 28px; }
   .up-views small { display: inline; margin-left: 3px; }
 }
 @media (max-width: 860px) {
-  #up-win, #up-kind { display: flex; width: 100%; }
-  #up-win button, #up-kind button { flex: 1; }
+  .up-bar .seg { display: flex; width: 100%; }
+  .up-bar .seg button { flex: 1; }
   .cr-videos .up-row { grid-template-columns: 104px minmax(0, 1fr); }
   .cr-videos .up-row .up-views { display: none; }
   .vid-meta b { color: var(--text-2); }

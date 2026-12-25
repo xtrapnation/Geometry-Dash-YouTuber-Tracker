@@ -40,7 +40,7 @@ import { execSync } from 'node:child_process';
 import { CHANNEL_ID, isGone, esc, fmtN, fmtSubs, fmtG, ytLink, rankCreators, pageNames, writeCreatorPages, writeSitemap } from './creator-page.mjs';
 import { writeListPages, listLinks } from './list-pages.mjs';
 import { writeGame, GAME } from './game.mjs';
-import { available } from './lists.mjs';
+import { available, isStream, UPLOAD_GAMES } from './lists.mjs';
 
 const PROJECT = process.env.FS_PROJECT || 'gd-yt-tracker';
 const DOC = process.env.FS_DOC || 'tracker/data';
@@ -342,10 +342,10 @@ const durSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S
 async function videoDetails(ids) {
   const out = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const j = await ytGet(`${YT}/videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}&maxResults=50&key=${YT_KEY}`);
+    const j = await ytGet(`${YT}/videos?part=snippet,statistics,contentDetails,liveStreamingDetails&id=${ids.slice(i, i + 50).join(',')}&maxResults=50&key=${YT_KEY}`);
     for (const v of j.items || []) {
       out.push({ v: v.id, c: v.snippet?.channelId, t: v.snippet?.title || '', at: Date.parse(v.snippet?.publishedAt) || null,
-        views: parseInt(v.statistics?.viewCount) || 0, dur: durSec(v.contentDetails?.duration) });
+        views: parseInt(v.statistics?.viewCount) || 0, dur: durSec(v.contentDetails?.duration), live: !!v.liveStreamingDetails });
     }
     await sleep(80);
   }
@@ -912,21 +912,27 @@ async function main() {
 
   // 4c. Highlights: this week's biggest uploads + the biggest single days in the daily history
   if (vids) try {
-    // top 10 of each: posted in the last 24h / 7d × Shorts (3 min or less) / longform. Saved as one list;
-    // the site splits it again. Live streams and premieres that haven't started (no length yet) are left out.
+    // top 10 of each: posted in the last 24h / 7d × Shorts (3 min or less) / longform, one video per creator (and all of that
+    // again for each game, see UPLOAD_GAMES). Saved as one list; the site splits it again. Live streams are left out, and
+    // premieres that haven't started (no length yet).
     const week = new Set(weekIds);
-    const recent = vids.filter((v) => week.has(v.v) && v.at && v.at >= now - 7 * 864e5 && v.dur > 0).sort((a, b) => b.views - a.views);
-    const keep = new Map();
-    for (const days of [1, 7]) for (const shorts of [true, false]) {
-      recent.filter((v) => v.at >= now - days * 864e5 && (v.dur <= 180) === shorts).slice(0, 10).forEach((v) => keep.set(v.v, v));
+    const recent = vids.filter((v) => week.has(v.v) && v.at && v.at >= now - 7 * 864e5 && v.dur > 0 && !isStream(v)).sort((a, b) => b.views - a.views);
+    const keep = new Map(), games = Object.entries(UPLOAD_GAMES || {});
+    for (const v of recent) { const g = games.find(([, words]) => words.test(v.t)); if (g) v.g = g[0]; }
+    for (const game of ['', ...games.map(([g]) => g)]) for (const days of [1, 7]) for (const shorts of [true, false]) {
+      const seen = new Set();
+      recent.filter((v) => v.at >= now - days * 864e5 && (v.dur <= 180) === shorts && (!game || v.g === game) && !seen.has(v.c) && seen.add(v.c)).slice(0, 10).forEach((v) => keep.set(v.v, v));
     }
     const topUploads = [...keep.values()].sort((a, b) => b.views - a.views);
-    writeJson(path.join(dir, 'highlights.json'), { updatedAt: new Date(now).toISOString(), topUploads, overview });
+    writeJson(path.join(dir, 'highlights.json'), { updatedAt: new Date(now).toISOString(), onePer: true, topUploads, overview });
     console.log(`Highlights: ${vids.length} uploads this week checked, top ${topUploads.length} saved`);
   } catch (err) {
     if (err.fatal) throw err;
     console.log('Highlights skipped:', err.message);
   }
+  // (last night's stay when they couldn't be made, but not for more than 30 days. An empty file, so that it's saved like the others)
+  const HIGHLIGHTS = path.join(dir, 'highlights.json'), madeAt = Date.parse(readJson(HIGHLIGHTS, {}).updatedAt);
+  if (now - madeAt >= OLDEST) { writeJson(HIGHLIGHTS, {}); console.log('::warning::The top uploads were a month old, so they were deleted'); }
 
   // automatic changes log (last 30 days) — the site shows it to the owner
   const CHANGES_PATH = path.join(dir, 'auto-changes.json');

@@ -27,6 +27,12 @@ export const isUploading = (c, now) => !!c.lastUploadAt && now - c.lastUploadAt 
 // A video with Gilla in the title (hashtags don't count), and a channel with 3 or more among its newest videos (up to 15 are kept)
 export const aboutGilla = ([, title]) => /\bgilla/i.test(String(title).replace(/#\S+/g, ''));
 export const makesGilla = (p) => (p?.videos || []).filter(aboutGilla).length >= 3;
+// Was this video a live stream? live: what YouTube says. Premieres count as live there too, so the length or the title has to
+// agree; undefined for videos read before 25 December 2026, when this wasn't asked for yet
+const LIVE_WORDS = /🔴|\blive\b|stream|directo|en vivo|\bjoin\b|with (viewers|fans)|стрим|powered by liv/i;
+export const isStream = ({ t = '', dur = 0, live }) => live !== false && (dur > 3600 || (dur > (live ? 180 : 1200) && LIVE_WORDS.test(t)));
+// The games Top uploads can be narrowed to, and how a title says which one it is: the first that fits (null = there's only one)
+export const UPLOAD_GAMES = null;
 
 // Does a video's title name the game, or something in it? (GAME_WORDS_ARE says it on the page)
 const GAME_WORDS = /geometry\s?dash|\bgd\b|gdps|robtop|\bdemons?\b|\blevels?\b|\bnivel(es)?\b|\b\d\d+(\.\d+)?\s?%|\bspam|\bspikes?\b|\bclicks?\b|\bwave\b|scatman|hardest|verif|victor|frame.?perfect|difficulty face|stereo madness|back on track|clubstep|blast processing|deadlocked|bloodbath|\bgrief\b|дэш|демон|уров(ень|ни|н)/i;

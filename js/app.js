@@ -535,6 +535,7 @@ function wire() {
   const segPick = (id, fn) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) fn(b); });
   segPick('#up-win', (b) => { ups.win = Number(b.dataset.w); renderUploads(); });
   segPick('#up-kind', (b) => { ups.kind = b.dataset.k; renderUploads(); });
+  if ($('#up-game')) segPick('#up-game', (b) => { ups.game = b.dataset.g; renderUploads(); });
   segPick('#rk-win', (b) => { rk.win = Number(b.dataset.w); renderRankings(); });
   segPick('#rk-kind', (b) => { rk.kind = b.dataset.k; renderRankings(); });
   segPick('#rk-tabs', (b) => { rk.list = b.dataset.l; renderRankings(); });

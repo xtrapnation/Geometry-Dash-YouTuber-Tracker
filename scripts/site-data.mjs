@@ -25,6 +25,7 @@ const require = createRequire(import.meta.url);
 const GDPack = require('../js/pack.js');
 const GDMilestones = require('../js/milestones.js');
 import { rankCreators, pageNames } from './creator-page.mjs';
+import { isStream } from './lists.mjs';
 
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } };
 const isGone = (c) => (c.goneChecks || 0) >= 2;
@@ -164,9 +165,9 @@ export function writeFront(dataDir, { updatedAt, creators }, { events = [] } = {
   const who = (c) => ({ name: c.name, page: page(c), pic: c.avatar ? packAvatar(c.avatar) : '' });
   const top = ranked.map((c, i) => ({ rank: i + 1, ...who(c), subs: c.subscribers, gone: isGone(c) })).filter((x) => !x.gone).slice(0, 10).map(({ gone, ...x }) => x);
   const milestones = events.filter(([id, m]) => GDMilestones.announceable(m) && byId.has(id)).slice(0, 8).map(([id, m, day]) => ({ ...who(byId.get(id)), subs: m, day }));
-  // one video per creator; Shorts are left out because their pictures are upright
+  // one video per creator. Without Shorts (their pictures are upright), live streams, and creators marked as not making the game any more
   const seen = new Set(), week = Date.parse(updatedAt) - 7 * 864e5;
-  const videos = topUploads.filter((v) => v.dur > 180 && v.at >= week && byId.has(v.c)).sort((a, b) => b.views - a.views).filter((v) => !seen.has(v.c) && seen.add(v.c)).slice(0, 4)
+  const videos = topUploads.filter((v) => v.dur > 180 && !isStream(v) && v.at >= week && byId.has(v.c) && byId.get(v.c).uploading !== 'no').sort((a, b) => b.views - a.views).filter((v) => !seen.has(v.c) && seen.add(v.c)).slice(0, 4)
     .map((v) => ({ id: v.v, title: v.t, name: byId.get(v.c).name, page: page(byId.get(v.c)), views: v.views, at: v.at }));
   return writeFile(path.join(dataDir, 'front.json'), { updatedAt, creators: creators.length, top, milestones, videos })
     + writeFile(path.join(dataDir, 'names.json'), { updatedAt, list: ranked.map((c) => (isGone(c) ? 0 : [c.name, page(c), c.subscribers])) });

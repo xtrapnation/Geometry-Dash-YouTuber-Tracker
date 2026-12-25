@@ -6,32 +6,36 @@
 const segOn = (sel, key, val) => $$(sel + ' button').forEach((b) => { const on = b.dataset[key] === String(val); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 
 /* ═══════════════ TOP UPLOADS WINDOW ═══════════════ */
-const ups = { win: 1, kind: 'shorts' };
-const uploadsHash = () => `uploads?w=${ups.win}&k=${ups.kind}`;
+const ups = { win: 1, kind: 'shorts', game: '' };      // game: '' = all of them (only a tracker with more than one game has the buttons for it)
+const uploadsHash = () => `uploads?w=${ups.win}&k=${ups.kind}${ups.game ? '&g=' + ups.game : ''}`;
 const fmtDur = (s) => (s == null ? '' : s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 const thumbHtml = (id) => `<img src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" width="320" height="180" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
 // opts from the link (#uploads?w=7&k=long); anything missing keeps its current value
 function openUploads(opts = {}) {
   if (opts.w === '1' || opts.w === '7') ups.win = Number(opts.w);
   if (opts.k === 'shorts' || opts.k === 'long') ups.kind = opts.k;
+  if (opts.g || opts.w || opts.k) ups.game = $$('#up-game button').some((b) => b.dataset.g === opts.g) ? opts.g : '';      // (a link without one means all)
   showView('uploads');
   renderUploads();
 }
 function renderUploads() {
   segOn('#up-win', 'w', ups.win);
   segOn('#up-kind', 'k', ups.kind);
+  segOn('#up-game', 'g', ups.game);
   $('#up-list').classList.toggle('shorts', ups.kind === 'shorts');
   if (state.view === 'uploads' && !$('#dlg-creator').open) setHash(uploadsHash());
   const h = highlightsData;
   if (state.source === 'none') { $('#up-list').innerHTML = '<div class="rev-empty">Not available: the creator list didn\'t load.</div>'; $('#up-note').textContent = ''; return; }
-  const at = h?.updatedAt ? Date.parse(h.updatedAt) : Date.now();
+  const at = h?.updatedAt ? Date.parse(h.updatedAt) : Date.now(), games = $('#up-game'), split = !!games && !!h?.topUploads?.some((v) => v.g), game = split ? ups.game : '';
+  if (games) games.hidden = !split;           // (not in a file from before they were sorted by game)
   const byCh = new Map(state.creators.filter((c) => c.channelId).map((c) => [c.channelId, c]));
-  if (!h) {
+  if (!h?.topUploads) {        // (none, or an empty file: they get deleted when they couldn't be renewed for a month)
     $('#up-list').innerHTML = `<div class="rev-empty">${highlightsError ? `Couldn't load the top uploads. ${esc(loadErrorText(highlightsError))} <button type="button" class="link-btn" data-retry="uploads">Try again</button>` : highlightsLoaded ? 'Top uploads show up after the nightly update.' : 'Loading…'}</div>`;
     $('#up-note').textContent = '';
     return;
   }
-  const list = (h.topUploads || []).filter((v) => byCh.has(v.c) && v.at >= at - ups.win * 864e5 && (v.dur <= 180) === (ups.kind === 'shorts')).sort((a, b) => b.views - a.views).slice(0, 10);
+  const seen = new Set(), list = (h.topUploads || []).filter((v) => byCh.has(v.c) && (!game || v.g === game) && v.at >= at - ups.win * 864e5 && (v.dur <= 180) === (ups.kind === 'shorts')).sort((a, b) => b.views - a.views)
+    .filter((v) => !h.onePer || (!seen.has(v.c) && seen.add(v.c))).slice(0, 10);     // (one per creator, once the file is made for that)
   $('#up-list').innerHTML = list.length ? list.map((v, i) => {
     const c = byCh.get(v.c);
     const url = `https://www.youtube.com/${ups.kind === 'shorts' ? 'shorts/' : 'watch?v='}${encodeURIComponent(v.v)}`;
@@ -40,8 +44,8 @@ function renderUploads() {
       <div class="up-info"><a class="up-title" href="${esc(url)}" target="_blank" rel="noopener">${esc(v.t)}</a>
         <a class="up-ch" href="${esc(creatorHref(c))}" data-creator="${esc(creatorKey(c))}">${avatarHtml(c)}${esc(c.name)} · ${timeAgo(v.at)}</a></div>
       <div class="up-views">${fmtN(v.views)}<small>views</small></div></div>`;
-  }).join('') : `<div class="rev-empty">No ${ups.kind === 'shorts' ? 'Shorts' : 'longform videos'} posted in the ${ups.win === 1 ? 'past 24 hours' : 'past 7 days'}.</div>`;
-  $('#up-note').textContent = h?.updatedAt ? `Views as of ${new Date(h.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Shorts = videos 3 minutes or shorter.` : '';
+  }).join('') : `<div class="rev-empty">No ${game ? $('.on', games).textContent + ' ' : ''}${ups.kind === 'shorts' ? 'Shorts' : 'longform videos'} posted in the ${ups.win === 1 ? 'past 24 hours' : 'past 7 days'}.</div>`;
+  $('#up-note').textContent = h?.updatedAt ? `Views as of ${new Date(h.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Shorts = videos 3 minutes or shorter.${h.onePer ? ' One video per creator. Live streams are left out.' : ''}${game ? ' The game goes by the title and its hashtags.' : ''}` : '';
 }
 // no large picture (YouTube then sends a grey 120 px one): the small one after all
 $('#up-list').addEventListener('load', (e) => { const s = e.target.previousElementSibling; if (s?.matches('source') && e.target.naturalWidth <= 120) s.remove(); }, true);
