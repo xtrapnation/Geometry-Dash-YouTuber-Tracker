@@ -138,15 +138,16 @@ function drawCreator(c) {
   const tags = `<span class="tag ${c.type === 'shorts' ? 'shorts' : 'regular'}">${c.type === 'shorts' ? 'Shorts' : 'Longform'}</span>` + `<span class="tag lang">${esc(c.language || 'English')}</span>`;
   if (crPut('#cr-id', `${bigAvatarHtml(c)}
     <div><h2 id="cr-name">${esc(c.name)}</h2><div class="cr-meta"><span class="rank${c._rank && c._rank <= 3 ? ' r' + c._rank : ''}">#${c._rank ?? '—'}</span>${rankDeltaHtml(c)}${tags}${statusText(c)}</div><div class="cr-sub" id="cr-sub"></div></div>`)) crDrawn.delete('#cr-sub');
-  const goneNote = isGone(c) ? `<p class="gone-note">YouTube hasn't found this channel since ${goneDate(c)}. It was deleted, terminated or hidden, so these are its last known stats.</p>` : '';
-  crPut('#cr-actions', goneNote + `${ytLink(c) !== '#' ? `<a class="btn primary" href="${esc(ytLink(c))}" target="_blank" rel="noopener">Open on YouTube ↗</a>` : ''}
+  const goneNote = isGone(c) ? `<p class="gone-note">YouTube hasn't found this channel since ${goneDate(c)}. It was deleted, terminated or hidden, so these are its last known stats.</p>`
+    : c.videoCount === 0 ? `<p class="gone-note quiet">This channel has no public videos right now, so YouTube counts 0 views.${c.viewGrowth7d > 0 || c.viewGrowth28d > 0 ? ' The growth below is from before that.' : ''}</p>` : '';
+  crPut('#cr-actions', goneNote + `${ytLink(c) !== '#' && !isGone(c) ? `<a class="btn primary" href="${esc(ytLink(c))}" target="_blank" rel="noopener">Open on YouTube ↗</a>` : ''}
     ${crFavBtn(c)}
     <button class="btn" type="button" data-cr="compare">Compare<span class="m-hide"> with…</span></button>
     <button class="btn" type="button" data-cr="share">${canPicture(c) ? 'Share' : 'Copy link'}</button>
     <button class="btn admin-only" type="button" data-cr="edit">Edit</button>`);
   // views per new video: the middle one of their last uploads (2+ days old, last 6 months), from 3 uploads on
   const lately = c.lastUploadAt && (c.fetchedAt || Date.now()) - c.lastUploadAt < 180 * 864e5;
-  const typical = c.medianOf == null ? 'after the nightly update' : c.medianViews != null ? `typical of last <b>${c.medianOf}</b>` : lately ? 'too few new videos' : 'no uploads in 6 months';
+  const typical = c.videoCount === 0 ? 'no public videos' : c.medianOf == null ? 'after the nightly update' : c.medianViews != null ? `typical of last <b>${c.medianOf}</b>` : lately ? 'too few new videos' : 'no uploads in 6 months';
   // each card: a big number and one or two short notes (7d / 28d / 90d / 1y gains are in the Growth table below)
   const day = (g) => (g == null ? (isWeekly(c) ? 'checked once a week' : 'no 24h change yet') : `<b${g === 0 ? ' class="flat"' : ''}>${fmtG(g)}</b> in 24h`);
   crPut('#cr-stats', [
@@ -324,13 +325,14 @@ function renderCreatorVideos() {
   }
   const vids = (prof?.videos || []).map(([id, t, at, views, dur]) => ({ id, t, at, views, dur }));
   if (!vids.length) {
-    draw(`<div class="empty-note">${!prof ? 'Recent videos show up here after the next nightly update.' : c.lastUploadAt ? `No recent videos. Their last upload was ${timeAgo(c.lastUploadAt)}.` : 'No uploads in the last 6 months.'}</div>`);
+    draw(`<div class="empty-note">${c.videoCount === 0 ? 'No public videos right now.' : !prof ? 'Recent videos show up here after the next nightly update.' : c.lastUploadAt ? `No recent videos. Their last upload was ${timeAgo(c.lastUploadAt)}.` : 'No uploads in the last 6 months.'}</div>`);
     return;
   }
   const list = cr.vtab === 'top' ? [...vids].sort((a, b) => b.views - a.views).slice(0, 6) : vids.slice(0, 6);
-  draw(list.map((v) => `<div class="up-row">
-      <a class="up-thumb" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${thumbHtml(v.id)}${v.dur ? `<i>${fmtDur(v.dur)}</i>` : ''}</a>
-      <div class="up-info"><a class="up-title" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">${esc(v.t)}</a>
+  const gone = isGone(c);        // (their videos went with the channel: no picture, no link)
+  draw(list.map((v) => `<div class="up-row${gone ? ' no-pic' : ''}">
+      ${gone ? '' : `<a class="up-thumb" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${thumbHtml(v.id)}${v.dur ? `<i>${fmtDur(v.dur)}</i>` : ''}</a>`}
+      <div class="up-info">${gone ? `<span class="up-title">${esc(v.t)}</span>` : `<a class="up-title" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">${esc(v.t)}</a>`}
         <div class="vid-meta">${timeAgo(v.at)}${isShort(v.dur, c) ? ' · Short' : ''}<span class="m-show"> · <b>${fmtN(v.views)}</b> views</span></div></div>
       <div class="up-views">${fmtN(v.views)}<small>views</small></div></div>`).join('')
     + `<div class="foot-note">${vids.length === 1 ? 'Their newest upload' : cr.vtab === 'top' ? `Most viewed of their last ${vids.length} uploads` : `Their ${list.length} newest uploads`}${prof.videosAt ? ` · views as of ${fmtDate(prof.videosAt)}` : ''}</div>`);
